@@ -2,6 +2,14 @@
 
 Versions and dates below are verified against git history (`git log --format='%h %ad %s'`) and the About-page version tree. Where the About page and git disagree, both are noted honestly. The v1.2.x–v1.6.0 commits share one squash date (2026-08-23); that is how the history is recorded, not an error.
 
+## v1.12.10 — About updates show the current and previous release only (`dev`, 2026-11-30)
+
+- The App updates card and the Build channel card render exactly two entries — the release you are on and the one before it — as a two-up pair (`NotesPair` in `About.tsx`). The expandable list of every shipped version is gone; older releases are one link away in `docs/CHANGELOG.md` (branch-aware: `main` on production, `dev` elsewhere).
+- Note dates render as dates (`Nov 30, 2026`) instead of raw ISO. The current entry keeps the brass hierarchy and full-strength copy; the previous entry is deliberately quieter so the pair reads "this is new, that is what you had".
+- `RELEASE_NOTES`/`DEV_NOTES` remain append-only data — nothing was deleted, only the rendered head changed. A release note and a dev wave were added for this version.
+- Version bump: `app/package.json` + lockfile 1.12.9 → 1.12.10 (also covers the 2026-11-30 audit fixes, which did not bump), README version badge aligned (was stale at 1.12.4).
+- Verification: `About` vitest 18/18 (new assertions: two entries only, older entries absent, no `<details>`, wave-list trimming, date formatting), `tsc --noEmit`, eslint and prettier clean. Not deployed from this server; user playtests the About page himself.
+
 ## v1.12.9 — Scanner review and crop detail (`dev`, 2026-11-14)
 
 - Review presents the complete page on a centered, square-edged mat, with clearer crop actions and one numbered filmstrip.

@@ -98,11 +98,9 @@ const CHANNEL_BADGE: Record<Exclude<FolioChannel, 'production'>, string> = {
 function DevChannelCard() {
   const state = usePwaUpdate();
   const channel = folioChannel(typeof window !== 'undefined' ? window.location.hostname : '');
-  const latest = DEV_NOTES[0];
   // Hooks run unconditionally; production (or an empty notes list) renders
   // nothing at all — hence the early return AFTER the hooks above.
-  if (channel === 'production' || !latest) return null;
-  const earlier = DEV_NOTES.slice(1);
+  if (channel === 'production' || !DEV_NOTES[0]) return null;
   const version = typeof __FOLIO_VERSION__ !== 'undefined' ? __FOLIO_VERSION__ : '1.1.0';
   const buildTime = typeof __FOLIO_BUILD_TIME__ !== 'undefined' ? __FOLIO_BUILD_TIME__ : '';
   return (
@@ -155,80 +153,9 @@ function DevChannelCard() {
 
       <div className="mt-4">
         <p className="text-[10px] font-medium uppercase tracking-wider text-ink-400 dark:text-ink-300">
-          Shipped waves · newest first
+          Shipped waves — this build and the one before
         </p>
-        <div className="mt-2 rounded-xl border border-brass-400/30 bg-paper-50/70 dark:bg-ink-800/50 p-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs font-semibold text-brass-600 dark:text-brass-300">
-              {latest.build}
-            </span>
-            <span className="inline-flex items-center rounded-full border border-brass-400/40 bg-brass-400/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-brass-600 dark:text-brass-300">
-              current
-            </span>
-            <span className="ml-auto font-mono text-xs text-ink-400 dark:text-ink-300">
-              {latest.date}
-            </span>
-          </div>
-          <ul className="mt-2.5 space-y-1.5">
-            {latest.notes.map((note) => (
-              <li
-                key={note.slice(0, 24)}
-                className="flex gap-2.5 text-sm text-ink-500 dark:text-ink-300 leading-relaxed"
-              >
-                <span
-                  aria-hidden
-                  className="mt-[7px] w-1 h-1 rounded-full bg-brass-500/60 shrink-0"
-                />
-                <span className="text-pretty">{note}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        {earlier.length > 0 && (
-          <div className="mt-2 space-y-2">
-            {earlier.map((entry) => (
-              <details
-                key={`${entry.build}-${entry.date}`}
-                className="group rounded-xl border border-paper-300/70 dark:border-ink-700 bg-paper-50/60 dark:bg-ink-800/40"
-              >
-                <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 px-3 text-xs text-ink-500 dark:text-ink-300">
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden
-                    className="shrink-0 transition-transform group-open:rotate-90"
-                  >
-                    <path d="m9 6 6 6-6 6" />
-                  </svg>
-                  <span className="font-mono font-semibold text-brass-600 dark:text-brass-300">
-                    {entry.build}
-                  </span>
-                  <span className="ml-auto font-mono">{entry.date}</span>
-                </summary>
-                <ul className="px-3 pb-3 space-y-1.5">
-                  {entry.notes.map((note) => (
-                    <li
-                      key={note.slice(0, 24)}
-                      className="flex gap-2.5 text-sm text-ink-500 dark:text-ink-300 leading-relaxed"
-                    >
-                      <span
-                        aria-hidden
-                        className="mt-[7px] w-1 h-1 rounded-full bg-brass-500/60 shrink-0"
-                      />
-                      <span className="text-pretty">{note}</span>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ))}
-          </div>
-        )}
+        <NotesPair entries={DEV_NOTES} changelogBranch="dev" />
       </div>
 
       <p className="mt-4 text-xs text-ink-400 dark:text-ink-300 leading-relaxed">
@@ -260,13 +187,156 @@ function scrollToId(event: { preventDefault: () => void }, id: string) {
   }
 }
 
+/** Shared shape of the two note lists: release notes and dev waves. */
+type NotesEntry = { build: string; date: string; notes: string[] };
+
+const NOTE_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/** "2026-11-30" → "Nov 30, 2026". Anything unexpected renders unchanged. */
+export function formatNoteDate(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return iso;
+  const month = NOTE_MONTHS[Number(match[2]) - 1];
+  if (!month) return iso;
+  return `${month} ${Number(match[3])}, ${match[1]}`;
+}
+
+const CHANGELOG_BASE = 'https://github.com/SUMANTHXT900/folio/blob';
+
+/**
+ * One release: current or the one before it. `current` keeps the brass tint,
+ * the brass label and full-strength copy; `previous` is deliberately quieter
+ * so the pair reads as "this is new, that is what you had".
+ */
+function NoteCard({ entry, tone }: { entry: NotesEntry; tone: 'current' | 'previous' }) {
+  const isCurrent = tone === 'current';
+  return (
+    <div
+      data-note-tone={tone}
+      className={
+        'rounded-xl border px-3.5 py-3 ' +
+        (isCurrent
+          ? 'border-brass-400/45 bg-brass-400/[0.09]'
+          : 'border-paper-300/70 bg-paper-50/60 dark:border-ink-700 dark:bg-ink-800/40')
+      }
+    >
+      <div className="flex items-center gap-2">
+        <span
+          className={
+            'inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] ' +
+            (isCurrent ? 'text-brass-600 dark:text-brass-300' : 'text-ink-400 dark:text-ink-300')
+          }
+        >
+          {isCurrent && <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-brass-500" />}
+          {isCurrent ? 'Current' : 'Previous'}
+        </span>
+        <span className="ml-auto font-mono text-[11px] tabular-nums text-ink-400 dark:text-ink-300">
+          {formatNoteDate(entry.date)}
+        </span>
+      </div>
+      <p
+        className={
+          'mt-1 font-mono text-xs ' +
+          (isCurrent
+            ? 'font-semibold text-brass-600 dark:text-brass-300'
+            : 'font-medium text-ink-500 dark:text-ink-300')
+        }
+      >
+        {entry.build}
+      </p>
+      <ul className="mt-2 space-y-1.5">
+        {entry.notes.map((note) => (
+          <li
+            key={note.slice(0, 24)}
+            className={
+              'flex gap-2.5 text-sm leading-relaxed ' +
+              (isCurrent ? 'text-ink-600 dark:text-ink-300' : 'text-ink-400 dark:text-ink-300')
+            }
+          >
+            <span
+              aria-hidden
+              className={
+                'mt-[7px] h-1 w-1 shrink-0 rounded-full ' +
+                (isCurrent ? 'bg-brass-500/70' : 'bg-ink-300/90 dark:bg-ink-500')
+              }
+            />
+            <span className="text-pretty">{note}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Exactly two entries: the release you are on and the one before it. User
+ * direction (2026-11-30): an About page that unfolds every shipped version
+ * reads like a changelog, not an update summary — show the current/previous
+ * pair and keep the rest one honest link away. The note arrays stay
+ * append-only data; this only renders their head.
+ */
+function NotesPair({
+  entries,
+  changelogBranch,
+}: {
+  entries: readonly NotesEntry[];
+  changelogBranch: 'dev' | 'main';
+}) {
+  const current = entries[0];
+  const previous = entries[1];
+  if (!current) return null;
+  return (
+    <div className="mt-2">
+      <div className={`grid gap-2 ${previous ? 'sm:grid-cols-2' : ''}`}>
+        <NoteCard entry={current} tone="current" />
+        {previous && <NoteCard entry={previous} tone="previous" />}
+      </div>
+      <a
+        href={`${CHANGELOG_BASE}/${changelogBranch}/docs/CHANGELOG.md`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mt-2 inline-flex min-h-[44px] items-center gap-1 text-xs text-ink-400 underline decoration-paper-300 underline-offset-2 transition-colors hover:text-brass-600 dark:text-ink-300 dark:decoration-ink-700 dark:hover:text-brass-300"
+      >
+        Every earlier release is in the changelog
+        <svg
+          width="11"
+          height="11"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden
+        >
+          <path d="M7 17 17 7M9 7h8v8" />
+        </svg>
+      </a>
+    </div>
+  );
+}
+
 /**
  * What's-changed notes below the update buttons, in the same brass chrome
  * as the confirm panel. Non-production hosts link down to the Build channel
  * card — DevChannelCard renders DEV_NOTES there, never duplicated here.
- * Production renders RELEASE_NOTES newest-first; an empty list falls back
- * to an honest line instead of dev-wave copy (which must never pose as
- * production release notes). Never fetched at runtime.
+ * Production renders RELEASE_NOTES head (current + previous) as a two-up
+ * pair; an empty list falls back to an honest line instead of dev-wave copy
+ * (which must never pose as production release notes). Never fetched at
+ * runtime.
  */
 function UpdateNotes({ channel }: { channel: FolioChannel }) {
   const chrome = 'mt-3 rounded-xl border border-brass-400/40 bg-brass-400/[0.07] px-4 py-3';
@@ -284,9 +354,8 @@ function UpdateNotes({ channel }: { channel: FolioChannel }) {
     );
   }
   const notes = Array.isArray(RELEASE_NOTES) ? RELEASE_NOTES : [];
-  const [latest, ...earlier] = notes;
   const version = typeof __FOLIO_VERSION__ !== 'undefined' ? __FOLIO_VERSION__ : '1.1.0';
-  if (!latest) {
+  if (!notes[0]) {
     return (
       <div aria-label="What changed" className={chrome}>
         <p className="text-sm leading-relaxed text-ink-500 dark:text-ink-300">
@@ -297,56 +366,10 @@ function UpdateNotes({ channel }: { channel: FolioChannel }) {
   }
   return (
     <div aria-label="What changed" className={`${chrome} py-4`}>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-xs font-semibold text-brass-600 dark:text-brass-300">
-          {latest.build}
-        </span>
-        <span className="ml-auto font-mono text-xs text-ink-400 dark:text-ink-300">
-          {latest.date}
-        </span>
-      </div>
-      <ul className="mt-2 space-y-1.5">
-        {latest.notes.map((note) => (
-          <li
-            key={note.slice(0, 24)}
-            className="flex gap-2.5 text-sm leading-relaxed text-ink-500 dark:text-ink-300"
-          >
-            <span aria-hidden className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-brass-500/60" />
-            <span className="text-pretty">{note}</span>
-          </li>
-        ))}
-      </ul>
-      {earlier.length > 0 && (
-        <div className="mt-2 space-y-2">
-          {earlier.map((entry) => (
-            <details
-              key={`${entry.build}-${entry.date}`}
-              className="rounded-xl border border-paper-300/70 bg-paper-50/60 dark:border-ink-700 dark:bg-ink-800/40"
-            >
-              <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 px-3 text-xs text-ink-500 dark:text-ink-300">
-                <span className="font-mono font-semibold text-brass-600 dark:text-brass-300">
-                  {entry.build}
-                </span>
-                <span className="ml-auto font-mono">{entry.date}</span>
-              </summary>
-              <ul className="space-y-1.5 px-3 pb-3">
-                {entry.notes.map((note) => (
-                  <li
-                    key={note.slice(0, 24)}
-                    className="flex gap-2.5 text-sm leading-relaxed text-ink-500 dark:text-ink-300"
-                  >
-                    <span
-                      aria-hidden
-                      className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-brass-500/60"
-                    />
-                    <span className="text-pretty">{note}</span>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ))}
-        </div>
-      )}
+      <p className="text-[10px] font-medium uppercase tracking-wider text-ink-400 dark:text-ink-300">
+        What changed — this release and the one before
+      </p>
+      <NotesPair entries={notes} changelogBranch="main" />
     </div>
   );
 }

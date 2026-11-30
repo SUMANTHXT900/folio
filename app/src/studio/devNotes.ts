@@ -17,6 +17,14 @@ export interface DevNote {
 
 export const DEV_NOTES: DevNote[] = [
   {
+    build: 'v1.12.10 about updates redesign',
+    date: '2026-11-30',
+    notes: [
+      'The App updates card and the Build channel card render the current and previous entry as a two-up pair; the expandable list of every version is gone.',
+      'Note data stays append-only: older waves remain in docs/CHANGELOG.md and the notes modules, linked from the card.',
+    ],
+  },
+  {
     build: 'v1.12.9 scanner review and detail',
     date: '2026-11-14',
     notes: [

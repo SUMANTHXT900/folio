@@ -18,6 +18,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    build: 'v1.12.10 updates page',
+    date: '2026-11-30',
+    notes: [
+      'About now shows just two releases: what changed in this version and the one before it, side by side.',
+      'Older releases no longer unfold inside the page; the full changelog is one tap away instead.',
+    ],
+  },
+  {
     build: 'v1.12.9 scanner review',
     date: '2026-11-14',
     notes: [

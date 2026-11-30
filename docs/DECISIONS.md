@@ -437,3 +437,12 @@ Each entry records the decision, its reason, alternatives considered where known
 - **Reason.** In-memory documents, scans, and results can be open in multiple windows. A foreground update check cannot reliably tell whether another window is safe to reload. Native worker waiting protects those windows and keeps their lazy chunks available offline until the new worker takes over.
 - **Migration.** The custom worker ignores the skip-waiting message that previously shipped Folio clients send. The app displays offline setup state and retries registration or installation failures. The deployed worker and stable scanner assets use revalidating cache policies where appropriate. The production build enforces an aggregate offline asset budget.
 - **Trade-off.** An installed app left open indefinitely can keep an update waiting. Users can finish their work and close the app to allow activation. This replaces D50's automatic reload policy.
+
+
+## D59 — Show only the current and previous release on the About page (2026-11-30)
+
+- **Decision.** The App updates card and the Build channel card render exactly two note entries — the release you are on and the one before it — as a side-by-side pair (`NotesPair`), with the older releases reachable through one link to `docs/CHANGELOG.md` (branch-aware: `main` on production, `dev` on every other host).
+- **Reason.** User verdict on the About page: the expandable list of every shipped version reads like a changelog, not an update summary, and is not good from a user's point of view. The page has to answer "what changed in this update" in one screen.
+- **Constraints.** `RELEASE_NOTES` and `DEV_NOTES` stay append-only evidence — the UI renders their head rather than the data being trimmed, so history remains auditable. Dates render as `Nov 30, 2026` with unexpected labels passed through unchanged. The dev card keeps its D36 channel gating and the production card still never shows dev-wave copy.
+- **Consequences.** Removing the `<details>` archive removes in-page access to older notes; the changelog link is the replacement path and must stay valid. Tests assert the two-entry limit and the absence of older entries, so a future "show everything" regression fails loudly rather than silently re-cluttering the page.
+- **Status.** Implemented on `dev` as v1.12.10 (2026-11-30). Not deployed from this machine; Cloudflare `dev` still serves the v1.12.9 build until a deploy is authorized.

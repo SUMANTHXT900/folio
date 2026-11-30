@@ -10,7 +10,7 @@
  */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import About from './About';
+import About, { formatNoteDate } from './About';
 import type { UpdateSnapshot } from '../pwa/updateManager';
 import type { ReleaseNote } from './releaseNotes';
 
@@ -216,19 +216,54 @@ describe('UpdateCard what-changed notes', () => {
     expect(updateText).not.toContain('Main-lens default scoring.');
   });
 
-  it('renders production release notes newest-first with no dev-wave copy', () => {
+  it('renders only the current and previous production notes (no version list)', () => {
     stubHostname('folio-pdf.pages.dev');
+    notesOverride.value = [
+      { build: 'v9.9.2 current', date: '2026-11-30', notes: ['Current note line.'] },
+      { build: 'v9.9.1 previous', date: '2026-11-24', notes: ['Previous note line.'] },
+      { build: 'v9.9.0 older', date: '2026-11-10', notes: ['Older note line.'] },
+    ];
     render(<About />);
     const block = screen.getByLabelText('What changed');
     expect(card().contains(block)).toBe(true);
-    // Latest production entry renders in full…
-    expect(block.textContent).toContain('v1.10.1 release');
-    expect(block.textContent).toContain(
-      'Scanner detection is now ML-only — a miss keeps your full photo instead of a guessed crop.',
-    );
-    // …and no dev-wave internals pose as release notes.
+    // The release you are on, and the one before it:
+    expect(block.textContent).toContain('v9.9.2 current');
+    expect(block.textContent).toContain('Current note line.');
+    expect(block.textContent).toContain('v9.9.1 previous');
+    expect(block.textContent).toContain('Previous note line.');
+    // Older releases are not rendered at all — no expandable archive.
+    expect(block.textContent).not.toContain('v9.9.0 older');
+    expect(block.textContent).not.toContain('Older note line.');
+    expect(block.querySelectorAll('[data-note-tone]')).toHaveLength(2);
+    expect(block.querySelector('details')).toBeNull();
+    // Dates read as dates, not raw ISO.
+    expect(block.textContent).toContain('Nov 30, 2026');
+  });
+
+  it('never lets dev-wave copy pose as production release notes', () => {
+    stubHostname('folio-pdf.pages.dev');
+    render(<About />);
+    const block = screen.getByLabelText('What changed');
     expect(block.textContent).not.toContain('Main-lens default scoring.');
     expect(block.textContent).not.toContain('D35/D36 scanner UX');
+    expect(block.textContent).not.toContain('D58');
+  });
+
+  it('trims the Build channel wave list to the current and previous wave', () => {
+    stubHostname('dev-folio-pdf.pages.dev');
+    render(<About />);
+    const channelCard = screen.getByLabelText('Build channel');
+    expect(channelCard.querySelectorAll('[data-note-tone]')).toHaveLength(2);
+    expect(channelCard.querySelector('details')).toBeNull();
+    // Third-newest shipped wave is no longer rendered as a collapsible row.
+    expect(channelCard.textContent).not.toContain('v1.12.8 full-frame scanner');
+  });
+
+  it('formats note dates and passes unexpected labels through', () => {
+    expect(formatNoteDate('2026-11-30')).toBe('Nov 30, 2026');
+    expect(formatNoteDate('2026-01-05')).toBe('Jan 5, 2026');
+    expect(formatNoteDate('now · latest')).toBe('now · latest');
+    expect(formatNoteDate('2026-13-01')).toBe('2026-13-01');
   });
 
   it('falls back honestly when production ships no notes', () => {

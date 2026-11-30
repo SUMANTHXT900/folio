@@ -2,6 +2,15 @@
 
 Chronological record of meaningful development events. Each entry records objective, work, findings, decisions, verification, and remaining work — not command-by-command activity. Lesson references in code comments (Lesson 0–14) belong to engine development that predates this log's detail level; they are cited where the code cites them.
 
+## 2026-11-30 — About updates trimmed to current + previous (v1.12.10)
+
+- **Objective.** User feedback on the About page: the top update section unfolded every shipped version, which reads like a changelog rather than an update summary. Ask was the current and previous release only, presented slickly.
+- **Change.** New `NotesPair`/`NoteCard` in `About.tsx` render exactly two entries for both note lists — `RELEASE_NOTES` on the App updates card and `DEV_NOTES` on the Build channel card. Older entries no longer render at all (no `<details>` archive); a single branch-aware link points at `docs/CHANGELOG.md` (`main` on production, `dev` elsewhere). Dates render as `Nov 30, 2026` via `formatNoteDate`, with unexpected labels passed through unchanged.
+- **Data.** Neither notes module was trimmed — both stay append-only. A v1.12.10 release note and dev wave were appended for this change, which also makes the rendered pair correct on the next load.
+- **Bump.** `app/package.json` + `package-lock.json` 1.12.9 → 1.12.10 (the 2026-11-30 audit commit had not bumped); README version badge moved off stale 1.12.4 to 1.12.10.
+- **Verification.** `About` vitest 18/18, including new assertions that only two `[data-note-tone]` cards render, older entries are absent from the DOM, no `<details>` remains, the wave list is trimmed, and date formatting handles ISO and junk input. `tsc --noEmit`, eslint and prettier clean on the touched files. No browser/E2E run on the 1 GB box — per user preference, visual feel is his playtest.
+- **Remaining.** Not deployed: Cloudflare `dev` still serves the v1.12.9 build until a deploy is authorized. Phone/desktop visual acceptance pending.
+
 ## 2026-11-30 — Audit fixes and safer updates on dev
 
 - **Integration.** Fast-forwarded dev to the v1.12.9 production promotion at `2927df3` before committing the audit work. The implementation follow-up in the [audit register](folio-2026-11-30-audit-research.md#dev-implementation-follow-up) maps the changes to the findings; D58 records the update policy.

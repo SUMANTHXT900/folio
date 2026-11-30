@@ -1,11 +1,11 @@
 # Folio — Status
 
-> Current development: v1.12.9 on `dev` (2026-11-14, D57 scanner review/crop detail), commit `ddec2dd`, Cloudflare deployment `e022d786`. Production v1.12.9 is on `main` at merge commit `2320629`, Cloudflare deployment `381a9cc6`. Post-production browser testing intentionally omitted per user instruction.
+> Current development: v1.12.10 on `dev` (2026-11-30, D59 About updates redesign). Production v1.12.9 is on `main` at merge commit `2320629`, Cloudflare deployment `381a9cc6`. Post-production browser testing intentionally omitted per user instruction.
 > After any verification run, update the baseline table below — never leave stale numbers here.
 
 ## Current phase
 
-**Current dev work.** The November audit fixes are integrated on top of the v1.12.9 production promotion. See D58 for the new update policy and the audit register for remaining device measurements.
+**Current dev work.** v1.12.10 on `dev` (2026-11-30) carries the November audit fixes plus the About updates redesign (D59): the App updates card and Build channel card show only the current and previous release, as a two-up pair, with older releases linked through `docs/CHANGELOG.md`. See D58 for the update policy and the audit register for remaining device measurements. Not yet deployed from this server — Cloudflare `dev` still serves the v1.12.9 build (`e022d786`).
 
 **v1.12.9 scanner review follow-up (`dev` deployment `e022d786`; production deployment `381a9cc6`).** Full-frame live-video shutter remains JPEG q0.95; cropped output uses q0.97. Review uses centered full-page mat framing, one filmstrip and explicit edit controls. Real-phone visual/detail/performance and browser-hidden physical lenses remain platform/field gates. Local frontend 802/57, review smoke 22/22 and canonical E2E 104/104 + 4 optional-corpus skips were run before promotion. Per user instruction, no post-production browser testing was run.
 
