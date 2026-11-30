@@ -15,9 +15,10 @@ import ContinueCard from '../components/ContinueCard';
 import { smartOutputName } from '../components/downloadNaming';
 import { usePdfFiles } from '../hooks/usePdfFiles';
 import { usePageThumbs } from '../hooks/usePageThumbs';
+import { useVisibleThumbs } from '../hooks/useVisibleThumbs';
 import { runStudioOperation, type StudioOutput, type StudioJob } from '../services/folio';
 import { usePendingTransfer } from './usePendingTransfer';
-import { cancelledError } from './studioJob';
+import { cancelledError, useCancelOnUnmount } from './studioJob';
 
 const PAGE_LIMIT = 24;
 
@@ -141,6 +142,7 @@ const DragRow = memo(function DragRow({
   return (
     <Reorder.Item
       value={pageIdx}
+      data-thumb-page={pageIdx + 1}
       dragListener={false}
       dragControls={controls}
       className="list-none"
@@ -169,11 +171,12 @@ export default function RearrangeTool() {
     remove,
     error: filesError,
     busy,
+    opening,
     setBusy,
     setError,
   } = usePdfFiles();
   const file = files[0] ?? null;
-  const { thumbs, load, fillAll, loading, progress, renderPreview } = usePageThumbs();
+  const { thumbs, load, fillAll, loading, progress, renderPreview, requestPages } = usePageThumbs();
   const [order, setOrder] = useState<number[]>([]);
   const [result, setResult] = useState<{
     outputs: StudioOutput[];
@@ -208,6 +211,7 @@ export default function RearrangeTool() {
   const [fraction, setFraction] = useState<number | null>(null);
   const [stage, setStage] = useState<string | null>(null);
   const jobRef = useRef<StudioJob | null>(null);
+  useCancelOnUnmount(jobRef);
 
   // render the inspected page at full res (cached per page, revoked on file change/unmount).
   // `order`/`hiRes` ride refs so rapid reorders while the viewer is open
@@ -278,6 +282,7 @@ export default function RearrangeTool() {
     return order.slice(0, PAGE_LIMIT);
   }, [order, showAll]);
   const hiddenCount = order.length - visibleOrder.length;
+  const visibleThumbsRef = useVisibleThumbs(thumbs, loading, requestPages, visibleOrder);
   // No-op honesty: an identity order would "succeed" without changing a
   // byte — keep Save disabled with the reason inline instead of
   // celebrating a Done card for doing nothing.
@@ -421,25 +426,27 @@ export default function RearrangeTool() {
               <p className="text-sm font-medium text-ink-700 dark:text-paper-100 mb-3">
                 Drag the handle to reorder, or use the arrows — click a page to preview
               </p>
-              <Reorder.Group axis="y" values={order} onReorder={setOrder} className="space-y-2">
-                {visibleOrder.map((pageIdx, i) => (
-                  <DragRow
-                    key={pageIdx}
-                    pageIdx={pageIdx}
-                    pos={i}
-                    thumb={thumbs[pageIdx]}
-                    onMove={move}
-                    onPreview={handlePreview}
-                    isFirst={i === 0}
-                    isLast={i === order.length - 1}
-                  />
-                ))}
-              </Reorder.Group>
+              <div ref={visibleThumbsRef}>
+                <Reorder.Group axis="y" values={order} onReorder={setOrder} className="space-y-2">
+                  {visibleOrder.map((pageIdx, i) => (
+                    <DragRow
+                      key={pageIdx}
+                      pageIdx={pageIdx}
+                      pos={i}
+                      thumb={thumbs[pageIdx]}
+                      onMove={move}
+                      onPreview={handlePreview}
+                      isFirst={i === 0}
+                      isLast={i === order.length - 1}
+                    />
+                  ))}
+                </Reorder.Group>
+              </div>
               {hiddenCount > 0 && (
                 <button
                   onClick={() => {
                     setShowAll(true);
-                    void fillAll();
+                    if (thumbs.length <= 400) void fillAll();
                   }}
                   className="mt-3 w-full min-h-[44px] rounded-xl border-2 border-dashed border-paper-300 dark:border-ink-700 py-3 text-sm text-ink-500 hover:border-brass-400 hover:text-brass-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60"
                 >
@@ -497,6 +504,7 @@ export default function RearrangeTool() {
         </div>
       )}
 
+      {opening && <p role="status">Opening PDF…</p>}
       {filesError && (
         <p role="alert" className="mt-4 text-sm text-red-500">
           {filesError}

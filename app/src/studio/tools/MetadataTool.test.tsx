@@ -10,7 +10,7 @@
  * semantics, removal via `remove()` (P5-1 class), mount intake, and
  * back-to-edit.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../components/ContinueCard', () => {
@@ -264,5 +264,30 @@ describe('MetadataTool lifecycle', () => {
       ((prev: StudioDoc[]) => StudioDoc[]) | undefined;
     if (updater === undefined) throw new Error('expected a setFiles call');
     expect(updater([])).toEqual([claimed]);
+  });
+});
+
+describe('document-bound metadata draft', () => {
+  it('clears pending text and clear flags when the document changes', async () => {
+    const { rerender } = render(<MetadataTool />);
+    await screen.findByText('Orig');
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Prior draft' } });
+    fireEvent.click(screen.getAllByRole('checkbox')[1]);
+    pdfFilesMock.files = [{ ...DOC, id: 'second', name: 'second.pdf' }];
+    rerender(<MetadataTool />);
+    await waitFor(() =>
+      expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe(''),
+    );
+    expect((screen.getAllByRole('checkbox')[1] as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('keeps a successful output if refreshing metadata fails', async () => {
+    openMock.mockRejectedValueOnce(new Error('refresh failed'));
+    render(<MetadataTool />);
+    await screen.findByText('Orig');
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'New Title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save metadata' }));
+    expect(await screen.findByTestId('continue-card')).not.toBeNull();
+    expect(await screen.findByText(/Saved successfully, but/)).not.toBeNull();
   });
 });

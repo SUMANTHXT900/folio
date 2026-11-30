@@ -4,9 +4,11 @@ IDs are stable (`F-<n>`). "Resolved" entries stay recorded — they explain why 
 
 ## Active
 
+The [November audit register](folio-2026-11-30-audit-research.md) records the other source findings and mobile validation gaps.
+
 ### F-28 — Post-capture review feels over-cropped despite matching output
 
-- **Status.** User-reported on phone 2026-11-14; redesign implemented and desktop-browser verified in the working tree. Frontend 802/57, review smoke 22/22, canonical E2E 104/104 + four optional-corpus skips pass. No release/deployment or phone acceptance yet. **Area.** Scanner review after `View pages`.
+- **Status.** User-reported on phone 2026-11-14; review redesign shipped to the dev channel in v1.12.9. Frontend 802/57, review smoke 22/22, canonical E2E 104/104 + four optional-corpus skips recorded for that release. Phone acceptance is pending. F-32 tracks a separate output mismatch involving unvisited pages. **Area.** Scanner review after `View pages`.
 - **Symptoms.** The auto-cropped preview appears too tightly fitted and visually different from the exported page; surrounding mat/borders and rounded page edges are suspected by the user. Actual crop/output mismatch is not established.
 - **Acceptance direction.** Present the complete processed page with clear surrounding space and honest page edges; simplify navigation, crop adjustment and build actions for a 50–60-page session. Preserve fast capture, asynchronous ML, recoverable commit and one-action Build PDF. Root cause and implementation must be verified, not inferred from the report.
 - **Source findings and repair.** The old width-filling image met a rounded, overflow-clipped container without mat padding; dot navigation duplicated the filmstrip. New review uses square page edges, a padded dark mat, labeled actions, a single functional filmstrip and an explicit Apply/Cancel guard before navigation/build. Actual crop correctness remains a separate phone check.
@@ -25,7 +27,7 @@ IDs are stable (`F-<n>`). "Resolved" entries stay recorded — they explain why 
 
 ### F-26 — Image page preview dialog lacks modal keyboard handling
 
-- **Status.** Open; identified by source inspection 2026-11-12. **Area.** Images page preview (`PageGrid.tsx`). The dialog lacks Escape handling, modal semantics and focus management. See `docs/mobile-audit-research.md`.
+- **Status.** The audited `dev` source at `6195200` has Escape handling, modal semantics, focus containment and focus restoration. Assistive technology validation is pending. **Area.** Images page preview (`PageGrid.tsx`), separate from F-30. See `docs/mobile-audit-research.md`.
 
 ### F-22 — Shutter-tap freeze (scan capture jank)
 
@@ -45,6 +47,26 @@ IDs are stable (`F-<n>`). "Resolved" entries stay recorded — they explain why 
 - **L5 — Images → PDF is JPEG/PNG only.** Other formats fail as `UNSUPPORTED_FORMAT` (engine rule, `image` crate features `jpeg`+`png`).
 
 ## Resolved
+
+### F-32 — Visiting a detected scan changes its PDF output
+
+- **Status.** Fixed on dev. Crop work now runs for every selected page. Local Chromium produced identical two-page PDF dimensions with and without the full review visit.
+- **Acceptance.** Build must honor each page's crop decision regardless of navigation history. Surface a recoverable state when an expected crop cannot be generated. See [audit A01](folio-2026-11-30-audit-research.md#findings).
+
+### F-29 — Metadata drafts carry over between PDFs
+
+- **Status.** Fixed on dev. Local Chromium confirmed that replacing a PDF resets the title draft and checked Clear box.
+- **Acceptance.** Reset the patch when document identity changes. The second file must start with no pending edits. See [audit A03](folio-2026-11-30-audit-research.md#findings).
+
+### F-30 — Scanner overlay leaves focus on the background
+
+- **Status.** Fixed on dev. At 320×568 in local Chromium, Tab stayed inside the named scanner dialog and closing returned focus to its opener. Physical-device assistive technology checks remain pending.
+- **Acceptance.** Give capture and review a named modal with focus entry, containment and return. See [audit A07](folio-2026-11-30-audit-research.md#findings).
+
+### F-31 — Merge Add more is unreachable by keyboard
+
+- **Status.** Fixed on dev. Chromium confirmed Add more is a focusable button in the populated Merge tool.
+- **Acceptance.** Give the file picker a labeled, keyboard focusable activation button. See [audit A10](folio-2026-11-30-audit-research.md#findings).
 
 ### F-24 — Scanner review entry stalled/flashed and build asked twice
 

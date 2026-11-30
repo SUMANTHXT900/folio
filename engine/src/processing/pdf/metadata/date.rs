@@ -123,6 +123,10 @@ fn days_in_month(year: i32, month: u32) -> u32 {
 #[must_use]
 pub fn parse_pdf_date(raw: &str) -> Option<PdfDate> {
     let text = raw.trim();
+    // PDF date syntax is ASCII. Reject non-ASCII before fixed byte slicing.
+    if !text.is_ascii() {
+        return None;
+    }
     let text = text.strip_prefix("D:").unwrap_or(text);
     if text.len() < 4 || !text[..4].bytes().all(|b| b.is_ascii_digit()) {
         return None;
@@ -183,6 +187,9 @@ pub fn parse_pdf_date(raw: &str) -> Option<PdfDate> {
             }
             minutes
         };
+        if tz_hour > 23 || tz_minute > 59 {
+            return None;
+        }
         sign * (tz_hour * 60 + tz_minute)
     };
 
@@ -221,6 +228,19 @@ mod tests {
         tz: i32,
     ) -> PdfDate {
         PdfDate::new(year, month, day, hour, minute, second, tz).expect("valid fixture date")
+    }
+
+    #[test]
+    fn malformed_unicode_and_offset_components_are_rejected() {
+        for value in [
+            "202é",
+            "2026é",
+            "20260101000000+0060",
+            "20260101000000+0160",
+        ] {
+            assert_eq!(parse_pdf_date(value), None);
+        }
+        assert!(parse_pdf_date("20260101000000+2359").is_some());
     }
 
     #[test]

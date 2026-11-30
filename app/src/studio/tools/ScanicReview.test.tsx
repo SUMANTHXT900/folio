@@ -139,7 +139,7 @@ describe('ScanicReview', () => {
     expect(adjust?.querySelectorAll('[data-crop-handle-mid]').length).toBe(4);
     for (const key of ['tl', 'tr', 'br', 'bl']) {
       const h = document.querySelector(`[data-crop-handle="${key}"]`);
-      expect(h?.getAttribute('role')).toBe('slider');
+      expect(h?.tagName).toBe('BUTTON');
     }
     for (const edge of ['top', 'right', 'bottom', 'left']) {
       expect(document.querySelector(`[data-crop-handle-mid="${edge}"]`)).not.toBeNull();
@@ -346,12 +346,12 @@ describe('ScanicReview', () => {
     enterAdjust();
     mockAdjustRect(container);
     const tl = document.querySelector('[data-crop-handle="tl"]');
-    expect(tl?.getAttribute('role')).toBe('slider');
-    expect(tl?.getAttribute('aria-valuenow')).toBe('10');
+    expect(tl?.tagName).toBe('BUTTON');
+    expect(tl?.getAttribute('aria-label')).toContain('10 percent across');
     fireEvent.keyDown(tl!, { key: 'ArrowRight' });
-    expect(tl?.getAttribute('aria-valuenow')).toBe('11');
+    expect(tl?.getAttribute('aria-label')).toContain('11 percent across');
     fireEvent.keyDown(tl!, { key: 'ArrowRight', shiftKey: true });
-    expect(tl?.getAttribute('aria-valuenow')).toBe('21');
+    expect(tl?.getAttribute('aria-label')).toContain('21 percent across');
   });
 
   it('Apply emits the dragged corner quad', () => {
@@ -376,9 +376,9 @@ describe('ScanicReview', () => {
     expect(reset.hasAttribute('disabled')).toBe(false);
     const tl = document.querySelector('[data-crop-handle="tl"]') as HTMLElement;
     fireEvent.keyDown(tl, { key: 'ArrowRight' });
-    expect(tl.getAttribute('aria-valuenow')).toBe('11');
+    expect(tl.getAttribute('aria-label')).toContain('11 percent across');
     fireEvent.click(reset);
-    expect(tl.getAttribute('aria-valuenow')).toBe('10');
+    expect(tl.getAttribute('aria-label')).toContain('10 percent across');
 
     rerender(<ScanicReview {...baseProps({ corners: null, photoUrl: 'photo-2.jpg' })} />);
     enterAdjust();
@@ -564,7 +564,7 @@ describe('ScanicReview handles + loupe', () => {
     expect(outline!.getAttribute('stroke-dasharray')!.trim().length).toBeGreaterThan(0);
     for (const key of ['tl', 'tr', 'br', 'bl']) {
       const h = document.querySelector(`[data-crop-handle="${key}"]`) as HTMLElement;
-      expect(h.getAttribute('role')).toBe('slider');
+      expect(h.tagName).toBe('BUTTON');
       // 44px invisible hit target preserved on the button.
       expect(h.className).toMatch('min-h-[44px]');
       expect(h.className).toMatch('min-w-[44px]');
@@ -590,7 +590,7 @@ describe('ScanicReview handles + loupe', () => {
     }
     for (const edge of ['top', 'right', 'bottom', 'left']) {
       const h = document.querySelector(`[data-crop-handle-mid="${edge}"]`) as HTMLElement;
-      expect(h.getAttribute('role')).toBe('slider');
+      expect(h.tagName).toBe('BUTTON');
       expect(h.className).toMatch('min-h-[44px]');
       expect(h.className).toMatch('min-w-[44px]');
       const visual = h.querySelector(':scope > span') as HTMLElement | null;

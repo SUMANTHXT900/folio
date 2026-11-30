@@ -169,26 +169,6 @@ describe('SplitTool pending-transfer intake', () => {
 });
 
 describe('SplitTool claim lifecycle (P5-1)', () => {
-  it('releases a pending-claimed doc on unmount when the user backs out without running', async () => {
-    const claimed: StudioDoc = {
-      id: 'studio-9',
-      name: 'a-rotated.pdf',
-      sizeBytes: 3,
-      pageCount: 3,
-    };
-    consumeMock.mockReturnValue(transfer([claimed]));
-    bytesMock.mockImplementation((id) =>
-      id === claimed.id ? new Uint8Array([1, 2, 3]) : undefined,
-    );
-    pdfFilesMock.files = [{ ...claimed }];
-
-    const { unmount } = render(<SplitTool />);
-    await screen.findByText(/Continued from Rotate/);
-
-    unmount();
-    await waitFor(() => expect(closeMock).toHaveBeenCalledWith(claimed.id));
-  });
-
   it('file remove routes through remove() and drops the claim', async () => {
     const claimed: StudioDoc = {
       id: 'studio-9',

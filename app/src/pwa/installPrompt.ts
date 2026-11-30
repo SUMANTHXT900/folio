@@ -81,12 +81,14 @@ export interface InstallPromptDeps {
  * with doubles, so no browser installability is ever faked.
  */
 export function createInstallPrompt(deps: InstallPromptDeps = {}) {
-  const storage =
-    deps.storage !== undefined
-      ? deps.storage
-      : typeof window !== 'undefined'
-        ? window.localStorage
-        : null;
+  let storage = deps.storage ?? null;
+  if (deps.storage === undefined && typeof window !== 'undefined') {
+    try {
+      storage = window.localStorage;
+    } catch {
+      /* Storage can be blocked. */
+    }
+  }
   const ua =
     deps.userAgent !== undefined
       ? deps.userAgent

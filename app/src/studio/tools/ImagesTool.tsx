@@ -14,6 +14,7 @@ import { useImagePages } from './useImagePages';
 import { PageGrid } from './PageGrid';
 import ScanicCapture, { type ScanicCommitResult, type ScanicCommittedPage } from './ScanicCapture';
 import { browserImageRenderer, preparePageBytes, type ImageRenderer } from './imagePrepare';
+import { MAX_IMAGE_BATCH_BYTES } from './imageImport';
 import type { ImagePage } from './imagePages';
 
 const ICON = (
@@ -62,14 +63,25 @@ export async function stageImagePages(
 ): Promise<Array<{ name: string; bytes: Uint8Array }>> {
   const staged: Array<{ name: string; bytes: Uint8Array }> = [];
   const signal = options?.signal;
+  const budgetError = () =>
+    new Error(
+      'These images exceed the 200 MiB build limit. Remove some pages or build in batches.',
+    );
   // Local predicate (not an inline `=== true`): `aborted` flips
   // asynchronously on cancel, so inline comparisons narrow to `false`
   // after the first check (TS2367) and never see the abort.
   const isAborted = (): boolean => signal?.aborted === true;
+  if (isAborted()) throw stagingCancelledError();
+  if (pages.reduce((total, page) => total + page.file.size, 0) > MAX_IMAGE_BATCH_BYTES) {
+    throw budgetError();
+  }
+  let stagedBytes = 0;
   for (let i = 0; i < pages.length; i += 1) {
     if (isAborted()) throw stagingCancelledError();
     const prepared = await preparePageBytes(pages[i], renderer);
     if (isAborted()) throw stagingCancelledError();
+    stagedBytes += prepared.bytes.byteLength;
+    if (stagedBytes > MAX_IMAGE_BATCH_BYTES) throw budgetError();
     staged.push(prepared);
     onStagingProgress?.(i + 1, pages.length);
     // Yield: keeps React paint + input responsive between files.
@@ -181,6 +193,17 @@ export default function ImagesTool() {
   const pagesRef = useRef(pages);
   pagesRef.current = pages;
   const buildingRef = useRef(false);
+  const mountGenerationRef = useRef(0);
+  useEffect(() => {
+    const generation = ++mountGenerationRef.current;
+    return () => {
+      window.setTimeout(() => {
+        if (mountGenerationRef.current !== generation) return;
+        stageAbortRef.current?.abort();
+        void jobRef.current?.cancel();
+      }, 0);
+    };
+  }, []);
 
   // Scanic camera reintegration: committed pages are pre-named `scan-NNN.jpg`
   // in capture order. They join the collection through the SAME normalized
@@ -470,78 +493,82 @@ export default function ImagesTool() {
         </div>
       ) : (
         <div className="space-y-5">
-          <Card>
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <p className="min-w-0 flex-1 truncate text-sm font-medium text-ink-700 dark:text-paper-100">
-                {pages.length} page{pages.length === 1 ? '' : 's'} · top-to-bottom is PDF order
-              </p>
-              <button
-                onClick={clear}
-                className="shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-xs text-ink-400 transition-colors hover:bg-red-50 hover:text-red-500 dark:text-ink-300 dark:hover:bg-red-950/30"
-              >
-                Clear all
-              </button>
-            </div>
-            <PageGrid
-              pages={pages}
-              onMove={move}
-              onReorder={reorder}
-              onRemove={remove}
-              onRotate={rotate}
-            />
-            <div className="mt-4 flex flex-wrap gap-2">
-              <input
-                ref={moreInputRef}
-                type="file"
-                accept={ACCEPT}
-                multiple
-                className="hidden"
-                onChange={(e) => {
-                  handleFiles(Array.from(e.target.files ?? []));
-                  e.target.value = '';
-                }}
-              />
-              {importing !== null && (
-                <p role="status" className="text-xs text-ink-400 dark:text-ink-300">
-                  {importing}
+          <fieldset disabled={working}>
+            <Card>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <p className="min-w-0 flex-1 truncate text-sm font-medium text-ink-700 dark:text-paper-100">
+                  {pages.length} page{pages.length === 1 ? '' : 's'} · top-to-bottom is PDF order
                 </p>
-              )}
-              <Button variant="ghost" onClick={() => moreInputRef.current?.click()}>
-                Add images
-              </Button>
-              <button
-                type="button"
-                data-scan-open
-                onClick={() => setScannerOpen(true)}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-paper-300 px-5 py-2.5 text-sm font-medium text-ink-700 transition-colors hover:bg-paper-200 hover:border-brass-400/30 dark:border-ink-700 dark:text-paper-100 dark:hover:bg-ink-800"
-              >
-                Scan
-              </button>
-            </div>
-            <p className="mb-3 mt-4 text-sm font-medium text-ink-700 dark:text-paper-100">
-              Page size policy
-            </p>
-            <div className="flex gap-4 text-sm" role="radiogroup" aria-label="Page size policy">
-              <label className="flex min-h-[44px] items-center gap-1.5">
+                <button
+                  onClick={clear}
+                  className="shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-xs text-ink-400 transition-colors hover:bg-red-50 hover:text-red-500 dark:text-ink-300 dark:hover:bg-red-950/30"
+                >
+                  Clear all
+                </button>
+              </div>
+              <PageGrid
+                pages={pages}
+                onMove={move}
+                onReorder={(ids) => {
+                  if (!working) reorder(ids);
+                }}
+                onRemove={remove}
+                onRotate={rotate}
+              />
+              <div className="mt-4 flex flex-wrap gap-2">
                 <input
-                  type="radio"
-                  name="studio-images-page-size"
-                  checked={pageSize === 'fit'}
-                  onChange={() => setPageSize('fit')}
+                  ref={moreInputRef}
+                  type="file"
+                  accept={ACCEPT}
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    handleFiles(Array.from(e.target.files ?? []));
+                    e.target.value = '';
+                  }}
                 />
-                Fit image (page = image size)
-              </label>
-              <label className="flex min-h-[44px] items-center gap-1.5">
-                <input
-                  type="radio"
-                  name="studio-images-page-size"
-                  checked={pageSize === 'standard'}
-                  onChange={() => setPageSize('standard')}
-                />
-                A4 (fit inside, centered)
-              </label>
-            </div>
-          </Card>
+                {importing !== null && (
+                  <p role="status" className="text-xs text-ink-400 dark:text-ink-300">
+                    {importing}
+                  </p>
+                )}
+                <Button variant="ghost" onClick={() => moreInputRef.current?.click()}>
+                  Add images
+                </Button>
+                <button
+                  type="button"
+                  data-scan-open
+                  onClick={() => setScannerOpen(true)}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-paper-300 px-5 py-2.5 text-sm font-medium text-ink-700 transition-colors hover:bg-paper-200 hover:border-brass-400/30 dark:border-ink-700 dark:text-paper-100 dark:hover:bg-ink-800"
+                >
+                  Scan
+                </button>
+              </div>
+              <p className="mb-3 mt-4 text-sm font-medium text-ink-700 dark:text-paper-100">
+                Page size policy
+              </p>
+              <div className="flex gap-4 text-sm" role="radiogroup" aria-label="Page size policy">
+                <label className="flex min-h-[44px] items-center gap-1.5">
+                  <input
+                    type="radio"
+                    name="studio-images-page-size"
+                    checked={pageSize === 'fit'}
+                    onChange={() => setPageSize('fit')}
+                  />
+                  Fit image (page = image size)
+                </label>
+                <label className="flex min-h-[44px] items-center gap-1.5">
+                  <input
+                    type="radio"
+                    name="studio-images-page-size"
+                    checked={pageSize === 'standard'}
+                    onChange={() => setPageSize('standard')}
+                  />
+                  A4 (fit inside, centered)
+                </label>
+              </div>
+            </Card>
+          </fieldset>
 
           {!done && pages.length > 0 && (
             <div className="flex items-center gap-3">

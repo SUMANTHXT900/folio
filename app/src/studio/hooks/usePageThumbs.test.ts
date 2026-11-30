@@ -312,3 +312,42 @@ describe('usePageThumbs loading reset', () => {
     unmount();
   });
 });
+
+describe('long document thumbnail demand', () => {
+  it('keeps unaffected pages on eviction and regenerates requested pages within the cap', async () => {
+    const cache = __thumbCacheForTests;
+    let serial = 0;
+    mockedWindow.mockImplementation((docId, pages) => {
+      const entries = cache.touch(docId);
+      const out = new Map<number, string>();
+      for (const page of pages) {
+        const url = `blob:${docId}-${page}-${++serial}`;
+        cache.set(entries, docId, page, url, 128);
+        out.set(page, url);
+      }
+      return { done: Promise.resolve(out), cancel: vi.fn() };
+    });
+    const { result, unmount } = renderHook(() => usePageThumbs());
+    await act(async () => {
+      await result.current.load('long', 401, 24);
+    });
+    await act(async () => {
+      await result.current.fillAll();
+    });
+    expect(cache.size('long')).toBe(400);
+    const before = result.current.thumbs[1];
+    act(() => {
+      result.current.requestPages([401]);
+    });
+    await waitFor(() => expect(result.current.thumbs[400]).not.toBe(''));
+    expect(result.current.thumbs[0]).toBe('');
+    expect(result.current.thumbs[1]).toBe(before);
+    expect(cache.size('long')).toBe(400);
+    act(() => {
+      result.current.requestPages([1]);
+    });
+    await waitFor(() => expect(result.current.thumbs[0]).not.toBe(''));
+    expect(cache.size('long')).toBe(400);
+    unmount();
+  });
+});

@@ -23,7 +23,7 @@
 
 ## Why Folio?
 
-Most PDF tools upload your documents to a server to process them. **Folio doesn't.** Every operation runs locally in your browser. It's a Progressive Web App, so it also works offline once loaded.
+Folio processes documents locally in your browser. The Progressive Web App works offline after it finishes saving its assets.
 
 - 🔒 **Private by design** — files are processed in memory and discarded when you close the tab
 - ⚡ **Fast** — no network round-trips, no waiting on a server
@@ -42,7 +42,7 @@ Most PDF tools upload your documents to a server to process them. **Folio doesn'
 | **Images → PDF** | Build one PDF from JPEG/PNG images — camera capture (scanic, on-device) or upload your photos as fallback |
 | **Compress**     | _Coming in a future update_ — the action stays disabled rather than pretending to work                    |
 
-> **Document scanning runs on [scanic](https://github.com/marquaye/scanic) (MIT © marquaye), fully on-device.** ML-only crop detection runs in workers during review; a miss keeps the full frame. Adjust corners with touch/keyboard handles and a magnifier, then build the PDF in one action. On `dev` v1.12.8, fast live capture saves the complete video frame at JPEG quality 0.95; supported hardware zoom, brightness and autofocus controls sit beside the shutter. Refresh the camera list or use the native phone-camera input for finer detail/browser-hidden lenses. Zoom values are hardware units, not optical magnification; browsers may not expose every physical lens. Production remains v1.12.4 until a separate promotion.
+> **Document scanning runs on [scanic](https://github.com/marquaye/scanic) (MIT © marquaye), fully on-device.** ML crop detection runs in workers during review. A miss keeps the full frame. Adjust corners with touch or keyboard controls and a magnifier, then build the PDF in one action. Fast live capture saves the complete video frame at JPEG quality 0.95. Supported hardware zoom, exposure and autofocus controls sit beside the shutter. Refresh the camera list or use the native phone-camera input to reach camera features your browser does not expose.
 >
 > The About page shows a dev-channel card on dev builds only (never on production) with the version, build time (12-hour clock), and per-wave notes — so it answers "did the update land".
 
@@ -64,7 +64,7 @@ PDF rendering             Studio → PdfRenderEngine → PDF.js → canvas
 
 - Core PDF processing runs locally in the browser through Rust/WASM and does not require uploading documents to a remote PDF-processing server.
 - PDF.js rendering uses local application assets for previews and thumbnails.
-- Once loaded, the app is offline-capable (PWA precache covers the app shell, fonts, PDF.js worker, and the WASM engine). The browser still loads local app assets; there is no remote PDF-processing backend to call.
+- The PWA works offline after setup finishes. The browser fetches app assets from the Folio origin, which users trust to serve the app. Self-hosted copies should enforce the same response headers as Cloudflare Pages.
 
 ## Repository layout
 
@@ -80,12 +80,12 @@ folio/
 
 ## Getting started
 
-Requires Node.js 18+ and a Rust toolchain with the `wasm32-unknown-unknown` target (plus `wasm-pack`) for engine builds.
+Requires Node.js 22.13+ and a Rust toolchain with the `wasm32-unknown-unknown` target (plus `wasm-pack`) for engine builds.
 
 ```bash
 # install frontend dependencies
 cd app
-npm install
+npm ci
 
 # build the WASM engine package (generates wasm/pkg/, gitignored)
 npm run build:wasm

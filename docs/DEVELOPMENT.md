@@ -4,7 +4,7 @@ Actual commands for this repository. Run Rust commands in `engine/`; frontend co
 
 ## Prerequisites
 
-- **Node.js 18+** (frontend, E2E, tooling).
+- **Node.js 22.13+** (frontend, E2E, tooling).
 - **Rust toolchain** with the `wasm32-unknown-unknown` target (engine builds, tests).
 - **`wasm-pack`** (WASM bridge builds).
 - **Headless Chrome** for E2E (the suite uses `puppeteer-core` with a local Chrome install; see `app/e2e/*.mjs` headers for the expected binary path).
@@ -24,17 +24,12 @@ cd folio
 
 # Rust engine (its own manifest + lockfile in engine/, no workspace):
 cd engine
-cargo test
-
-# Document-scan core (same independent-manifest pattern in scan/):
-cd ../scan
-cargo test
+cargo test --locked
 
 # Frontend + WASM:
 cd ../app
-npm install
+npm ci
 npm run build:wasm   # generates ../wasm/pkg/ (gitignored) via wasm-pack
-npm run build:scan   # generates ../scan/pkg/ (gitignored) via wasm-pack
 npm run dev          # → http://localhost:5173
 ```
 
@@ -47,18 +42,13 @@ cd app
 npm run dev          # Vite dev server (production Studio, mock-free, worker engine)
 ```
 
-No backend, no proxy, no localhost bridge. The dev server serves the app; the engine runs in the Web Worker from the `wasm/pkg/` build. `vite.config.ts` `server.fs.allow: ['..']` exists so the worker can load the `wasm/pkg` output during development (from `app/`, `..` is still the repo root, and the worker import `../../../wasm/pkg/` is unchanged in depth); production builds inline the asset into `dist/`.
+The dev server serves the app, and the engine runs in the Web Worker from the `wasm/pkg/` build. Vite allows reads from the app and `../wasm`; production builds bundle the WASM asset in `dist/`. The scanner uses the checked-in Scanic assets and does not require a separate Rust build.
 
 ## Verification suite (run all, in this order)
 
 ```bash
 # 1. Rust engine — inside engine/
-cargo test                 # 382 tests: 254 lib + 128 integration (one file per op + lifecycle)
-cargo fmt --check          # must be clean
-cargo clippy --all-targets # must be clean (warnings fail the bar)
-
-# 1b. Document-scan core — inside scan/ (v2.0 M1+)
-cargo test                 # scan pipeline tests (geometry, detect, warp, enhance)
+cargo test --locked        # unit and integration suites
 cargo fmt --check          # must be clean
 cargo clippy --all-targets # must be clean (warnings fail the bar)
 
@@ -69,7 +59,7 @@ npm run build:wasm         # wasm-pack build --target web --out-dir pkg (takes ~
 npm run typecheck          # tsc --noEmit (requires wasm/pkg/ present)
 npm run lint               # eslint src
 npm run format:check       # prettier --check .
-npm test                   # vitest run — 380 tests across 35 files
+npm test                   # Vitest suite
 
 # 4. Production build — inside app/
 npm run build              # tsc + vite build + PWA service worker (precaches WASM)
@@ -149,3 +139,5 @@ Benchmark records from engine development live with the engine code where legiti
 1. Run the full verification suite above, **then** the fresh-clone verification: commit, push `dev`, clone `-b dev` to a temp directory, re-run the suite there (see `docs/LESSONS.md` L-8).
 2. Update `docs/STATUS.md` baseline table, `docs/CHANGELOG.md`, `docs/WORKLOG.md`, and the About-page version entry if the release changes user-visible behavior.
 3. Normal push to `dev` only. Never `--force`, never `main` from this workflow. `main` promotion is a separate explicit decision.
+4. CI verifies the lockfile install, vendor digests, production dependency advisories, and the app build. From the repository root, run `node scripts/verify-vendor.mjs` before publishing changed scanner assets. From `app/`, run `npm audit --omit=dev --audit-level=high` for the same production advisory check as CI.
+5. After publishing, run `node scripts/check-headers.mjs https://your-authorized-host/` against the serving origin. Hosts other than Cloudflare Pages must apply the equivalent of `app/public/_headers`. Check the installed PWA across two release builds as well as a first visit that goes offline.

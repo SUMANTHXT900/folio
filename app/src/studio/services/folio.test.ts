@@ -15,8 +15,10 @@ import {
   formatDurationMs,
   isPdfBytes,
   isThumbBoxUsable,
+  openStudioDocs,
   runBoundedPool,
   selectThumbMimeChain,
+  STUDIO_PDF_MAX_BYTES,
   studioDownload,
   studioShare,
   studioStripExt,
@@ -24,6 +26,23 @@ import {
   thumbListBox,
   toStudioError,
 } from './folio';
+
+describe('PDF intake size preflight', () => {
+  it('rejects an oversized file before reading any file in the selection', async () => {
+    const first = new File(['%PDF-1.7'], 'small.pdf');
+    const second = new File([], 'oversized.pdf');
+    Object.defineProperty(second, 'size', { value: STUDIO_PDF_MAX_BYTES + 1 });
+    const firstRead = vi.spyOn(first, 'arrayBuffer');
+    const secondRead = vi.spyOn(second, 'arrayBuffer');
+
+    await expect(openStudioDocs([first, second])).rejects.toMatchObject({
+      code: 'STUDIO_PDF_SIZE_LIMIT',
+      details: expect.stringContaining('intake file 2 of 2 ("oversized.pdf")'),
+    });
+    expect(firstRead).not.toHaveBeenCalled();
+    expect(secondRead).not.toHaveBeenCalled();
+  });
+});
 
 describe('thumb boxes (F-23)', () => {
   const realDpr = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
@@ -733,7 +752,7 @@ describe('thumbnail cache bounds and eviction signaling', () => {
       cache.live('big-doc', cache.maxPagesPerDoc + 5, `blob:big-${cache.maxPagesPerDoc + 5}`),
     ).toBe(true);
     expect(seen).toEqual(['big-doc', 'big-doc', 'big-doc', 'big-doc', 'big-doc']);
-    expect(cache.generation('big-doc')).toBe(5);
+    expect(cache.generation('big-doc')).toBe(0); // page eviction preserves other in-flight borrows
     unsubscribe();
   });
 

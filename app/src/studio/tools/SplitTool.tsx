@@ -15,6 +15,7 @@ import ContinueCard from '../components/ContinueCard';
 import { smartSplitPartName } from '../components/downloadNaming';
 import { usePdfFiles } from '../hooks/usePdfFiles';
 import { usePageThumbs } from '../hooks/usePageThumbs';
+import { useVisibleThumbs } from '../hooks/useVisibleThumbs';
 import {
   runStudioOperation,
   thumbGridBox,
@@ -101,11 +102,12 @@ export default function SplitTool() {
     setFiles,
     error: filesError,
     busy,
+    opening,
     setBusy,
     setError,
   } = usePdfFiles();
   const file = files[0] ?? null;
-  const { thumbs, load, fillAll, loading, progress, renderPreview } = usePageThumbs();
+  const { thumbs, load, fillAll, loading, progress, renderPreview, requestPages } = usePageThumbs();
   const [count, setCount] = useState(0);
   const [keep, setKeep] = useState<boolean[]>([]);
   const [mode, setMode] = useState<'pick' | 'ranges'>('pick');
@@ -222,6 +224,7 @@ export default function SplitTool() {
     return thumbs.slice(0, PAGE_LIMIT);
   }, [thumbs, showAll]);
   const hiddenCount = thumbs.length - visibleThumbs.length;
+  const visibleThumbsRef = useVisibleThumbs(thumbs, loading, requestPages, `${showAll}:${mode}`);
 
   async function handleCreate() {
     if (!file) return;
@@ -427,32 +430,39 @@ export default function SplitTool() {
                       {keepCount}/{count} kept
                     </span>
                   </div>
-                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
+                  <div
+                    ref={visibleThumbsRef}
+                    className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3"
+                  >
                     {visibleThumbs.map((src, i) => (
-                      <ThumbTile
-                        key={i}
-                        src={src}
-                        index={i}
-                        kept={keep[i]}
-                        onToggle={toggle}
-                        onPreview={setPreview}
-                      />
+                      <div key={i} data-thumb-page={i + 1}>
+                        <ThumbTile
+                          key={i}
+                          src={src}
+                          index={i}
+                          kept={keep[i]}
+                          onToggle={toggle}
+                          onPreview={setPreview}
+                        />
+                      </div>
                     ))}
                     {hiddenCount > 0 && (
                       <button
                         onClick={() => {
                           setShowAll(true);
-                          void fillAll();
+                          if (thumbs.length <= 400) void fillAll();
                         }}
                         className="rounded-lg border-2 border-dashed border-paper-300 dark:border-ink-700 flex flex-col items-center justify-center gap-1 aspect-[3/4] text-sm text-ink-500 hover:border-brass-400 hover:text-brass-600 transition-colors"
                       >
                         <span className="text-lg">+{hiddenCount}</span>
                         <span className="text-xs">
-                          {progress && progress.done < progress.total
-                            ? `Load more (${progress.done}/${progress.total})`
-                            : thumbs.filter(Boolean).length < thumbs.length
-                              ? 'Load more'
-                              : 'Show all'}
+                          {thumbs.length > 400
+                            ? 'Show all'
+                            : progress && progress.done < progress.total
+                              ? `Load more (${progress.done}/${progress.total})`
+                              : thumbs.filter(Boolean).length < thumbs.length
+                                ? 'Load more'
+                                : 'Show all'}
                         </span>
                       </button>
                     )}
@@ -527,6 +537,7 @@ export default function SplitTool() {
         </div>
       )}
 
+      {opening && <p role="status">Opening PDF…</p>}
       {filesError && (
         <p role="alert" className="mt-4 text-sm text-red-500">
           {filesError}

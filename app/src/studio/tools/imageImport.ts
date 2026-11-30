@@ -27,6 +27,78 @@
  * white-fill, same dimensions, same quality either way.
  */
 
+/** Limits applied before browser decode; JPEG metadata is searched within 1 MiB.
+ * JPEG and PNG are the supported gallery formats. These ceilings cannot
+ * guarantee that every device has enough memory for an admitted image. */
+export const MAX_IMAGE_INPUT_BYTES = 100 * 1024 * 1024;
+/** Cap retained compressed bytes across one scan queue or PDF build. */
+export const MAX_IMAGE_BATCH_BYTES = 200 * 1024 * 1024;
+export const MAX_IMAGE_DECODE_PIXELS = 100_000_000;
+export const MAX_IMAGE_DECODE_DIMENSION = 30_000;
+const IMAGE_HEADER_BYTES = 1024 * 1024;
+const validatedImages = new WeakSet<Blob>();
+
+export async function validateImageDecodeBudget(file: Blob): Promise<void> {
+  if (validatedImages.has(file)) return;
+  if (file.size === 0 || file.size > MAX_IMAGE_INPUT_BYTES) {
+    throw new Error('Image is empty or exceeds the 100 MiB input limit.');
+  }
+  const bytes = new Uint8Array(await file.slice(0, IMAGE_HEADER_BYTES).arrayBuffer());
+  let width = 0;
+  let height = 0;
+  if (
+    isPngMagicBytes(bytes) &&
+    bytes.length >= 24 &&
+    bytes[8] === 0 &&
+    bytes[9] === 0 &&
+    bytes[10] === 0 &&
+    bytes[11] === 13 &&
+    bytes[12] === 0x49 &&
+    bytes[13] === 0x48 &&
+    bytes[14] === 0x44 &&
+    bytes[15] === 0x52
+  ) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    width = view.getUint32(16);
+    height = view.getUint32(20);
+  } else if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+    let offset = 2;
+    while (offset < bytes.length) {
+      if (bytes[offset++] !== 0xff) break;
+      while (bytes[offset] === 0xff) offset++;
+      const marker = bytes[offset++];
+      if (marker === undefined || marker === 0 || marker === 0xda || marker === 0xd9) break;
+      if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+      if (offset + 2 > bytes.length) break;
+      const length = bytes[offset] * 256 + bytes[offset + 1];
+      if (length < 2 || offset + length > bytes.length) break;
+      if (
+        (marker >= 0xc0 && marker <= 0xc3) ||
+        (marker >= 0xc5 && marker <= 0xc7) ||
+        (marker >= 0xc9 && marker <= 0xcb) ||
+        (marker >= 0xcd && marker <= 0xcf)
+      ) {
+        if (length < 8) break;
+        height = bytes[offset + 3] * 256 + bytes[offset + 4];
+        width = bytes[offset + 5] * 256 + bytes[offset + 6];
+        break;
+      }
+      offset += length;
+    }
+  }
+  if (!width || !height) {
+    throw new Error('Could not read JPEG or PNG dimensions before decoding.');
+  }
+  if (
+    width > MAX_IMAGE_DECODE_DIMENSION ||
+    height > MAX_IMAGE_DECODE_DIMENSION ||
+    width * height > MAX_IMAGE_DECODE_PIXELS
+  ) {
+    throw new Error('Image dimensions exceed the supported decode limit.');
+  }
+  validatedImages.add(file);
+}
+
 /** Working long edge for imported images (engineering constant). */
 export const MAX_IMPORT_LONG_EDGE = 2500;
 
@@ -622,6 +694,7 @@ export async function prepareImportFile(
 ): Promise<PrepareImportResult> {
   const maxLongEdge = options.maxLongEdge ?? MAX_IMPORT_LONG_EDGE;
   const quality = options.quality ?? IMPORT_JPEG_QUALITY;
+  await validateImageDecodeBudget(file);
   const decoded = await renderer.decode(file);
   try {
     const dims: ImageDimensions = { width: decoded.width, height: decoded.height };

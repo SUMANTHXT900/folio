@@ -2,6 +2,19 @@
 
 Chronological record of meaningful development events. Each entry records objective, work, findings, decisions, verification, and remaining work — not command-by-command activity. Lesson references in code comments (Lesson 0–14) belong to engine development that predates this log's detail level; they are cited where the code cites them.
 
+## 2026-11-30 — Audit fixes and safer updates on dev
+
+- **Integration.** Fast-forwarded dev to the v1.12.9 production promotion at `2927df3` before committing the audit work. The implementation follow-up in the [audit register](folio-2026-11-30-audit-research.md#dev-implementation-follow-up) maps the changes to the findings; D58 records the update policy.
+- **Verification.** Frontend suite 800/800 across 58 files, followed by 156/156 focused tests after scanner intake changes. Typecheck, lint, format, native Rust suites and WASM bridge tests passed. The local WASM build skipped Binaryen optimization after its download failed. Production-mode Vite build precached 53 entries / 8269.99 KiB. Strict Clippy on this toolchain flagged existing chunks_exact calls; the rerun passed with that lint allowed.
+- **Browser evidence.** Canonical Chromium E2E 104/104 with four optional corpus skips; scanner review 23/23. Additional Chromium checks covered two-build/two-tab activation, interrupted offline setup and retry, equal scan output regardless of review visits, metadata reset, and a 410-page thumbnail run. Production dependency audit reported zero advisories. Physical phone and assistive technology validation and live response-header checks remain pending.
+
+## 2026-11-30 — Cross-project dev audit (research only)
+
+- **Baseline.** GitHub `dev` at `6195200`, app v1.12.9. Six Terra review lanes and Sol integration covered scanner, PDF tools, mobile UX, PWA, performance, defensive security and Rust/WASM.
+- **Findings.** The [audit register](folio-2026-11-30-audit-research.md) records 24 prioritized items and acceptance criteria. Local Chromium confirmed that scan output changes based on whether a page was visited, a metadata draft can carry onto a different PDF, scanner focus remains behind the overlay, and Merge Add more has no focusable control. See F-29–F-32.
+- **Verification.** Local Vite build passed with existing WASM and dependencies, with 53 precache entries / 8261.96 KiB. The scoped browser observations used synthetic inputs and a 320 × 568 emulated viewport for the scanner. Full suites, release host checks and physical phone profiling remain separate.
+- **Scope.** Research and bug documentation only. Implementation and release decisions are pending.
+
 ## 2026-11-14 — Phone verdict and delegated scanner follow-up (v1.12.9 dev release)
 
 - **Field evidence.** User confirms v1.12.8 capture speed is excellent for 50–60-page books; image detail still needs a modest improvement. After `View pages`, the processed preview feels overly cropped/tight relative to the exported output, without a confirmed pixel mismatch (F-28).

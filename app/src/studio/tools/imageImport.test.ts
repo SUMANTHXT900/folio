@@ -24,11 +24,19 @@ import {
   sniffPngMagic,
   THUMB_LONG_EDGE,
   thumbTargetFor,
+  validateImageDecodeBudget,
   type ImportRenderer,
 } from './imageImport';
 
+const JPEG_HEAD = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 3, 0xc0, 5, 0, 1, 1, 0x11, 0]);
+const PNG_VALID_HEAD = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 5, 0, 0, 0, 3,
+  0xc0,
+]);
 function file(name = 'photo.jpg', bytes = 1024): File {
-  return new File([new ArrayBuffer(bytes)], name, { type: 'image/jpeg' });
+  return new File([JPEG_HEAD, new ArrayBuffer(Math.max(0, bytes - JPEG_HEAD.length))], name, {
+    type: 'image/jpeg',
+  });
 }
 
 describe('planNormalization', () => {
@@ -89,7 +97,7 @@ describe('prepareImportFile', () => {
 
   it('converts within-budget PNGs to JPEG (engine has no DCT path for PNG)', async () => {
     const { renderer, decoded, decode, resizeToJpeg, close } = rendererWith();
-    const png = new File([new ArrayBuffer(2048)], 'screenshot.PNG', { type: 'image/png' });
+    const png = new File([PNG_VALID_HEAD], 'screenshot.PNG', { type: 'image/png' });
     const out = await prepareImportFile(png, renderer);
     expect(out.retainedOriginal).toBe(false);
     expect(out.name).toBe('screenshot.jpg');
@@ -206,7 +214,7 @@ describe('PNG content-magic sniff (renamed fixtures)', () => {
       resizeToJpeg,
       close,
     };
-    const renamed = new File([PNG_HEAD], 'screenshot.jpg', { type: 'image/jpeg' });
+    const renamed = new File([PNG_VALID_HEAD], 'screenshot.jpg', { type: 'image/jpeg' });
     const out = await prepareImportFile(renamed, renderer);
     expect(out.retainedOriginal).toBe(false);
     expect(out.file.type).toBe('image/jpeg');
@@ -612,5 +620,37 @@ describe('encode worker offload (P2 item 11)', () => {
       new Uint8Array([9, 9]),
     );
     expect(replying).not.toBeNull();
+  });
+});
+
+describe('pre-decode budget', () => {
+  it('accepts JPEG and PNG dimensions based on bytes', async () => {
+    await expect(validateImageDecodeBudget(file())).resolves.toBeUndefined();
+    await expect(validateImageDecodeBudget(new Blob([PNG_VALID_HEAD]))).resolves.toBeUndefined();
+  });
+  it('rejects oversized compressed input without reading it', async () => {
+    const slice = vi.fn();
+    await expect(
+      validateImageDecodeBudget({ size: 100 * 1024 * 1024 + 1, slice } as unknown as Blob),
+    ).rejects.toThrow(/100 MiB/);
+    expect(slice).not.toHaveBeenCalled();
+  });
+  it('rejects truncated JPEG headers', async () => {
+    await expect(validateImageDecodeBudget(new Blob([JPEG_HEAD.slice(0, 8)]))).rejects.toThrow(
+      /dimensions/,
+    );
+  });
+  it('rejects unsupported and excessive dimensions before decode', async () => {
+    await expect(validateImageDecodeBudget(new Blob([new Uint8Array([1, 2, 3])]))).rejects.toThrow(
+      /dimensions/,
+    );
+    const huge = PNG_VALID_HEAD.slice();
+    huge.set([0, 1, 0, 0], 16);
+    const decode = vi.fn();
+    const renderer = { decode, resizeToJpeg: vi.fn(), close: vi.fn() } as unknown as ImportRenderer;
+    await expect(prepareImportFile(new File([huge], 'huge.png'), renderer)).rejects.toThrow(
+      /decode limit/,
+    );
+    expect(decode).not.toHaveBeenCalled();
   });
 });

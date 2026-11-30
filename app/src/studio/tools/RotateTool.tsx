@@ -11,6 +11,7 @@ import {
 import { smartOutputName } from '../components/downloadNaming';
 import { usePdfFiles } from '../hooks/usePdfFiles';
 import { usePageThumbs } from '../hooks/usePageThumbs';
+import { useVisibleThumbs } from '../hooks/useVisibleThumbs';
 import ContinueCard from '../components/ContinueCard';
 import {
   releaseStagedBytes,
@@ -44,11 +45,13 @@ const RotateTile = memo(function RotateTile({
   src,
   idx,
   angle,
+  disabled,
   onSpin,
 }: {
   src: string;
   idx: number;
   angle: number;
+  disabled: boolean;
   onSpin: (idx: number, dir: 1 | -1) => void;
 }) {
   // Letterboxed preview: the frame stays axis-aligned and swaps aspect for
@@ -86,6 +89,7 @@ const RotateTile = memo(function RotateTile({
       <div className="flex items-center gap-1">
         <button
           onClick={() => onSpin(idx, -1)}
+          disabled={disabled}
           className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg border border-paper-300 dark:border-ink-700 flex items-center justify-center text-sm hover:bg-paper-200 dark:hover:bg-ink-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60"
           aria-label={`Rotate left (page ${idx + 1})`}
         >
@@ -96,6 +100,7 @@ const RotateTile = memo(function RotateTile({
         </span>
         <button
           onClick={() => onSpin(idx, 1)}
+          disabled={disabled}
           className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg border border-paper-300 dark:border-ink-700 flex items-center justify-center text-sm hover:bg-paper-200 dark:hover:bg-ink-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60"
           aria-label={`Rotate right (page ${idx + 1})`}
         >
@@ -107,9 +112,9 @@ const RotateTile = memo(function RotateTile({
 });
 
 export default function RotateTool() {
-  const { files, addFiles, remove, setFiles, error: filesError } = usePdfFiles();
+  const { files, addFiles, remove, setFiles, opening, error: filesError } = usePdfFiles();
   const file = files[0] ?? null;
-  const { thumbs, load, fillAll, loading, progress } = usePageThumbs();
+  const { thumbs, load, fillAll, loading, progress, requestPages } = usePageThumbs();
   // Shared pending-transfer intake (claim + gen-guarded back-out release).
   const { claimedRef, ranRef, continuedFrom } = usePendingTransfer(setFiles, 'single');
 
@@ -169,6 +174,7 @@ export default function RotateTool() {
     return Array.from({ length: PAGE_LIMIT }, (_, i) => i);
   }, [thumbs.length, showAll]);
   const hiddenCount = thumbs.length - visibleIndices.length;
+  const visibleThumbsRef = useVisibleThumbs(thumbs, loading, requestPages, showAll);
 
   const spinOne = useCallback((pageIndex: number, delta: number) => {
     setRot((r) => ({ ...r, [pageIndex]: ((((r[pageIndex] || 0) + delta) % 4) + 4) % 4 }));
@@ -323,6 +329,7 @@ export default function RotateTool() {
         desc="Rotate individual pages or the whole document."
       />
 
+      {opening && <p role="status">Opening PDF…</p>}
       {filesError && (
         <p role="alert" className="mt-4 text-sm text-red-500">
           {filesError}
@@ -351,6 +358,7 @@ export default function RotateTool() {
                 name={file.name}
                 size={file.sizeBytes}
                 onRemove={() => {
+                  if (working) return;
                   setRot({});
                   setAllRot(0);
                   setDone(null);
@@ -399,34 +407,42 @@ export default function RotateTool() {
 
           {!loading && thumbs.length > 0 && (
             <>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+              <div
+                ref={visibleThumbsRef}
+                className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"
+              >
                 {visibleIndices.map((idx) => {
                   const angle = (rot[idx] || 0) * 90;
                   return (
-                    <RotateTile
-                      key={idx}
-                      src={thumbs[idx]}
-                      idx={idx}
-                      angle={angle}
-                      onSpin={spinOne}
-                    />
+                    <div key={idx} data-thumb-page={idx + 1}>
+                      <RotateTile
+                        key={idx}
+                        src={thumbs[idx]}
+                        idx={idx}
+                        angle={angle}
+                        disabled={working}
+                        onSpin={spinOne}
+                      />
+                    </div>
                   );
                 })}
                 {hiddenCount > 0 && (
                   <button
                     onClick={() => {
                       setShowAll(true);
-                      void fillAll();
+                      if (thumbs.length <= 400) void fillAll();
                     }}
                     className="rounded-lg border-2 border-dashed border-paper-300 dark:border-ink-700 flex flex-col items-center justify-center gap-1 aspect-[3/4] text-sm text-ink-500 hover:border-brass-400 hover:text-brass-600 transition-colors"
                   >
                     <span className="text-lg">+{hiddenCount}</span>
                     <span className="text-xs">
-                      {progress && progress.done < progress.total
-                        ? `Load more (${progress.done}/${progress.total})`
-                        : thumbs.filter(Boolean).length < thumbs.length
-                          ? 'Load more'
-                          : 'Show all'}
+                      {thumbs.length > 400
+                        ? 'Show all'
+                        : progress && progress.done < progress.total
+                          ? `Load more (${progress.done}/${progress.total})`
+                          : thumbs.filter(Boolean).length < thumbs.length
+                            ? 'Load more'
+                            : 'Show all'}
                     </span>
                   </button>
                 )}

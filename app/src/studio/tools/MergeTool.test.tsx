@@ -315,9 +315,9 @@ describe('MergeTool completion handoff', () => {
     expect(screen.queryByTestId('continue-card')).toBeNull();
     expect(screen.getByText('2 files selected — ready to merge')).toBeTruthy();
 
-    // The run happened: unmount must not release the working inputs.
+    // After navigation the tool releases its working inputs.
     unmount();
     await new Promise((r) => setTimeout(r, 20));
-    expect(closeMock).not.toHaveBeenCalledWith(claimed.id);
+    expect(closeMock).toHaveBeenCalledWith(claimed.id);
   });
 });

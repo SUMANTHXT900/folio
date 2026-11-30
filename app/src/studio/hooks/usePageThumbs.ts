@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getThumbGeneration,
+  MAX_THUMB_PAGES_PER_DOC,
   studioPreview,
   studioThumbWindow,
   subscribeThumbEvictions,
@@ -32,9 +33,9 @@ const WAVE = 24;
  *
  * Publishing is dirty-index only: every wave patches just its pages
  * into state and advances an incremental done counter — no full-array
- * filter scan per wave. On service eviction of the current document
- * the array is invalidated (blanked) so a revoked URL is never served;
- * holes re-render through the normal fill paths.
+ * filter scan per wave. Page eviction invalidates only the matching URL;
+ * document eviction invalidates the array. Visible holes are requested
+ * by the viewport observer.
  */
 export function usePageThumbs() {
   const [thumbs, setThumbs] = useState<string[]>([]);
@@ -53,6 +54,9 @@ export function usePageThumbs() {
   const doneRef = useRef(0);
   /** Pages that failed to render: marked, never retried by later waves. */
   const failedRef = useRef<Set<number>>(new Set());
+  const demandRef = useRef<Set<number>>(new Set());
+  const demandRunningRef = useRef(false);
+  const requestPagesRef = useRef<(pages: number[]) => void>(() => {});
   /**
    * Requested render box for this document's windows (F-23): pick grids
    * display far above list size, so Split loads with `thumbGridBox()`.
@@ -102,14 +106,23 @@ export function usePageThumbs() {
     setProgress({ done, total });
   }, []);
 
-  // Eviction invalidation: the service revokes thumbnail URLs on LRU
-  // evict / per-doc cap evict / close and notifies here. Blank the array
-  // for the evicted document so revoked URLs are never rendered; the
-  // fill paths below re-request the holes on demand.
+  // Invalidate only the revoked page and URL, or all pages on document eviction.
   useEffect(
     () =>
-      subscribeThumbEvictions((evictedDocId) => {
+      subscribeThumbEvictions((evictedDocId, page, url) => {
         if (evictedDocId !== docRef.current) return;
+        if (page !== undefined) {
+          if (arrRef.current[page - 1] !== url) return;
+          arrRef.current[page - 1] = '';
+          doneRef.current = Math.max(0, doneRef.current - 1);
+          setThumbs((prev) => {
+            if (prev[page - 1] !== url) return prev;
+            const next = prev.slice();
+            next[page - 1] = '';
+            return next;
+          });
+          return;
+        }
         arrRef.current = new Array<string>(totalRef.current).fill('');
         doneRef.current = 0;
         const total = totalRef.current;
@@ -167,7 +180,7 @@ export function usePageThumbs() {
       const total = totalRef.current;
       // Waves route through the shared `pageWindows` primitive (same
       // windowing the future viewer reuses) — never ad-hoc slicing.
-      const windows = pageWindows(total, WAVE);
+      const windows = pageWindows(Math.min(total, MAX_THUMB_PAGES_PER_DOC), WAVE);
       let wi = Math.max(0, Math.floor((startAt - 1) / WAVE));
       try {
         while (wi < windows.length && !ac.signal.aborted && gen === genRef.current) {
@@ -177,10 +190,8 @@ export function usePageThumbs() {
           wi += 1;
           const pages = window.filter((n) => !arrRef.current[n - 1] && !failedRef.current.has(n));
           if (pages.length > 0) {
-            // Capture the eviction generation before the await: an LRU or
-            // per-doc-cap evict mid-flight revokes URLs and blanks `arrRef`
-            // via the subscription above. The post-await recheck drops the
-            // superseded window so revoked URLs never repopulate state.
+            // A document eviction mid-flight invalidates the whole window.
+            // Individual page evictions are handled by the subscription.
             const thumbGen = getThumbGeneration(docId);
             const map = await runWindow(ac, gen, docId, pages);
             if (map === null) return;
@@ -202,8 +213,7 @@ export function usePageThumbs() {
             publishDirty(dirty, total);
           }
         }
-        if (!ac.signal.aborted && gen === genRef.current && doneRef.current >= total)
-          setProgress(null);
+        if (!ac.signal.aborted && gen === genRef.current) setProgress(null);
       } catch {
         // aborted or closed — tools treat empty holes as pending
       }
@@ -243,13 +253,14 @@ export function usePageThumbs() {
       arrRef.current = new Array(total).fill('');
       doneRef.current = 0;
       failedRef.current = new Set();
+      demandRef.current.clear();
 
       setLoading(true);
       setProgress({ done: 0, total });
       try {
         // First wave routes through `pageWindows` too — one primitive for
         // every wave in this hook.
-        const first = Math.min(Math.max(1, initialCount), total);
+        const first = Math.min(Math.max(1, initialCount), total, MAX_THUMB_PAGES_PER_DOC);
         const firstPages = (pageWindows(total, Math.min(first, 500))[0] as number[]).slice(
           0,
           first,
@@ -311,7 +322,7 @@ export function usePageThumbs() {
       }
     }
     const total = totalRef.current;
-    for (const window of pageWindows(total, WAVE)) {
+    for (const window of pageWindows(Math.min(total, MAX_THUMB_PAGES_PER_DOC), WAVE)) {
       if (ac.signal.aborted || gen !== genRef.current) return;
       const pages = (window as number[]).filter(
         (n) => !arrRef.current[n - 1] && !failedRef.current.has(n),
@@ -344,8 +355,66 @@ export function usePageThumbs() {
     if (gen !== genRef.current || ac.signal.aborted) return;
     // Owns the spinner when it superseded an in-flight first wave.
     setLoading(false);
-    if (doneRef.current >= total) setProgress(null);
+    setProgress(null);
   }, [markFailures, publishDirty, runWindow]);
+
+  /** Request only on-screen pages; coalesce bursts into bounded serial windows. */
+  const requestPages = useCallback(
+    (pages: number[]) => {
+      for (const page of pages) {
+        if (
+          Number.isInteger(page) &&
+          page > 0 &&
+          page <= totalRef.current &&
+          !arrRef.current[page - 1] &&
+          !failedRef.current.has(page)
+        ) {
+          demandRef.current.add(page);
+        }
+      }
+      if (demandRunningRef.current || demandRef.current.size === 0) return;
+      const ac = abortRef.current;
+      const docId = docRef.current;
+      if (!ac || !docId || ac.signal.aborted) return;
+      genRef.current += 1;
+      const gen = genRef.current;
+      for (const job of liveJobs.current) job.cancel();
+      demandRunningRef.current = true;
+      void (async () => {
+        try {
+          while (demandRef.current.size && !ac.signal.aborted && gen === genRef.current) {
+            const batch = [...demandRef.current].slice(0, WAVE);
+            for (const page of batch) demandRef.current.delete(page);
+            const requested = batch.filter((page) => !arrRef.current[page - 1]);
+            if (!requested.length) continue;
+            const thumbGen = getThumbGeneration(docId);
+            const map = await runWindow(ac, gen, docId, requested);
+            if (!map || docRef.current !== docId || getThumbGeneration(docId) !== thumbGen) return;
+            markFailures(requested, map);
+            const dirty: number[] = [];
+            for (const [page, url] of map) {
+              if (!arrRef.current[page - 1]) {
+                arrRef.current[page - 1] = url;
+                dirty.push(page);
+              }
+            }
+            publishDirty(dirty, totalRef.current);
+          }
+        } catch {
+          // A closed document or cancelled job leaves placeholders retryable.
+        } finally {
+          demandRunningRef.current = false;
+          if (gen === genRef.current) {
+            setLoading(false);
+            setProgress(null);
+          }
+          if (demandRef.current.size) requestPagesRef.current([]);
+        }
+      })();
+    },
+    [markFailures, publishDirty, runWindow],
+  );
+  requestPagesRef.current = requestPages;
 
   const cancel = useCallback(() => {
     stop();
@@ -358,5 +427,14 @@ export function usePageThumbs() {
     return studioPreview(docId, pageNum);
   }, []);
 
-  return { thumbs: memoizedThumbs, load, fillAll, loading, progress, cancel, renderPreview };
+  return {
+    thumbs: memoizedThumbs,
+    load,
+    fillAll,
+    requestPages,
+    loading,
+    progress,
+    cancel,
+    renderPreview,
+  };
 }

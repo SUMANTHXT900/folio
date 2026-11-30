@@ -39,6 +39,7 @@ use folio_engine::execution::scheduler::ExecutionEngine;
 use folio_engine::observability::event::EngineEvent;
 use folio_engine::observability::logger::EventSink;
 use folio_engine::processing::pdf::core::load_pdf;
+use folio_engine::processing::pdf::core::loader::MAX_PDF_BYTES;
 use folio_engine::processing::pdf::core::PdfDocument;
 use folio_engine::processing::pdf::delete::{
     DeletePagesInput, DeletePagesOperation, DeletePagesOptions,
@@ -117,8 +118,8 @@ impl WasmEngine {
         emit: &Function,
     ) -> Result<JsValue, JsValue> {
         let names = read_string_array(input_names, "input_names")?;
-        let blobs = read_blob_array(input_blobs)?;
-        if names.len() != blobs.len() {
+        let views = read_blob_views(input_blobs)?;
+        if names.len() != views.len() {
             return Err(glue_error(
                 "input_names and input_blobs must be parallel arrays",
             ));
@@ -135,8 +136,39 @@ impl WasmEngine {
         // cancels by worker termination instead).
         let token = CancellationToken::new();
 
+        let lengths: Vec<usize> = views.iter().map(|view| view.length() as usize).collect();
         let outcome: Result<DispatchOk, (EngineError, Duration)> =
-            dispatch(&engine, operation, &names, blobs, &options, token);
+            match pdf_input_size_error(operation, &lengths) {
+                Some(err) => Err((err, Duration::ZERO)),
+                None => {
+                    // Dispatch rejects unknown operations and invalid arity without payloads.
+                    let multi = operation == "pdf.merge" || operation == "pdf.images_to_pdf";
+                    let known = matches!(
+                        operation,
+                        "pdf.inspect"
+                            | "pdf.extract_pages"
+                            | "pdf.split"
+                            | "pdf.reorder"
+                            | "pdf.delete_pages"
+                            | "pdf.rotate"
+                            | "pdf.merge"
+                            | "pdf.images_to_pdf"
+                            | "pdf.read_metadata"
+                            | "pdf.set_metadata"
+                    );
+                    let invalid_arity = if multi {
+                        views.is_empty()
+                    } else {
+                        views.len() != 1
+                    };
+                    let blobs = if !known || invalid_arity {
+                        vec![Vec::new(); views.len()]
+                    } else {
+                        views.iter().map(Uint8Array::to_vec).collect()
+                    };
+                    dispatch(&engine, operation, &names, blobs, &options, token)
+                }
+            };
 
         let completed_at_ms = system_millis(crate::clock_now());
         let (envelope, outputs) = match outcome {
@@ -1058,15 +1090,66 @@ fn read_string_array(array: &Array, what: &str) -> Result<Vec<String>, JsValue> 
     Ok(out)
 }
 
-fn read_blob_array(array: &Array) -> Result<Vec<Vec<u8>>, JsValue> {
+fn read_blob_views(array: &Array) -> Result<Vec<Uint8Array>, JsValue> {
     let mut out = Vec::with_capacity(array.length() as usize);
     for value in array.iter() {
         let view: Uint8Array = value
             .dyn_into()
             .map_err(|_| glue_error("input_blobs must be an array of Uint8Array"))?;
-        out.push(view.to_vec());
+        out.push(view);
     }
     Ok(out)
+}
+
+// Check JS view lengths before copying any PDF bytes into WASM memory.
+fn pdf_input_size_error(operation: &str, lengths: &[usize]) -> Option<EngineError> {
+    let merge = operation == "pdf.merge";
+    let single = matches!(
+        operation,
+        "pdf.inspect"
+            | "pdf.extract_pages"
+            | "pdf.split"
+            | "pdf.reorder"
+            | "pdf.delete_pages"
+            | "pdf.rotate"
+            | "pdf.read_metadata"
+            | "pdf.set_metadata"
+    );
+    if !(merge && !lengths.is_empty() || single && lengths.len() == 1) {
+        return None;
+    }
+    for (index, &len) in lengths.iter().enumerate() {
+        if len > MAX_PDF_BYTES {
+            let details = if merge {
+                format!("document_index={index} bytes={len} max_bytes={MAX_PDF_BYTES}")
+            } else {
+                format!("bytes={len} max_bytes={MAX_PDF_BYTES}")
+            };
+            return Some(
+                EngineError::new(
+                    ErrorCode::InvalidInput,
+                    "PDF input exceeds the supported size",
+                )
+                .with_details(details),
+            );
+        }
+    }
+    let total = lengths
+        .iter()
+        .fold(0usize, |sum, &len| sum.saturating_add(len));
+    if merge && total > MAX_PDF_BYTES {
+        return Some(
+            EngineError::new(
+                ErrorCode::InvalidInput,
+                "merge input exceeds the supported total size",
+            )
+            .with_details(format!(
+                "total_bytes={total} max_bytes={MAX_PDF_BYTES} input_document_count={}",
+                lengths.len()
+            )),
+        );
+    }
+    None
 }
 
 /// Current wall-clock time. Goes through the engine's own platform clock
@@ -1088,6 +1171,30 @@ mod tests {
         if should_forward_progress(state, Some(phase), Some(percentage)) {
             forwarded.push(percentage);
         }
+    }
+
+    #[test]
+    fn pdf_preflight_checks_individual_and_combined_sizes() {
+        assert!(pdf_input_size_error("pdf.inspect", &[MAX_PDF_BYTES]).is_none());
+        assert_eq!(
+            pdf_input_size_error("pdf.inspect", &[MAX_PDF_BYTES + 1])
+                .unwrap()
+                .code(),
+            ErrorCode::InvalidInput
+        );
+        assert!(
+            pdf_input_size_error("pdf.merge", &[MAX_PDF_BYTES / 2, MAX_PDF_BYTES / 2]).is_none()
+        );
+        let err =
+            pdf_input_size_error("pdf.merge", &[MAX_PDF_BYTES / 2, MAX_PDF_BYTES / 2 + 1]).unwrap();
+        assert_eq!(err.code(), ErrorCode::InvalidInput);
+        assert_eq!(
+            err.message(),
+            "merge input exceeds the supported total size"
+        );
+        assert!(pdf_input_size_error("pdf.images_to_pdf", &[MAX_PDF_BYTES + 1]).is_none());
+        assert!(pdf_input_size_error("unknown", &[MAX_PDF_BYTES + 1]).is_none());
+        assert!(pdf_input_size_error("pdf.inspect", &[MAX_PDF_BYTES + 1, 1]).is_none());
     }
 
     #[test]

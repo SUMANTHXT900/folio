@@ -23,7 +23,9 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "scanic": "1.6.0",
-    "scanic-ml": "0.2.0"
+    "scanic-ml": "0.2.0",
+    "workbox-core": "7.4.1",
+    "workbox-precaching": "7.4.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.10",

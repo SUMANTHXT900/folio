@@ -3246,6 +3246,8 @@ async function main() {
           /* noop */
         }
       });
+      await page.waitForSelector('[role="alertdialog"] button:last-child');
+      await page.click('[role="alertdialog"] button:last-child');
       let emptiedToCamera = false;
       try {
         await waitTotal(
@@ -3348,13 +3350,16 @@ async function main() {
             .map((h) => h.getAttribute('data-crop-handle'))
             .sort()
             .join(',');
-          const cornerSliders = corners.filter((h) => h.getAttribute('role') === 'slider').length;
+          const announcesBothAxes = (handle) =>
+            handle.tagName === 'BUTTON' &&
+            /percent across, \d+ percent down/.test(handle.getAttribute('aria-label') ?? '');
+          const cornerControls = corners.filter(announcesBothAxes).length;
           const mids = [...document.querySelectorAll('[data-crop-handle-mid]')];
           const midKeys = mids
             .map((h) => h.getAttribute('data-crop-handle-mid'))
             .sort()
             .join(',');
-          const midSliders = mids.filter((h) => h.getAttribute('role') === 'slider').length;
+          const midControls = mids.filter(announcesBothAxes).length;
           const adjust = document.querySelector('[data-crop-adjust]');
           const photo = adjust !== null ? adjust.querySelector('img') : null;
           const reset = [...document.querySelectorAll('button')].some(
@@ -3364,10 +3369,10 @@ async function main() {
           return {
             count: corners.length,
             keys: cornerKeys,
-            sliders: cornerSliders,
+            cornerControls,
             midCount: mids.length,
             midKeys,
-            midSliders,
+            midControls,
             adjustPresent: adjust !== null,
             photoPresent: photo !== null,
             photoDecoded: photo !== null && photo.naturalWidth > 0,
@@ -3386,10 +3391,10 @@ async function main() {
           adjustState.photoDecoded === true &&
           adjustState.count === 4 &&
           adjustState.keys === 'bl,br,tl,tr' &&
-          adjustState.sliders === 4 &&
+          adjustState.cornerControls === 4 &&
           adjustState.midCount === 4 &&
           adjustState.midKeys === 'bottom,left,right,top' &&
-          adjustState.midSliders === 4 &&
+          adjustState.midControls === 4 &&
           adjustState.reset &&
           adjustState.instruction,
         JSON.stringify(adjustState),
@@ -4162,6 +4167,13 @@ async function main() {
             return null;
           }
         });
+      await waitTotal(
+        page,
+        () =>
+          document.querySelector('[data-crop-result-img]')?.getAttribute('alt') ===
+          'Auto-crop result preview',
+        { timeout: 30000 },
+      );
       const toggleBase = await readHero();
       await clickVerdict('Use original');
       let toggledToPhoto = false;
@@ -4411,7 +4423,7 @@ async function main() {
           denied.page,
           () => {
             try {
-              return /no camera found|denied|could-not-start|could not start/i.test(
+              return /no camera (?:was )?found|no camera is available|denied|could-not-start|could not start/i.test(
                 document.body.innerText,
               );
             } catch {

@@ -55,6 +55,11 @@ const { __clientMocks, __poolMocks } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock('./imageImport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./imageImport')>()),
+  validateImageDecodeBudget: vi.fn(async () => undefined),
+}));
+
 vi.mock('./scan/scanicClient', () => ({
   ScanicClient: vi.fn(function (this: unknown) {
     return __clientMocks;
@@ -180,6 +185,7 @@ function restoreMediaDevices() {
 let urlCounter = 0;
 
 beforeEach(() => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
   urlCounter = 0;
   Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', {
     configurable: true,
@@ -505,12 +511,7 @@ describe('result-FIRST queue', () => {
     render(<ScanicCapture onCommit={onCommit} onExit={onExit} />);
     await injectAndReview(photo('a.jpg', [1, 2]), photo('b.jpg', [3, 4]));
 
-    // Eager warp fills each page's blob on view; no accept click needed —
-    // Next is already gated open (>=1 page) and builds everything remaining.
-    // Visit page 2 so its eager warp completes before building.
-    await waitFor(() => expect(mockWarpExtract).toHaveBeenCalled());
-    fireEvent.click(q('[data-page-next]'));
-    await screen.findByText('Page 2 of 2');
+    // Every page is cropped without visiting it.
     await waitFor(() => expect(mockWarpExtract.mock.calls.length).toBeGreaterThanOrEqual(2));
     const build = q('[data-build-pdf]') as HTMLButtonElement;
     // extract() being called only proves the eager warp started. Its async
@@ -536,6 +537,44 @@ describe('result-FIRST queue', () => {
       expect(s.type).toBe('image/jpeg');
       expect(s.quality).toBe(0.97);
     }
+  });
+
+  it('guards document unload while scans are queued and removes the guard on unmount', async () => {
+    const { unmount } = render(
+      <ScanicCapture onCommit={() => undefined} onExit={() => undefined} />,
+    );
+    const empty = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(empty);
+    expect(empty.defaultPrevented).toBe(false);
+    injectFiles(photo('a.jpg', [1]));
+    await findQ('[data-review-cta]');
+    const queued = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(queued);
+    expect(queued.defaultPrevented).toBe(true);
+    unmount();
+    const gone = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(gone);
+    expect(gone.defaultPrevented).toBe(false);
+  });
+
+  it('redetect miss discards an earlier crop and exports the full frame', async () => {
+    const onCommit = vi.fn();
+    render(<ScanicCapture onCommit={onCommit} onExit={() => undefined} />);
+    await injectAndReview(photo('a.jpg', [7, 7, 7]));
+    await waitFor(() => expect((q('[data-build-pdf]') as HTMLButtonElement).disabled).toBe(false));
+    mockDetect.mockResolvedValueOnce({
+      success: false,
+      corners: null,
+      confidence: null,
+      detector: 'ml',
+    });
+    fireEvent.click(screen.getByText('Re-detect', { exact: true }));
+    await waitFor(() => expect(screen.getByText(/full frame will be used/i)).toBeTruthy());
+    await waitFor(() => expect((q('[data-build-pdf]') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(q('[data-build-pdf]'));
+    await waitFor(() => expect(onCommit).toHaveBeenCalledTimes(1));
+    const pages = onCommit.mock.calls[0][0] as Array<{ file: File }>;
+    expect(Array.from(new Uint8Array(await pages[0].file.arrayBuffer()))).toEqual([7, 7, 7]);
   });
 
   it('Use original toggles to the byte-identical original', async () => {
@@ -753,16 +792,17 @@ describe('eager warp paging (no stranded victim)', () => {
     await waitFor(() => {
       expect(document.querySelector('[data-review-preparing]')).toBeNull();
     });
-    // Page mid-warp: the second page's eager warp must NOT terminate the
-    // first page's in-flight warp (per-entry guards, never a global gate).
+    // Page mid-warp: the next crop waits to bound memory.
     fireEvent.click(q('[data-page-next]'));
     await screen.findByText('Page 2 of 2');
-    await waitFor(() => expect(mockWarpExtract.mock.calls.length).toBe(2));
+    expect(mockWarpExtract.mock.calls.length).toBe(1);
     expect(__clientMocks.terminate).not.toHaveBeenCalled();
-    // Both warps resolve: both pages commit instead of stranding page 1 on
-    // "Processing auto-crop…".
     await act(async () => {
-      for (const p of pending.splice(0)) p.resolve(fakeWarpImage());
+      pending.shift()?.resolve(fakeWarpImage());
+    });
+    await waitFor(() => expect(mockWarpExtract.mock.calls.length).toBe(2));
+    await act(async () => {
+      pending.shift()?.resolve(fakeWarpImage());
     });
     await findQ('[data-crop-result-img]');
     fireEvent.click(q('[data-page-prev]'));
@@ -989,13 +1029,13 @@ describe('corner editor', () => {
     const tl = document.body.querySelector('[data-crop-handle="tl"]') as HTMLButtonElement | null;
     expect(tl).not.toBeNull();
     expect(document.body.querySelectorAll('[data-crop-handle]').length).toBe(4);
-    expect(tl?.getAttribute('role')).toBe('slider');
-    const before = tl?.getAttribute('aria-valuetext');
+    expect(tl?.tagName).toBe('BUTTON');
+    const before = tl?.getAttribute('aria-label');
     if (!tl) throw new Error('missing tl handle');
     // Shift+Arrow = coarse step (1px would round to the same percent at 640px wide).
     fireEvent.keyDown(tl, { key: 'ArrowRight', shiftKey: true });
     await waitFor(() => {
-      expect(q('[data-crop-handle="tl"]').getAttribute('aria-valuetext')).not.toBe(before);
+      expect(q('[data-crop-handle="tl"]').getAttribute('aria-label')).not.toBe(before);
     });
 
     fireEvent.click(screen.getByText('Apply', { exact: true }));
@@ -1363,11 +1403,13 @@ describe('review filmstrip + batch bar', () => {
     expect(screen.queryByText('All pages ready')).toBeNull();
   });
 
-  it('Discard scans drops everything back to the camera, confirm-free', async () => {
+  it('Discard scans asks before dropping the queue', async () => {
     render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
     await injectAndReview(photo('a.jpg', [1]), photo('b.jpg', [2]));
     expect(q('[data-batch-bar]')).toBeTruthy();
     fireEvent.click(screen.getByText('Discard scans', { exact: true }));
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    fireEvent.click(screen.getAllByText('Discard scans', { exact: true })[1]);
     await waitFor(() => {
       expect(document.querySelector('[data-scan-queue]')).toBeNull();
     });

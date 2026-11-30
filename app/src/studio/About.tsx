@@ -351,17 +351,7 @@ function UpdateNotes({ channel }: { channel: FolioChannel }) {
   );
 }
 
-/**
- * App updates — one Update button plus the running build stamp.
- *
- * Tap Update: the manager checks, and when a newer build answers it
- * activates the waiting worker and reloads straight into it — no popups,
- * no confirm step. Every app launch runs the same check silently and
- * applies the same way. Version proof (`Updated vX → vY`) renders after
- * an applied update lands; the About version stamp below always shows
- * the running version and build time, so "is this the latest?" is
- * answerable from the page itself.
- */
+/** App updates: checks for a worker and explains when it is waiting. */
 function UpdateCard() {
   const state = usePwaUpdate();
   const busy = state.phase === 'checking' || state.phase === 'applying';
@@ -400,6 +390,13 @@ function UpdateCard() {
           <p className="mt-0.5 text-sm text-ink-500 dark:text-ink-300" role="status">
             {state.statusText}
           </p>
+          {state.offlineReady === false &&
+            state.phase !== 'local' &&
+            state.phase !== 'unsupported' && (
+              <p className="mt-1 text-sm text-ink-500 dark:text-ink-300">
+                Offline setup has not completed yet.
+              </p>
+            )}
           {proof !== null && (
             <p className="mt-1 font-mono text-xs text-ink-500 dark:text-ink-300">{proof}</p>
           )}

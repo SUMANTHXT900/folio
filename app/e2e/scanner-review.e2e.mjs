@@ -698,7 +698,17 @@ try {
     JSON.stringify(firstPageVisibility),
   );
   await page.screenshot({ path: path.join(outputDir, 'review-60-first.png') });
+  await page.evaluate(() => history.back());
+  await page.waitForSelector('[role="alertdialog"]');
+  check(
+    'Back asks before discarding the 60-page scan draft',
+    (await page.$('[data-scan-queue]')) !== null,
+  );
+  await clickExactButton('Keep scans');
+  await page.waitForSelector('[role="alertdialog"]', { hidden: true });
   await page.click('[data-batch-bar] button:first-child');
+  await page.waitForSelector('[role="alertdialog"] button:last-child');
+  await page.click('[role="alertdialog"] button:last-child');
   await page.waitForSelector('[data-scan-capture]', { timeout: 30000 });
   check(
     'discarding the 60-page navigation queue returns to camera without building',
