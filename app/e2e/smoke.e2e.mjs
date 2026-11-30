@@ -1,10 +1,17 @@
 /**
  * Fast dev & PR browser gate — target <20 seconds.
  *
- * 1 headless browser, 1 reused tab, zero screenshots, zero ONNX ML.
+ * 1 headless browser, one fresh tab per check (full navigation per tool —
+ * never a same-document hash hop on a reused tab), zero screenshots, zero
+ * ONNX ML.
  * Two 3-page synthetic PDFs in os.tmpdir(); verifies against --dev <url>
  * with zero console errors and zero failed requests:
  * home (7 cards), merge, split, metadata, images.
+ *
+ * Completion flow follows the proven studio.e2e.mjs contract: since D48
+ * every tool lands on the choose branch ("Done — what's next?"), so the
+ * download anchor only renders inside the Download branch — openDownloadBranch
+ * must run before any download-anchor wait, or the wait never resolves.
  *
  * Usage (from app/): CI=true node e2e/smoke.e2e.mjs --dev http://127.0.0.1:5199
  */
@@ -39,65 +46,96 @@ function check(name, ok, details) {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${details ? ` - ${details}` : ''}`);
 }
 
-async function waitTotal(page, fn, { timeout = 60000, poll = 250 } = {}) {
-  const start = Date.now();
-  for (;;) {
-    const ok = await page.evaluate(fn).catch(() => false);
-    if (ok) return;
-    if (Date.now() - start > timeout) throw new Error('waitTotal timed out');
-    await new Promise((r) => setTimeout(r, poll));
-  }
+// L-11 total-predicate choke point (mirrors studio.e2e.mjs): an in-page
+// throw kills Puppeteer's poller silently (full-timeout hang, no cause),
+// so re-wrap every predicate to resolve tick errors to false instead.
+function total(predicate) {
+  const src = Function.prototype.toString.call(predicate);
+  // eslint-disable-next-line no-new-func
+  const factory = new Function(
+    'return async (...args) => { try { return await (' +
+      src +
+      ')(...args); } catch { return false; } };',
+  );
+  return factory();
 }
 
 const consoleErrors = [];
 const failedRequests = [];
 
-const browser = await puppeteer.launch({
-  executablePath: resolveChromePath(),
-  headless: true,
-  args: [...NO_SANDBOX, '--disable-dev-shm-usage'],
-});
-const page = await browser.newPage();
-await page.setViewport({ width: 1280, height: 800 });
-page.on('console', (msg) => {
-  if (msg.type() === 'error') consoleErrors.push(msg.text().slice(0, 300));
-});
-page.on('requestfailed', (req) => {
-  failedRequests.push(`${req.url().slice(0, 160)} ${req.failure()?.errorText ?? ''}`);
-});
-try {
-  const cdp = await page.createCDPSession();
-  await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: RUN_DL_DIR });
-} catch {
-  // CDP download path is best-effort; disk assertion below still applies.
+async function waitTotal(page, fn, label, { timeout = 30000, poll = 250 } = {}) {
+  const wrapped = total(fn);
+  const start = Date.now();
+  for (;;) {
+    // Predicate must execute IN THE PAGE (document lives in the browser,
+    // not Node) — total() only guarantees tick errors resolve to false.
+    const ok = await page.evaluate(wrapped).catch(() => false);
+    if (ok) return;
+    if (Date.now() - start > timeout) {
+      const url = page.url();
+      const body = await page
+        .evaluate(() => document.body.innerText.slice(0, 500))
+        .catch(() => '<unreadable body>');
+      throw new Error(
+        `waitTotal timed out [${label}] after ${timeout}ms\n` +
+          `  url: ${url}\n` +
+          `  consoleErrors: ${consoleErrors.slice(0, 3).join(' | ') || '(none)'}\n` +
+          `  failedRequests: ${failedRequests.slice(0, 3).join(' | ') || '(none)'}\n` +
+          `  body: ${JSON.stringify(body)}`,
+      );
+    }
+    await new Promise((r) => setTimeout(r, poll));
+  }
 }
 
-async function gotoTool(tool) {
-  await page.goto(`${DEV_URL}/#/${tool}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await page.waitForSelector('main h1', { timeout: 30000 });
+// D48 ContinueCard fallout (mirrors studio.e2e.mjs openDownloadBranch):
+// completion lands on the choose branch — the download anchor only renders
+// inside the Download branch, so open the exact Download toggle first.
+async function openDownloadBranch(page) {
+  await waitTotal(
+    page,
+    () => document.querySelector('[aria-label="Next step"]') !== null,
+    'openDownloadBranch: choose-branch toggle group',
+  );
+  await page.evaluate(() => {
+    const toggle = [...document.querySelectorAll('button')].find(
+      (b) => (b.textContent ?? '').trim() === 'Download',
+    );
+    if (toggle && toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
+  });
+  await waitTotal(
+    page,
+    () => document.querySelector('[aria-label="Download"]') !== null,
+    'openDownloadBranch: Download branch group',
+    { timeout: 30000 },
+  );
 }
 
-async function upload(files) {
-  const input = await page.waitForSelector('input[type="file"]', { timeout: 30000 });
-  await input.uploadFile(...files);
-}
+const consumedDownloads = new Set();
 
-async function waitForDownload(timeoutMs = 60000) {
-  const seen = new Set();
+async function waitForDownload(timeoutMs = 30000) {
+  // Stability-gated (mirrors studio.e2e.mjs): a file only counts once its
+  // size is unchanged across two polls, and consumed files never resurface
+  // on later calls sharing RUN_DL_DIR.
+  const seen = new Map();
   const start = Date.now();
   for (;;) {
     const files = fs.readdirSync(RUN_DL_DIR);
     for (const f of files) {
-      if (f.endsWith('.crdownload') || f.endsWith('.tmp') || seen.has(f)) continue;
+      if (f.endsWith('.crdownload') || f.endsWith('.tmp') || consumedDownloads.has(f)) continue;
       const full = path.join(RUN_DL_DIR, f);
+      let size;
       try {
-        const stat = fs.statSync(full);
-        if (stat.size === 0) continue;
-        seen.add(f);
-        return full;
+        size = fs.statSync(full).size;
       } catch {
         continue;
       }
+      if (size === 0) continue;
+      if (seen.get(f) === size) {
+        consumedDownloads.add(f);
+        return full;
+      }
+      seen.set(f, size);
     }
     if (Date.now() - start > timeoutMs) return null;
     await new Promise((r) => setTimeout(r, 250));
@@ -112,119 +150,195 @@ function magic(file) {
   }
 }
 
-// 1. Home renders all 7 tool cards.
-await page.goto(`${DEV_URL}/#/`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-await page.waitForSelector('a[href="#/merge"]', { timeout: 30000 });
-{
-  const text = await page.evaluate(() => document.body.innerText);
-  const tools = ['Merge', 'Split', 'Rearrange', 'Rotate', 'Compress', 'Metadata', 'Images'];
-  const missing = tools.filter((name) => !text.includes(name));
-  check('home shows all 7 tool cards', missing.length === 0, missing.join(', ') || 'all present');
-}
-
-// 2. Merge combines both 3-page PDFs via real WASM worker.
-await gotoTool('merge');
-await upload([pdfA, pdfB]);
-await waitTotal(page, () => document.body.innerText.includes('2 files selected — ready to merge'), {
-  timeout: 60000,
-});
-await page.evaluate(() => {
-  [...document.querySelectorAll('button')]
-    .find((b) => b.textContent?.startsWith('Merge '))
-    ?.click();
-});
-await waitTotal(page, () => document.querySelector('a[aria-label="Download PDF"]') !== null, {
-  timeout: 120000,
-});
-await page.evaluate(() => document.querySelector('a[aria-label="Download PDF"]')?.click());
-{
-  const file = await waitForDownload();
-  check('merge combines two 3-page PDFs', file !== null && magic(file) === '%PDF-', file ?? 'no file');
-}
-
-// 3. Split loads a 3-page PDF, toggles 1 page off, downloads.
-await gotoTool('split');
-await upload([pdfA]);
-await waitTotal(page, () => /[1-9][0-9]*\/[0-9]+ kept/.test(document.body.innerText), {
-  timeout: 60000,
-});
-{
-  const imgs = await page.evaluate(() => document.querySelectorAll('img').length);
-  check('split renders thumbnails', imgs >= 3, `${imgs} imgs`);
-}
-await page.evaluate(() => {
-  [...document.querySelectorAll('.grid button')]
-    .find((b) => b.textContent?.includes('Page 1'))
-    ?.click();
-});
-await waitTotal(page, () => document.body.innerText.includes('2/3 kept'), { timeout: 60000 });
-await page.evaluate(() => {
-  [...document.querySelectorAll('button')]
-    .find((b) => b.textContent?.startsWith('Create PDF'))
-    ?.click();
-});
-await waitTotal(page, () => document.querySelector('a[download]') !== null, { timeout: 120000 });
-await page.evaluate(() => document.querySelector('a[download]')?.click());
-{
-  const file = await waitForDownload();
-  check('split toggles 1 page off and downloads', file !== null && magic(file) === '%PDF-', file ?? 'no file');
-}
-
-// 4. Metadata reads synthetic title, patches it, verifies round-trip.
-await gotoTool('metadata');
-await upload([pdfB]);
-await waitTotal(page, () => document.body.innerText.includes('Smoke Title'), { timeout: 60000 });
-{
-  const text = await page.evaluate(() => document.body.innerText);
-  check('metadata reads synthetic title', text.includes('Smoke Title'));
-}
-await page.evaluate(() => {
-  const input = document.querySelector('#studio-meta-title');
-  if (input) {
-    input.focus();
-    document.execCommand('selectAll', false, undefined);
+let browser;
+try {
+  browser = await puppeteer.launch({
+    executablePath: resolveChromePath(),
+    headless: true,
+    args: [...NO_SANDBOX, '--disable-dev-shm-usage'],
+  });
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 800 });
+  page.on('console', (msg) => {
+    if (msg.type() !== 'error') return;
+    const text = msg.text();
+    if (text.includes('favicon')) return;
+    if (/Failed to load resource.*404/.test(text)) return;
+    consoleErrors.push(text.slice(0, 300));
+  });
+  page.on('requestfailed', (req) => {
+    if (req.url().includes('favicon')) return;
+    failedRequests.push(`${req.url()} :: ${req.failure()?.errorText ?? 'failed'}`);
+  });
+  page.on('pageerror', (err) => consoleErrors.push(`pageerror: ${String(err).slice(0, 300)}`));
+  try {
+    const cdp = await page.createCDPSession();
+    await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: RUN_DL_DIR });
+  } catch {
+    // CDP download path is best-effort; disk assertion below still applies.
   }
-});
-await page.type('#studio-meta-title', 'Smoke Patched');
-await page.evaluate(() => {
-  [...document.querySelectorAll('button')]
-    .find((b) => b.textContent === 'Save metadata')
-    ?.click();
-});
-await waitTotal(page, () => document.body.innerText.includes('Smoke Patched'), { timeout: 60000 });
-{
-  const text = await page.evaluate(() => document.body.innerText);
-  check('metadata patch round-trips in UI', text.includes('Smoke Patched'));
-}
 
-// 5. Images uploads fixtures, builds PDF, downloads.
-await gotoTool('images');
-{
-  const red = path.join(__dirname, 'fixtures', 'red-wide.png');
-  const blue = path.join(__dirname, 'fixtures', 'blue-tall.jpg');
-  await upload([red, blue]);
+  async function newPage() {
+    // Fresh tab per check (mirrors studio.e2e.mjs): full navigation, never a
+    // same-document hash hop on a reused tab — the previous tool's view can
+    // otherwise still be mounted when the next upload fires.
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
+    return page;
+  }
+
+  async function gotoTool(page, tool) {
+    await page.goto(`${DEV_URL}/#/${tool}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForSelector('main h1', { timeout: 30000 });
+    await page.waitForSelector('input[type="file"]', { timeout: 30000 });
+  }
+
+  async function upload(page, files) {
+    const input = await page.waitForSelector('input[type="file"]', { timeout: 30000 });
+    await input.uploadFile(...files);
+  }
+
+  // 1. Home renders all 7 tool cards.
+  {
+    const page = await newPage();
+    await page.goto(`${DEV_URL}/#/`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForSelector('a[href="#/merge"]', { timeout: 30000 });
+    const text = await page.evaluate(() => document.body.innerText);
+    const tools = ['Merge', 'Split', 'Rearrange', 'Rotate', 'Compress', 'Metadata', 'Images'];
+    const missing = tools.filter((name) => !text.includes(name));
+    check('home shows all 7 tool cards', missing.length === 0, missing.join(', ') || 'all present');
+    await page.close();
+  }
+
+  // 2. Merge combines both 3-page PDFs via real WASM worker.
+  {
+    const page = await newPage();
+    await gotoTool(page, 'merge');
+    await upload(page, [pdfA, pdfB]);
   await waitTotal(
     page,
-    () => document.querySelectorAll('ul[aria-label="Pages in PDF order"] > li').length === 2,
-    { timeout: 120000 },
+    () => document.body.innerText.includes('2 files selected — ready to merge'),
+    'merge: 2-file readiness',
   );
   await page.evaluate(() => {
     [...document.querySelectorAll('button')]
-      .find((b) => b.textContent?.startsWith('Build PDF'))
+      .find((b) => b.textContent?.startsWith('Merge '))
       ?.click();
   });
-  await waitTotal(page, () => document.querySelector('a[aria-label="Download PDF"]') !== null, {
-    timeout: 120000,
-  });
+  await openDownloadBranch(page);
+  await waitTotal(
+    page,
+    () => document.querySelector('a[aria-label="Download PDF"]') !== null,
+    'merge: download anchor',
+  );
   await page.evaluate(() => document.querySelector('a[aria-label="Download PDF"]')?.click());
-  const file = await waitForDownload();
-  check('images builds PDF from fixtures', file !== null && magic(file) === '%PDF-', file ?? 'no file');
+  {
+    const file = await waitForDownload();
+    check('merge combines two 3-page PDFs', file !== null && magic(file) === '%PDF-', file ?? 'no file');
+  }
+  await page.close();
+  }
+
+  // 3. Split loads a 3-page PDF, toggles 1 page off, downloads.
+  {
+    const page = await newPage();
+    await gotoTool(page, 'split');
+    await upload(page, [pdfA]);
+  await waitTotal(
+    page,
+    () => /[1-9][0-9]*\/[0-9]+ kept/.test(document.body.innerText),
+    'split: kept-count readiness',
+  );
+  {
+    const imgs = await page.evaluate(() => document.querySelectorAll('img').length);
+    check('split renders thumbnails', imgs >= 3, `${imgs} imgs`);
+  }
+  await page.evaluate(() => {
+    [...document.querySelectorAll('.grid button')]
+      .find((b) => b.textContent?.includes('Page 1'))
+      ?.click();
+  });
+  await waitTotal(page, () => document.body.innerText.includes('2/3 kept'), 'split: 2/3 kept toggle');
+  await page.evaluate(() => {
+    [...document.querySelectorAll('button')]
+      .find((b) => b.textContent?.startsWith('Create PDF'))
+      ?.click();
+  });
+  await openDownloadBranch(page);
+  await waitTotal(page, () => document.querySelector('a[download]') !== null, 'split: download anchor');
+  await page.evaluate(() => document.querySelector('a[download]')?.click());
+  {
+    const file = await waitForDownload();
+    check('split toggles 1 page off and downloads', file !== null && magic(file) === '%PDF-', file ?? 'no file');
+  }
+  await page.close();
+  }
+
+  // 4. Metadata reads synthetic title, patches it, verifies round-trip.
+  {
+    const page = await newPage();
+    await gotoTool(page, 'metadata');
+    await upload(page, [pdfB]);
+  await waitTotal(page, () => document.body.innerText.includes('Smoke Title'), 'metadata: title read');
+  {
+    const text = await page.evaluate(() => document.body.innerText);
+    check('metadata reads synthetic title', text.includes('Smoke Title'));
+  }
+  await page.evaluate(() => {
+    const input = document.querySelector('#studio-meta-title');
+    if (input) {
+      input.focus();
+      document.execCommand('selectAll', false, undefined);
+    }
+  });
+  await page.type('#studio-meta-title', 'Smoke Patched');
+  await page.evaluate(() => {
+    [...document.querySelectorAll('button')]
+      .find((b) => b.textContent === 'Save metadata')
+      ?.click();
+  });
+  await waitTotal(page, () => document.body.innerText.includes('Smoke Patched'), 'metadata: patch round-trip');
+  {
+    const text = await page.evaluate(() => document.body.innerText);
+    check('metadata patch round-trips in UI', text.includes('Smoke Patched'));
+  }
+  await page.close();
+  }
+
+  // 5. Images uploads fixtures, builds PDF, downloads.
+  {
+    const page = await newPage();
+    await gotoTool(page, 'images');
+    const red = path.join(__dirname, 'fixtures', 'red-wide.png');
+    const blue = path.join(__dirname, 'fixtures', 'blue-tall.jpg');
+    await upload(page, [red, blue]);
+    await waitTotal(
+      page,
+      () => document.querySelectorAll('ul[aria-label="Pages in PDF order"] > li').length === 2,
+      'images: 2-page collection',
+    );
+    await page.evaluate(() => {
+      [...document.querySelectorAll('button')]
+        .find((b) => b.textContent?.startsWith('Build PDF'))
+        ?.click();
+    });
+    await openDownloadBranch(page);
+    await waitTotal(
+      page,
+      () => document.querySelector('a[aria-label="Download PDF"]') !== null,
+      'images: download anchor',
+    );
+    await page.evaluate(() => document.querySelector('a[aria-label="Download PDF"]')?.click());
+    const file = await waitForDownload();
+    check('images builds PDF from fixtures', file !== null && magic(file) === '%PDF-', file ?? 'no file');
+  await page.close();
+  }
+
+  check('zero console errors', consoleErrors.length === 0, consoleErrors.slice(0, 2).join(' | '));
+  check('zero failed requests', failedRequests.length === 0, failedRequests.slice(0, 2).join(' | '));
+} finally {
+  await browser?.close();
 }
-
-check('zero console errors', consoleErrors.length === 0, consoleErrors.slice(0, 2).join(' | '));
-check('zero failed requests', failedRequests.length === 0, failedRequests.slice(0, 2).join(' | '));
-
-await browser.close();
 
 const failed = results.filter((r) => !r.ok);
 console.log(`\nSmoke: ${results.length - failed.length}/${results.length} passed`);

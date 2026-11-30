@@ -114,7 +114,7 @@ jobs:
         id: wasm-cache
         uses: actions/cache@v5
         with:
-          path: ../wasm/pkg
+          path: wasm/pkg
           key: wasm-pkg-${{ runner.os }}-${{ hashFiles('engine/**', 'wasm/**') }}
 
       - uses: Swatinem/rust-cache@v2
@@ -159,7 +159,9 @@ jobs:
           set -euo pipefail
           # Direct Vite build — avoids running tsc twice (typecheck already ran).
           npx vite build
-          npx vite preview --port 5199 --strictPort --host 127.0.0.1 &
+          # Direct binary path (no npx wrapper): kill $PREVIEW_PID must
+          # terminate Vite itself, not an orphaned npx parent process.
+          ./node_modules/.bin/vite preview --port 5199 --strictPort --host 127.0.0.1 &
           PREVIEW_PID=$!
           trap 'kill $PREVIEW_PID 2>/dev/null || true' EXIT
           for i in $(seq 1 60); do

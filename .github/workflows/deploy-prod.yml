@@ -96,7 +96,9 @@ jobs:
         run: |
           set -euo pipefail
           npx vite build
-          npx vite preview --port 5199 --strictPort --host 127.0.0.1 &
+          # Direct binary path (no npx wrapper): kill $PREVIEW_PID must
+          # terminate Vite itself, not an orphaned npx parent process.
+          ./node_modules/.bin/vite preview --port 5199 --strictPort --host 127.0.0.1 &
           PREVIEW_PID=$!
           trap 'kill $PREVIEW_PID 2>/dev/null || true' EXIT
           for i in $(seq 1 60); do
