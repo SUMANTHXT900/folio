@@ -2,6 +2,17 @@
 
 Chronological record of meaningful development events. Each entry records objective, work, findings, decisions, verification, and remaining work — not command-by-command activity. Lesson references in code comments (Lesson 0–14) belong to engine development that predates this log's detail level; they are cited where the code cites them.
 
+## 2026-11-30 — Test + CI/CD rebuild: synthetic-only E2E, de-bloated Vitest, single-crate Rust tests, path-smart cache-first Actions (uncommitted)
+
+- **Objective.** Ultra-fast, lightweight GitHub Actions + direct `npx wrangler` pipeline with zero private corpus: every remaining test synthetic, deterministic, green on a fresh clone.
+- **E2E.** Deleted 8 obsolete files (`large-files`, `metadata`, `thumbnail`, `baseline-shots`, `capture-benchmark`, `scanner-quality/camera/review`); `corpus.mjs` is now synthetic-only (`buildMinimalPdf`/`writeSyntheticPdf`/`resolveChromePath`); new `smoke.e2e.mjs` gate (home + merge + split + metadata + images, 1 tab, zero screenshots/ML, <20s); `studio.e2e.mjs` is synthetic-only (5/6-page fixtures, no screenshots, single scanner flow — redundant Discard→re-capture cycle removed, large-file/cancel sections deleted).
+- **Vitest.** `vite.config.ts` runs parallel on CI (`fileParallelism: isCI`, single-fork cap only when `!isCI`); `imageImport` boot-retries use fake timers; `thumbnailEngine` windows verified at size 10 / 15 pages with 5/2/1/1 ms delays; `folio.pure.test.ts` (node, 27 tests) split from `folio.test.ts`; ScanicCapture 107→76 (CSS/duplicate/sleep cuts); ScanicReview 38→28 (visuals covered by Chromium E2E kept out); intake triples, ghost/retention, table/cancelled/dev-leak dupes folded; `usePageThumbs` waits 5s→1s.
+- **Rust.** `engine/tests/*.rs` (14 crates) consolidated into `engine/tests/integration/` (one executable, `main.rs` + submodules, `common` compiled once); deleted 7 duplicate benchmark helpers (canonical stays in `pdf_inspect`), 2 rotate cross-dupes, and 2 copy-primitive tests duplicated by extract.
+- **CI/CD.** Deleted `release-controls.yml`; new `scripts/check-release-guards.mjs` (version/CHANGELOG/badge drift gate on `main`); `ci-dev.yml` (path-smart scope detector, wasm/pkg + npm + rust caches, prebuilt wasm-pack tarball, conditional rust/test/build/E2E, smoke vs studio selection, dev deploy + alias proof); `deploy-prod.yml` (verify → deploy, `environment: production`, full E2E + dist artifact + header check). Doc-only commits never trigger CI on either branch.
+- **Docs.** `DEVELOPMENT.md` rewritten synthetic-only; `OPERATIONS.md` test paths point at `integration/`; `21/22` toggle reference updated to `4/5`.
+- **Verification (1 GB-safe, no full suite + build together).** `check-release-guards` PASS v1.12.10; `verify-vendor` 3/3 verified; `tsc --noEmit` clean; `eslint src` clean; targeted node tests 44/44 (`folio.pure` 27 + `parse` 17); E2E + Rust suites deferred to CI (cargo not run locally).
+- **Remaining.** Commit + push on `dev`; CI is the first full-suite proof (Rust consolidated binary, full Vitest, smoke/studio E2E, dev deploy).
+
 ## 2026-11-30 — About updates trimmed to current + previous (v1.12.10)
 
 - **Objective.** User feedback on the About page: the top update section unfolded every shipped version, which reads like a changelog rather than an update summary. Ask was the current and previous release only, presented slickly.

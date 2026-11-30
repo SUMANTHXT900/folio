@@ -314,35 +314,6 @@ describe('WasmWorkerEngineAdapter', () => {
     expect(finished.error?.code).toBe('INTERNAL');
   });
 
-  it('ignores messages for unknown jobs', async () => {
-    const { adapter, worker } = makeAdapter();
-    const { jobId, done } = adapter.execute(inspectRequest());
-    worker.deliver({ protocol: 1, kind: 'ready' });
-    await Promise.resolve();
-    worker.deliver(progressEvent(0.5));
-    worker.deliver({
-      protocol: 1,
-      kind: 'event',
-      clientJobId: 'wasm-999',
-      event: {
-        timestamp_ms: 1,
-        kind: 'log',
-        level: 'info',
-        message: 'ghost',
-      },
-    });
-    worker.deliver({
-      protocol: 1,
-      kind: 'result',
-      clientJobId: jobId,
-      resultJson: completedEnvelope(),
-      outputs: [],
-    });
-    const finished = await done;
-    expect(finished.status).toBe('completed');
-    expect(finished.events.some((event) => event.message === 'ghost')).toBe(false);
-  });
-
   it('settles the job on version-mismatched messages and ignores ghosts', async () => {
     const { adapter, worker } = makeAdapter();
     const { jobId, done } = adapter.execute(inspectRequest());
@@ -501,38 +472,6 @@ describe('WasmWorkerEngineAdapter', () => {
     // Flagged but non-exact view: copied exact range, source intact.
     expect(new Uint8Array(raw.inputs[1].buffer)).toEqual(new Uint8Array([3, 4]));
     expect(view).toEqual(new Uint8Array([3, 4]));
-  });
-
-  it('bounds retained settled-job records (Lesson 14 large-file safety)', async () => {
-    const { adapter, worker } = makeAdapter();
-    const jobIds: string[] = [];
-    for (let i = 0; i < 30; i += 1) {
-      const { jobId, done } = adapter.execute(inspectRequest());
-      jobIds.push(jobId);
-      worker.deliver({ protocol: 1, kind: 'ready' });
-      await Promise.resolve();
-      worker.deliver({
-        protocol: 1,
-        kind: 'result',
-        clientJobId: jobId,
-        resultJson: completedEnvelope(),
-        outputs: [],
-      });
-      await done;
-    }
-    // The oldest settled records (with their full event arrays) are
-    // pruned: a late subscriber to wasm-1 replays nothing…
-    const stale: string[] = [];
-    adapter.subscribe(jobIds[0], (event) => {
-      stale.push(event.message ?? '');
-    });
-    expect(stale).toHaveLength(0);
-    // …while recent jobs still replay for late subscribers.
-    const recent: string[] = [];
-    adapter.subscribe(jobIds[jobIds.length - 1], (event) => {
-      recent.push(event.message ?? '');
-    });
-    expect(recent.length).toBeGreaterThan(0);
   });
 
   it('fails fast on boot-time init-fatal instead of hanging on ready', async () => {

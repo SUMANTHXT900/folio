@@ -65,7 +65,7 @@ describe('usePageThumbs publishing', () => {
     await act(async () => {
       await result.current.load('doc-1', 50, 24);
     });
-    await waitFor(() => expect(result.current.progress).toBeNull(), { timeout: 5000 });
+    await waitFor(() => expect(result.current.progress).toBeNull(), { timeout: 1000 });
     const thumbs = result.current.thumbs;
     expect(thumbs).toHaveLength(50);
     expect(thumbs.filter(Boolean)).toHaveLength(50);
@@ -81,7 +81,7 @@ describe('usePageThumbs publishing', () => {
       await result.current.load('doc-1', 10, 10);
     });
     // Full first wave: no background fill, no holes left.
-    await waitFor(() => expect(result.current.progress).toBeNull(), { timeout: 5000 });
+    await waitFor(() => expect(result.current.progress).toBeNull(), { timeout: 1000 });
     expect(result.current.thumbs.filter(Boolean)).toHaveLength(10);
     mockedWindow.mockClear();
     await act(async () => {
@@ -101,7 +101,7 @@ describe('usePageThumbs render box (F-23)', () => {
     });
     // First wave carries the grid box; the detached background wave does too.
     expect(mockedWindow.mock.calls[0]?.[2]).toEqual({ box: 384 });
-    await waitFor(() => expect(result.current.progress).toBeNull(), { timeout: 5000 });
+    await waitFor(() => expect(result.current.progress).toBeNull(), { timeout: 1000 });
     for (const call of mockedWindow.mock.calls) {
       expect(call[2]).toEqual({ box: 384 });
     }
@@ -113,7 +113,7 @@ describe('usePageThumbs render box (F-23)', () => {
     await act(async () => {
       await result.current.load('doc-list', 10, 10);
     });
-    await waitFor(() => expect(result.current.progress).toBeNull(), { timeout: 5000 });
+    await waitFor(() => expect(result.current.progress).toBeNull(), { timeout: 1000 });
     for (const call of mockedWindow.mock.calls) {
       expect(call.length).toBe(2);
     }
@@ -127,7 +127,7 @@ describe('usePageThumbs eviction invalidation', () => {
     await act(async () => {
       await result.current.load('doc-1', 10, 10);
     });
-    await waitFor(() => expect(result.current.progress).toBeNull(), { timeout: 5000 });
+    await waitFor(() => expect(result.current.progress).toBeNull(), { timeout: 1000 });
     expect(result.current.thumbs.filter(Boolean)).toHaveLength(10);
 
     // Seed the REAL service cache so the evict carries revoked URLs.
@@ -148,7 +148,7 @@ describe('usePageThumbs eviction invalidation', () => {
     await act(async () => {
       await result.current.load('doc-1', 6, 6);
     });
-    await waitFor(() => expect(result.current.progress).toBeNull(), { timeout: 5000 });
+    await waitFor(() => expect(result.current.progress).toBeNull(), { timeout: 1000 });
     const before = [...result.current.thumbs];
     const live = __thumbCacheForTests.touch('doc-2');
     __thumbCacheForTests.set(live, 'doc-2', 1, 'blob:other-1');
@@ -263,7 +263,7 @@ describe('usePageThumbs box validation', () => {
     await act(async () => {
       await result.current.load('doc-1', 10, 10, 384);
     });
-    await waitFor(() => expect(result.current.progress).toBeNull(), { timeout: 5000 });
+    await waitFor(() => expect(result.current.progress).toBeNull(), { timeout: 1000 });
     expect(result.current.thumbs.filter(Boolean)).toHaveLength(10);
     expect(mockedWindow.mock.calls[0]?.[2]).toEqual({ box: 384 });
     unmount();
@@ -271,22 +271,20 @@ describe('usePageThumbs box validation', () => {
 });
 
 describe('usePageThumbs loading reset', () => {
-  it('resets loading when the first wave fails', async () => {
+  it('resets loading when the first wave fails or is cancelled', async () => {
     mockedWindow.mockImplementationOnce(() => ({
       done: Promise.reject(new Error('engine boom')),
       cancel: vi.fn(),
     }));
-    const { result, unmount } = renderHook(() => usePageThumbs());
+    const first = renderHook(() => usePageThumbs());
     await act(async () => {
-      await expect(result.current.load('doc-1', 10, 10)).rejects.toThrow(
+      await expect(first.result.current.load('doc-1', 10, 10)).rejects.toThrow(
         'Could not render page previews.',
       );
     });
-    expect(result.current.loading).toBe(false);
-    unmount();
-  });
+    expect(first.result.current.loading).toBe(false);
+    first.unmount();
 
-  it('resets loading when the first wave is cancelled', async () => {
     let rejectFirst!: (error: Error) => void;
     const gate = new Promise<Map<number, string>>((_, reject) => {
       rejectFirst = reject;

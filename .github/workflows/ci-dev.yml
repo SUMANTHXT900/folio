@@ -1,0 +1,192 @@
+name: Dev CI
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'app/**'
+      - 'engine/**'
+      - 'wasm/**'
+      - 'scripts/**'
+      - '.github/workflows/ci-dev.yml'
+      - '!**/*.md'
+      - '!docs/**'
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - 'app/**'
+      - 'engine/**'
+      - 'wasm/**'
+      - 'scripts/**'
+      - '.github/workflows/ci-dev.yml'
+      - '!**/*.md'
+      - '!docs/**'
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'Deploy to dev after checks'
+        type: boolean
+        default: true
+      full_audit:
+        description: 'Run full scope (rust + scanner + e2e + bundle)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || 'deploy-dev' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed scope
+        id: scope
+        working-directory: .
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event.inputs.full_audit }}" = "true" ]; then
+            echo "full audit requested: enabling all scopes"
+            echo "rust_changed=true" >> "$GITHUB_OUTPUT"
+            echo "scanner_changed=true" >> "$GITHUB_OUTPUT"
+            echo "e2e_changed=true" >> "$GITHUB_OUTPUT"
+            echo "bundle_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="origin/${{ github.base_ref }}"
+          else
+            BASE="$(git rev-parse HEAD~1 2>/dev/null || echo '')"
+          fi
+          if [ -z "$BASE" ]; then
+            echo "no base commit: enabling full scope"
+            echo "rust_changed=true" >> "$GITHUB_OUTPUT"
+            echo "scanner_changed=true" >> "$GITHUB_OUTPUT"
+            echo "e2e_changed=true" >> "$GITHUB_OUTPUT"
+            echo "bundle_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          FILES="$(git diff --name-only "$BASE" HEAD || true)"
+          echo "changed files:"; echo "$FILES"
+          rust_changed=false; scanner_changed=false; e2e_changed=false; bundle_changed=false
+          echo "$FILES" | grep -Eq '^(engine/|wasm/)' && rust_changed=true || true
+          echo "$FILES" | grep -Eq '^(app/src/studio/tools/Scanic|app/src/studio/tools/scan/|app/public/assets/scanic-ml/|app/e2e/studio\.e2e\.mjs)' && scanner_changed=true || true
+          echo "$FILES" | grep -Eq '^app/e2e/' && e2e_changed=true || true
+          # Production bundle = runtime files, never tests/e2e/docs.
+          if echo "$FILES" | grep -Eq '^(engine/src/|engine/Cargo|wasm/|scripts/verify-vendor\.mjs|app/)'; then
+            if echo "$FILES" | grep -Ev '\.test\.tsx?$|/e2e/|\.md$' | grep -Eq '.'; then
+              bundle_changed=true
+            fi
+          fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.deploy }}" = "true" ]; then
+            bundle_changed=true
+          fi
+          {
+            echo "rust_changed=$rust_changed"
+            echo "scanner_changed=$scanner_changed"
+            echo "e2e_changed=$e2e_changed"
+            echo "bundle_changed=$bundle_changed"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - run: npm ci --ignore-scripts
+
+      - run: node ../scripts/verify-vendor.mjs
+
+      - name: Restore wasm/pkg cache
+        id: wasm-cache
+        uses: actions/cache@v4
+        with:
+          path: ../wasm/pkg
+          key: wasm-pkg-${{ runner.os }}-${{ hashFiles('engine/**', 'wasm/**') }}
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.scope.outputs.rust_changed == 'true'
+        with:
+          workspaces: |
+            engine
+            wasm
+
+      - name: Rust / WASM block
+        if: steps.wasm-cache.outputs.cache-hit != 'true' || steps.scope.outputs.rust_changed == 'true'
+        run: |
+          set -euo pipefail
+          # Prebuilt wasm-pack release tarball (~3s) — never `cargo install` from source.
+          WASM_PACK_VERSION=0.13.1
+          TOOL_DIR="$RUNNER_TEMP/wasm-pack"
+          mkdir -p "$TOOL_DIR"
+          curl -sSL -o "$TOOL_DIR/wasm-pack.tar.gz" \
+            "https://github.com/rustwasm/wasm-pack/releases/download/v${WASM_PACK_VERSION}/wasm-pack-v${WASM_PACK_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          tar -xzf "$TOOL_DIR/wasm-pack.tar.gz" -C "$TOOL_DIR" --strip-components=1
+          echo "$TOOL_DIR" >> "$GITHUB_PATH"
+          rustup target add wasm32-unknown-unknown
+          if [ "${{ steps.wasm-cache.outputs.cache-hit }}" != "true" ]; then
+            wasm-pack build --target web --out-dir pkg
+          fi
+          if [ "${{ steps.scope.outputs.rust_changed }}" = "true" ]; then
+            cargo test --locked --manifest-path ../engine/Cargo.toml
+          fi
+        working-directory: wasm
+
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+      - name: Build + E2E
+        if: steps.scope.outputs.bundle_changed == 'true' || steps.scope.outputs.e2e_changed == 'true' || steps.scope.outputs.scanner_changed == 'true'
+        run: |
+          set -euo pipefail
+          # Direct Vite build — avoids running tsc twice (typecheck already ran).
+          npx vite build
+          npx vite preview --port 5199 --strictPort --host 127.0.0.1 &
+          PREVIEW_PID=$!
+          trap 'kill $PREVIEW_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5199 >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:5199 >/dev/null
+          if [ "${{ steps.scope.outputs.scanner_changed }}" = "true" ]; then
+            CI=true node e2e/studio.e2e.mjs --dev http://127.0.0.1:5199
+          else
+            CI=true node e2e/smoke.e2e.mjs --dev http://127.0.0.1:5199
+          fi
+          kill $PREVIEW_PID 2>/dev/null || true
+          trap - EXIT
+
+      - name: Deploy to dev
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/dev' && steps.scope.outputs.bundle_changed == 'true') || (github.event_name == 'workflow_dispatch' && inputs.deploy)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          npx wrangler pages deploy dist --project-name folio-pdf --branch dev
+          # Post-deploy alias proof: dev alias must serve the exact built bundle.
+          BUILT="$(ls dist/assets/index-*.js | head -n 1 | xargs basename)"
+          for i in $(seq 1 6); do
+            if curl -fsS "https://dev.folio-pdf.pages.dev/?cachebust=${GITHUB_SHA}-${i}" | grep -q "$BUILT"; then
+              echo "dev alias serves $BUILT"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "dev alias did not serve $BUILT after retries" >&2
+          exit 1

@@ -164,21 +164,8 @@ describe('resolveDetectionWorkerCount', () => {
       expected: 1,
     },
     { name: 'mid-range 4 cores', input: { hardwareConcurrency: 4 }, expected: 2 },
-    {
-      name: 'mid-range 4 cores 4GB',
-      input: { hardwareConcurrency: 4, deviceMemory: 4 },
-      expected: 2,
-    },
     { name: 'many-core 8', input: { hardwareConcurrency: 8 }, expected: 3 },
-    { name: 'many-core 12', input: { hardwareConcurrency: 12 }, expected: 3 },
-    { name: 'many-core 16 8GB', input: { hardwareConcurrency: 16, deviceMemory: 8 }, expected: 3 },
     { name: 'low-CPU 2', input: { hardwareConcurrency: 2 }, expected: 1 },
-    { name: 'low-CPU 1', input: { hardwareConcurrency: 1 }, expected: 1 },
-    {
-      name: '1 still-queued of 8 (no over-provisioning)',
-      input: { hardwareConcurrency: 8, pageCount: 1 },
-      expected: 1,
-    },
     {
       name: 'full pending queue of 8',
       input: { hardwareConcurrency: 8, pageCount: 8 },

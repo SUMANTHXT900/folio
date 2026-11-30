@@ -116,15 +116,14 @@ describe('MergeTool pending-transfer intake', () => {
     expect(openMock).not.toHaveBeenCalled();
   });
 
-  it('ignores an empty transfer', async () => {
+  it('ignores empty transfers and claimed docs whose bytes are already gone', async () => {
     consumeMock.mockReturnValue(transfer([]));
-    render(createElement(MergeTool));
+    const { unmount } = render(createElement(MergeTool));
 
     expect(await screen.findByText('Drop your PDFs here')).toBeTruthy();
     expect(screen.queryByText(/Continued from/)).toBeNull();
-  });
+    unmount();
 
-  it('ignores claimed docs whose bytes are already gone', async () => {
     consumeMock.mockReturnValue(transfer([doc()]));
     bytesMock.mockReturnValue(undefined);
     render(createElement(MergeTool));

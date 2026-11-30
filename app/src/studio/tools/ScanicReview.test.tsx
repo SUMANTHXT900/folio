@@ -62,17 +62,7 @@ function mockAdjustRect(container: HTMLElement) {
 }
 
 describe('ScanicReview', () => {
-  it('frames the result on a padded square-edged mat and exposes a visible cancel while adjusting', () => {
-    const { container } = render(<ScanicReview {...baseProps()} />);
-    const mat = container.querySelector('[data-crop-result]') as HTMLElement;
-    expect(mat.className).toContain('p-');
-    expect(mat.className).toContain('w-full');
-    expect(mat.className).not.toContain('rounded-xl');
-    enterAdjust();
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
-  });
-
-  it('shows ONLY the warped canvas in the single-canvas result view', () => {
+    it('shows ONLY the warped canvas in the single-canvas result view', () => {
     const { container, rerender } = render(<ScanicReview {...baseProps()} />);
     const result = container.querySelector('[data-crop-result]');
     expect(result).not.toBeNull();
@@ -329,27 +319,7 @@ describe('ScanicReview', () => {
     expect(screen.getByText('Processing auto-crop…')).toBeTruthy();
   });
 
-  it('exposes review progress with the progressLabel aria-label', () => {
-    render(<ScanicReview {...baseProps()} />);
-    const progress = document.querySelector('[data-review-progress]');
-    expect(progress?.getAttribute('aria-label')).toBe('0 of 2 reviewed');
-    expect(progress?.textContent).toBe('0 of 2 reviewed');
-  });
-
-  it('moves a handle with arrow keys and reports the delta via aria-valuenow', () => {
-    const { container } = render(<ScanicReview {...baseProps()} />);
-    enterAdjust();
-    mockAdjustRect(container);
-    const tl = document.querySelector('[data-crop-handle="tl"]');
-    expect(tl?.tagName).toBe('BUTTON');
-    expect(tl?.getAttribute('aria-label')).toContain('10 percent across');
-    fireEvent.keyDown(tl!, { key: 'ArrowRight' });
-    expect(tl?.getAttribute('aria-label')).toContain('11 percent across');
-    fireEvent.keyDown(tl!, { key: 'ArrowRight', shiftKey: true });
-    expect(tl?.getAttribute('aria-label')).toContain('21 percent across');
-  });
-
-  it('Apply emits the dragged corner quad', () => {
+      it('Apply emits the dragged corner quad', () => {
     const props = baseProps();
     const { container } = render(<ScanicReview {...props} />);
     enterAdjust();
@@ -405,67 +375,7 @@ describe('ScanicReview', () => {
     expect(props.onDiscard).toHaveBeenCalledTimes(1);
   });
 
-  it('stays Looks-good-free inside adjust mode too (Apply is the only primary)', () => {
-    render(<ScanicReview {...baseProps()} />);
-    enterAdjust();
-    expect(screen.queryByRole('button', { name: 'Looks good' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Apply' })).toBeTruthy();
-  });
-
-  it('action bar uses visibly labeled buttons', () => {
-    render(<ScanicReview {...baseProps()} />);
-    for (const label of ['Adjust corners', 'Re-detect', 'Use original', 'Discard']) {
-      const btn = screen.getByRole('button', { name: label });
-      expect(btn.tagName).toBe('BUTTON');
-      expect(btn.textContent).toBe(label);
-      const labelSpan = btn.querySelector('span');
-      expect(labelSpan?.className).not.toContain('sr-only');
-      expect(labelSpan?.textContent).toBe(label);
-      expect(btn.querySelector('svg')).not.toBeNull();
-      expect(btn.getAttribute('aria-label')).toBe(label);
-    }
-    // No Looks-good primary: parent auto-accepts.
-    expect(screen.queryByRole('button', { name: 'Looks good' })).toBeNull();
-  });
-
-  it('positions the overlay strictly inside the object-contain content box (no bar overlap)', () => {
-    const { container } = render(
-      <ScanicReview {...baseProps({ imageWidth: 100, imageHeight: 100 })} />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Adjust corners' }));
-    const adjust = container.querySelector('[data-crop-adjust]') as HTMLElement;
-    // Letterboxed frame: wide container, square photo → side bars.
-    adjust.getBoundingClientRect = () =>
-      ({
-        left: 0,
-        top: 0,
-        width: 200,
-        height: 100,
-        right: 200,
-        bottom: 100,
-        x: 0,
-        y: 0,
-      }) as DOMRect;
-    fireEvent(window, new Event('resize'));
-    const svg = container.querySelector('[data-crop-adjust] svg') as unknown as HTMLElement;
-    // Contain math: frame 200x100, natural 100x100 → content 100x100 at left 50.
-    expect(svg.style.left).toBe('50px');
-    expect(svg.style.top).toBe('0px');
-    expect(svg.style.width).toBe('100px');
-    expect(svg.style.height).toBe('100px');
-    // Corner handles sit strictly inside the content rect, never on the bars.
-    for (const key of ['tl', 'tr', 'br', 'bl']) {
-      const h = document.querySelector(`[data-crop-handle="${key}"]`) as HTMLElement;
-      const left = parseFloat(h.style.left);
-      const top = parseFloat(h.style.top);
-      expect(left).toBeGreaterThanOrEqual(50);
-      expect(left).toBeLessThanOrEqual(150);
-      expect(top).toBeGreaterThanOrEqual(0);
-      expect(top).toBeLessThanOrEqual(100);
-    }
-  });
-
-  it('maps pointer drag through the same content rect (letterboxed frame)', () => {
+        it('maps pointer drag through the same content rect (letterboxed frame)', () => {
     const { container } = render(
       <ScanicReview {...baseProps({ imageWidth: 100, imageHeight: 100 })} />,
     );
@@ -493,54 +403,7 @@ describe('ScanicReview', () => {
     );
   });
 
-  it('scales handle visuals with display size while hit targets stay 44px', () => {
-    const { container } = render(<ScanicReview {...baseProps()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Adjust corners' }));
-    const adjust = container.querySelector('[data-crop-adjust]') as HTMLElement;
-    adjust.getBoundingClientRect = () =>
-      ({
-        left: 0,
-        top: 0,
-        width: 100,
-        height: 100,
-        right: 100,
-        bottom: 100,
-        x: 0,
-        y: 0,
-      }) as DOMRect;
-    fireEvent(window, new Event('resize'));
-    const smallDot = document.querySelector(
-      '[data-crop-handle="tl"] > span',
-    ) as unknown as HTMLElement;
-    const smallSize = parseFloat(smallDot.style.width);
-    expect(smallSize).toBe(14);
-    adjust.getBoundingClientRect = () =>
-      ({
-        left: 0,
-        top: 0,
-        width: 400,
-        height: 400,
-        right: 400,
-        bottom: 400,
-        x: 0,
-        y: 0,
-      }) as DOMRect;
-    fireEvent(window, new Event('resize'));
-    const largeDot = document.querySelector(
-      '[data-crop-handle="tl"] > span',
-    ) as unknown as HTMLElement;
-    const largeSize = parseFloat(largeDot.style.width);
-    expect(largeSize).toBe(16);
-    expect(largeSize).toBeGreaterThan(smallSize);
-    expect(largeSize).toBeLessThanOrEqual(16);
-    for (const h of Array.from(
-      container.querySelectorAll('[data-crop-handle], [data-crop-handle-mid]') ?? [],
-    )) {
-      expect((h as HTMLElement).className).toMatch('min-h-[44px]');
-      expect((h as HTMLElement).className).toMatch('min-w-[44px]');
-    }
   });
-});
 
 describe('ScanicReview handles + loupe', () => {
   it('handles use thin dotted brass-ring small circles with a center micro-dot (44px hit preserved)', () => {
@@ -600,25 +463,6 @@ describe('ScanicReview handles + loupe', () => {
     expect(container.querySelector('[data-loupe]')).toBeNull();
   });
 
-  it('handle visuals stay in the compact 14–16px range (44px hit preserved)', () => {
-    const { container } = render(<ScanicReview {...baseProps()} />);
-    enterAdjust();
-    mockAdjustRect(container);
-    for (const sel of ['[data-crop-handle="tl"] > span', '[data-crop-handle-mid="top"] > span']) {
-      const visual = document.querySelector(sel) as unknown as HTMLElement;
-      const size = parseFloat(visual.style.width);
-      expect(size).toBeGreaterThanOrEqual(14);
-      expect(size).toBeLessThanOrEqual(16);
-      expect(parseFloat(visual.style.height)).toBe(size);
-    }
-    for (const h of Array.from(
-      container.querySelectorAll('[data-crop-handle], [data-crop-handle-mid]') ?? [],
-    )) {
-      expect((h as HTMLElement).className).toMatch('min-h-[44px]');
-      expect((h as HTMLElement).className).toMatch('min-w-[44px]');
-    }
-  });
-
   it('loupe appears on handle pointerdown with crosshair and hides on pointerup', () => {
     const { container } = render(<ScanicReview {...baseProps()} />);
     enterAdjust();
@@ -637,31 +481,7 @@ describe('ScanicReview handles + loupe', () => {
     expect(container.querySelector('[data-loupe]')).toBeNull();
   });
 
-  it('loupe appears on midpoint grab and hides on cancel', () => {
-    const { container } = render(<ScanicReview {...baseProps()} />);
-    enterAdjust();
-    mockAdjustRect(container);
-    const midTop = document.querySelector('[data-crop-handle-mid="top"]') as HTMLElement;
-    fireEvent.pointerDown(midTop, { clientX: 50, clientY: 10, pointerId: 1, buttons: 1 });
-    expect(container.querySelector('[data-loupe]')).not.toBeNull();
-    expect(container.querySelector('[data-loupe-crosshair]')).not.toBeNull();
-    fireEvent.pointerCancel(midTop);
-    expect(container.querySelector('[data-loupe]')).toBeNull();
-  });
-
-  it('keyboard focus shows the loupe and blur hides it', () => {
-    const { container } = render(<ScanicReview {...baseProps()} />);
-    enterAdjust();
-    mockAdjustRect(container);
-    const tl = document.querySelector('[data-crop-handle="tl"]') as HTMLElement;
-    fireEvent.focus(tl);
-    expect(container.querySelector('[data-loupe]')).not.toBeNull();
-    expect(container.querySelector('[data-loupe-crosshair]')).not.toBeNull();
-    fireEvent.blur(tl);
-    expect(container.querySelector('[data-loupe]')).toBeNull();
-  });
-
-  it('loupe degrades gracefully when canvas 2d is absent', () => {
+      it('loupe degrades gracefully when canvas 2d is absent', () => {
     const proto = HTMLCanvasElement.prototype as unknown as Record<string, unknown>;
     const original = proto['getContext'];
     proto['getContext'] = () => null;

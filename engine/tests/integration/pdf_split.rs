@@ -5,8 +5,7 @@
 //! produced PDF by re-parsing it). Fixtures come from `common`; the
 //! real-world `test pdfs/` corpus is never touched here.
 
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use folio_engine::core::error::ErrorCode;
 use folio_engine::core::result::CompletionStatus;
@@ -16,8 +15,8 @@ use folio_engine::processing::pdf::core::loader::load_pdf;
 use folio_engine::processing::pdf::core::{PageNumber, PdfDocument};
 use folio_engine::processing::pdf::split::{SplitInput, SplitOperation, SplitOptions, SplitPart};
 use folio_engine::testing::pdf::{
-    assert_lifecycle_complete, assert_progress_completed, benchmark_operation, expect_error,
-    expect_success, malformed_inputs, run_operation, test_engine, BenchmarkCase,
+    assert_lifecycle_complete, assert_progress_completed, expect_error,
+    expect_success, malformed_inputs, run_operation, test_engine,
 };
 
 fn input(bytes: Vec<u8>) -> SplitInput {
@@ -246,36 +245,3 @@ fn split_honours_cancellation() {
     assert_eq!(err.operation(), Some("pdf.split"));
 }
 
-#[test]
-fn benchmark_helper_measures_split() {
-    let engine = ExecutionEngine::new();
-    let bytes = common::five_page_pdf();
-    let report = benchmark_operation(
-        &engine,
-        &SplitOperation,
-        BenchmarkCase {
-            input_label: "five-page-fixture".to_string(),
-            file_bytes: bytes.len() as u64,
-            make_input: Box::new(move || {
-                SplitInput::from_bytes(bytes.clone()).expect("input builds")
-            }),
-            options: plan(&[&[1, 2], &[3, 4, 5]]),
-            repeats: 2,
-        },
-        |outcome| {
-            outcome.as_ref().ok().map(|out| {
-                out.parts
-                    .iter()
-                    .map(|part| part.document.page_count())
-                    .sum()
-            })
-        },
-    );
-
-    assert_eq!(report.operation, "pdf.split");
-    assert_eq!(report.repeats, 2);
-    assert_eq!(report.failures, 0);
-    assert!(report.measurements.iter().all(|m| m.success));
-    assert!(report.measurements.iter().all(|m| m.page_count == Some(5)));
-    assert!(!report.to_json().is_empty());
-}

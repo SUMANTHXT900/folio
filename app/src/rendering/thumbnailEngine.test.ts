@@ -350,7 +350,7 @@ describe('generateThumbnail (single)', () => {
   });
 
   it('cancels a single render with THUMBNAIL_CANCELLED', async () => {
-    const { fake, thumbs } = makeEngines({ pageCount: 2, renderDelayMs: 50 });
+    const { fake, thumbs } = makeEngines({ pageCount: 2, renderDelayMs: 5 });
     const job = thumbs.generateThumbnail(fake.id, 1);
     job.cancel();
     await expect(job.promise).rejects.toMatchObject({ code: 'THUMBNAIL_CANCELLED' });
@@ -369,7 +369,7 @@ describe('generateThumbnail (single)', () => {
   });
 
   it('releases the canvas bitmap on cancellation', async () => {
-    const { fake, thumbs } = makeEngines({ pageCount: 2, renderDelayMs: 50 });
+    const { fake, thumbs } = makeEngines({ pageCount: 2, renderDelayMs: 5 });
     const job = thumbs.generateThumbnail(fake.id, 1);
     job.cancel();
     await expect(job.promise).rejects.toMatchObject({ code: 'THUMBNAIL_CANCELLED' });
@@ -382,7 +382,7 @@ describe('generateThumbnails (batch)', () => {
   it('preserves arbitrary input order', async () => {
     const { fake, thumbs } = makeEngines({
       pageCount: 10,
-      renderDelayByPage: { 5: 30, 1: 5, 3: 15, 10: 1 },
+      renderDelayByPage: { 5: 5, 1: 2, 3: 1, 10: 1 },
     });
     const pages = [5, 1, 3, 10];
     const results = await thumbs.generateThumbnails(fake.id, pages).promise;
@@ -392,7 +392,7 @@ describe('generateThumbnails (batch)', () => {
   it('delivers onThumbnail in page order even when completions race', async () => {
     const { fake, thumbs } = makeEngines({
       pageCount: 5,
-      renderDelayByPage: { 1: 40, 2: 1, 3: 1 },
+      renderDelayByPage: { 1: 5, 2: 1, 3: 1 },
     });
     const delivered: number[] = [];
     const results = await thumbs.generateThumbnails(fake.id, [1, 2, 3], {
@@ -422,7 +422,7 @@ describe('generateThumbnails (batch)', () => {
   });
 
   it('bounds concurrency (never unbounded Promise.all)', async () => {
-    const { fake, thumbs } = makeEngines({ pageCount: 8, renderDelayMs: 15 });
+    const { fake, thumbs } = makeEngines({ pageCount: 8, renderDelayMs: 1 });
     await thumbs.generateThumbnails(fake.id, [1, 2, 3, 4, 5, 6, 7, 8], { concurrency: 2 }).promise;
     expect(fake.maxActiveRenders).toBeLessThanOrEqual(2);
     expect(fake.maxActiveRenders).toBeGreaterThan(0);
@@ -475,7 +475,7 @@ describe('generateThumbnails (batch)', () => {
   });
 
   it('cancels queued pages and never reports success', async () => {
-    const { fake, thumbs } = makeEngines({ pageCount: 10, renderDelayMs: 30 });
+    const { fake, thumbs } = makeEngines({ pageCount: 10, renderDelayMs: 2 });
     let completed = 0;
     const job = thumbs.generateThumbnails(fake.id, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], {
       concurrency: 2,
@@ -499,40 +499,43 @@ describe('generateDocumentThumbnails', () => {
   });
 
   it('pages large documents through bounded windows (never one unbounded batch)', async () => {
-    // 505 pages = 500 + 5: still two bounded windows, 95 fewer renders
-    // than the old 600-page version with identical windowing logic.
-    const { fake, thumbs } = makeEngines({ pageCount: 505 });
+    // Window size 10 with 15 pages = 10 + 5: two bounded windows, same
+    // windowing contract as production (500) without 505 renders.
+    const { fake, thumbs } = makeEngines({ pageCount: 15 });
     const spy = vi.spyOn(thumbs, 'generateThumbnails');
     const seen: Array<{ completed: number; total: number }> = [];
-    const results = await thumbs.generateDocumentThumbnails(fake.id, {
-      onProgress: (progress) => {
-        seen.push({ completed: progress.completed, total: progress.total });
-      },
-    }).promise;
+    const results = await thumbs
+      .generateDocumentThumbnails(fake.id, {
+        windowSize: 10,
+        onProgress: (progress) => {
+          seen.push({ completed: progress.completed, total: progress.total });
+        },
+      })
+      .promise;
     expect(results.map((result) => result.pageNumber)).toEqual(
-      Array.from({ length: 505 }, (_, i) => i + 1),
+      Array.from({ length: 15 }, (_, i) => i + 1),
     );
-    // Two bounded windows (500 + 5), each concurrency-bounded.
+    // Two bounded windows (10 + 5), each concurrency-bounded.
     expect(spy).toHaveBeenCalledTimes(2);
-    expect(spy.mock.calls[0]?.[1]).toHaveLength(500);
+    expect(spy.mock.calls[0]?.[1]).toHaveLength(10);
     expect(spy.mock.calls[1]?.[1]).toHaveLength(5);
-    expect(fake.renderCalls).toHaveLength(505);
+    expect(fake.renderCalls).toHaveLength(15);
     expect(fake.maxActiveRenders).toBeLessThanOrEqual(2);
     // Progress is document-global across the windows.
-    expect(seen).toHaveLength(505);
-    expect(seen[0]).toEqual({ completed: 1, total: 505 });
-    expect(seen[504]).toEqual({ completed: 505, total: 505 });
+    expect(seen).toHaveLength(15);
+    expect(seen[0]).toEqual({ completed: 1, total: 15 });
+    expect(seen[14]).toEqual({ completed: 15, total: 15 });
     spy.mockRestore();
   });
 
   it('releases prior windows when a later window fails atomically', async () => {
-    const { fake, thumbs } = makeEngines({ pageCount: 505, failPages: [503] });
+    const { fake, thumbs } = makeEngines({ pageCount: 15, failPages: [13] });
     const failure = await thumbs
-      .generateDocumentThumbnails(fake.id)
+      .generateDocumentThumbnails(fake.id, { windowSize: 10 })
       .promise.catch((error) => error);
     expect(isThumbnailError(failure)).toBe(true);
     expect((failure as ThumbnailError).code).toBe('THUMBNAIL_RENDER_FAILED');
-    expect((failure as ThumbnailError).pageNumber).toBe(503);
+    expect((failure as ThumbnailError).pageNumber).toBe(13);
     // Window 1 completed, then the failure dropped its bitmaps: every
     // started canvas is released and nothing reaches the caller.
     expect(fake.seenCanvases.length).toBeGreaterThan(0);
@@ -542,9 +545,10 @@ describe('generateDocumentThumbnails', () => {
   });
 
   it('cancels a document run without starting later windows', async () => {
-    const { fake, thumbs } = makeEngines({ pageCount: 60, renderDelayMs: 5 });
+    const { fake, thumbs } = makeEngines({ pageCount: 20, renderDelayMs: 1 });
     let completed = 0;
     const job = thumbs.generateDocumentThumbnails(fake.id, {
+      windowSize: 10,
       onProgress: () => {
         completed += 1;
         if (completed === 10) {
@@ -553,7 +557,7 @@ describe('generateDocumentThumbnails', () => {
       },
     });
     await expect(job.promise).rejects.toMatchObject({ code: 'THUMBNAIL_CANCELLED' });
-    expect(fake.renderCalls.length).toBeLessThan(60);
+    expect(fake.renderCalls.length).toBeLessThan(20);
   });
 
   it('rejects closed documents', async () => {

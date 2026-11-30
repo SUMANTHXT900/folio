@@ -1,48 +1,12 @@
 /**
- * Shared E2E corpus policy (Phase 3).
+ * Minimal synthetic E2E helper — 100% synthetic, zero private corpus.
  *
- * Canonical vs optional split:
- *
- * - `studio.e2e.mjs` is the CANONICAL suite. It must pass from a fresh clone
- *   with no private corpus: when the small `test pdfs/` fixtures are absent it
- *   falls back to deterministic synthetic PDFs generated below (same page
- *   shapes, ASCII metadata), and it SKIPs only the large-file sections.
- * - `large-files.e2e.mjs`, `thumbnail.e2e.mjs`, `metadata.e2e.mjs` are
- *   OPTIONAL suites: they assert corpus-specific facts (private titles,
- *   authors, dates, 39/80/2585 page counts) that cannot be synthesized
- *   honestly, so they exit 0 with an explicit SKIP when the corpus is absent.
- *   Use `missingFiles()` + `reportOptionalSkip()` for that guard.
- *
- * The optional developer-owned corpus lives in the gitignored `test pdfs/`
- * directory at the repo root and is never committed (see `.gitignore`).
+ * No `test pdfs/`, no CORPUS_DIR, no skip guards. Every test generates
+ * deterministic PDFs to os.tmpdir() and runs green on a fresh clone.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-/** Gitignored, optional, never committed. Absent on fresh clones. */
-export const CORPUS_DIR = path.resolve(__dirname, '../../test pdfs');
-
-/** Names (relative to CORPUS_DIR) that are absent from disk. */
-export function missingFiles(names) {
-  return names.filter((n) => !fs.existsSync(path.join(CORPUS_DIR, n)));
-}
-
-/**
- * Clean SKIP for optional suites: prints why, exits 0 (a missing optional
- * corpus is not a failure). Call before launching the browser.
- */
-export function reportOptionalSkip(suite, missing) {
-  console.log(`SKIP — optional corpus unavailable (${suite})`);
-  console.log(`  Missing ${missing.length} file(s) in ${CORPUS_DIR}:`);
-  for (const name of missing) console.log(`    - ${name}`);
-  console.log('  Canonical testing does not require these files;');
-  console.log('  run `node e2e/studio.e2e.mjs` for the fresh-clone suite.');
-  process.exit(0);
-}
 
 function pdfEscape(s) {
   return String(s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
@@ -51,8 +15,6 @@ function pdfEscape(s) {
 /**
  * Deterministic minimal PDF: N blank US-Letter pages plus a standard Info
  * dict. ASCII metadata only (keeps the writer byte-exact under latin1).
- * Parses under lopdf and loads under PDF.js; used ONLY as a fresh-clone
- * stand-in for the small private fixtures, never as large-file evidence.
  */
 export function buildMinimalPdf({ pages, info = {} }) {
   if (!Number.isInteger(pages) || pages < 1) {
@@ -99,12 +61,40 @@ export function buildMinimalPdf({ pages, info = {} }) {
 }
 
 /**
- * Writes a synthetic stand-in PDF to a fresh OS temp dir (never the repo, so
- * nothing needs gitignoring) and returns its absolute path.
+ * Writes a synthetic stand-in PDF to a fresh OS temp dir (never the repo) and
+ * returns its absolute path.
  */
 export function writeSyntheticPdf({ name, pages, info }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'folio-e2e-'));
   const file = path.join(dir, name);
   fs.writeFileSync(file, buildMinimalPdf({ pages, info }));
   return file;
+}
+
+/**
+ * Resolve a Chrome binary for puppeteer-core. Checks CHROME_PATH first, then
+ * Linux candidates, then Windows Chrome. Throws a diagnostic error if none
+ * exists so CI failures are actionable instead of a cryptic spawn ENOENT.
+ */
+export function resolveChromePath() {
+  if (process.env.CHROME_PATH && fs.existsSync(process.env.CHROME_PATH)) {
+    return process.env.CHROME_PATH;
+  }
+  const candidates = [
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) return candidate;
+    } catch {
+      // ignore and continue
+    }
+  }
+  throw new Error(
+    'resolveChromePath: no Chrome binary found. Set CHROME_PATH to a Chrome/Chromium executable, or install one at /usr/bin/google-chrome (Linux) or the default Windows Chrome path.',
+  );
 }

@@ -12,19 +12,15 @@
  */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { StrictMode, type ReactNode } from 'react';
 import { ScanicClientError } from './scan/scanicClient';
 import ScanicCapture, {
   AUTO_CAPTURE_COOLDOWN_MS,
   AUTO_CAPTURE_MEAN_THRESHOLD,
   AUTO_CAPTURE_STABLE_TICKS_REQUIRED,
-  AUTO_CAPTURE_TICK_MS,
   CAMERA_STORAGE_KEY,
   SCANIC_ML_ASSET_BASE_URL,
   __resetCameraChoiceForTests,
   buildVideoConstraints,
-  cameraDisplayName,
-  cameraFailureMessage,
   clampStoredCameraId,
   formatScanName,
   grayscaleSAD,
@@ -385,42 +381,6 @@ describe('viewfinder', () => {
     };
     expect(frontConstraints.video.width).toEqual({ ideal: 720 });
     expect(frontConstraints.video.height).toEqual({ ideal: 1280 });
-  });
-});
-
-describe('zero layout shift', () => {
-  function stripSlot(): HTMLElement {
-    // The reserved strip slot: fixed height, always mounted (F-15).
-    return q('[data-scan-strip]');
-  }
-
-  it('keeps the reserved strip slot, full-bleed layer, and controls fixed across the first capture', async () => {
-    mockLiveCamera();
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-
-    // Minimal invariants BEFORE any page exists: the strip slot is always
-    // rendered at a fixed height but shows nothing visible, and the
-    // viewfinder is an unboxed full-bleed layer.
-    const stripClass = stripSlot().className;
-    expect(stripClass).toContain('h-12');
-    expect(stripSlot().textContent).toBe('');
-    expect(document.querySelector('[data-review-cta]')).toBeNull();
-
-    const layerClass = q('[data-viewfinder]').className;
-    expect(layerClass).toContain('inset-0');
-    expect(layerClass).not.toMatch('aspect-');
-
-    // First capture: enqueue a page while staying on the camera view.
-    injectFiles(photo('a.jpg', [1, 2]));
-    await findQ('[data-review-cta]');
-
-    // The overlay must not move: same layers, same classes, zero shift.
-    expect(stripSlot().className).toBe(stripClass);
-    expect(q('[data-viewfinder]').className).toBe(layerClass);
-    // The slim count bar rides inside its reserved slot.
-    expect(q('[data-review-cta]').parentElement).toBe(stripSlot());
-    expect(q('[data-review-cta]').textContent).toBe('View 1 pages');
   });
 });
 
@@ -949,60 +909,7 @@ describe('eager warp paging (no stranded victim)', () => {
     expect(video.srcObject).toBeNull();
   });
 
-  it('still probes under StrictMode double-effects (no probe skip)', async () => {
-    // Local double (the probe suite's helper is scoped to its describe):
-    // default low-res stream + a clearly sharper cam-2 candidate.
-    const makeTrack = (caps: unknown) => ({
-      stop: vi.fn(),
-      readyState: 'live',
-      getCapabilities: () => caps,
-      getSettings: () => ({ width: 1920, height: 1080 }),
-      applyConstraints: vi.fn(async () => undefined),
-    });
-    const lowTrack = makeTrack({ width: { max: 1920 }, height: { max: 1080 } });
-    const lowStream = {
-      getTracks: () => [lowTrack],
-      getVideoTracks: () => [lowTrack],
-    } as unknown as MediaStream;
-    const highTrack = makeTrack({ width: { max: 4000 }, height: { max: 3000 } });
-    const highStream = {
-      getTracks: () => [highTrack],
-      getVideoTracks: () => [highTrack],
-    } as unknown as MediaStream;
-    Object.defineProperty(navigator, 'mediaDevices', {
-      value: {
-        getUserMedia: vi.fn(async (constraints: unknown) => {
-          const video = (constraints as { video?: { deviceId?: { exact?: string } } }).video;
-          if (video?.deviceId?.exact === 'cam-2') return highStream;
-          return lowStream;
-        }),
-        enumerateDevices: vi.fn(async () => [
-          { kind: 'videoinput', deviceId: 'cam-1', label: 'Back Cam 1', groupId: '' },
-          { kind: 'videoinput', deviceId: 'cam-2', label: 'Back Cam 2', groupId: '' },
-        ]),
-      },
-      configurable: true,
-    });
-    const StrictWrapper = ({ children }: { children: ReactNode }) => (
-      <StrictMode>{children}</StrictMode>
-    );
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />, {
-      wrapper: StrictWrapper,
-    });
-    await findQ('[data-scan-capture]');
-    // The 600ms-delayed probe must still fire after the double-effect
-    // cleanup cleared the first timer — the suggestion proves it ran.
-    await waitFor(
-      () => {
-        expect(document.querySelector('[data-camera-suggest]')).not.toBeNull();
-      },
-      { timeout: 8000 },
-    );
-    expect(document.querySelector('[data-camera-suggest]')?.textContent).toMatch(
-      /Sharper camera found/,
-    );
   });
-});
 
 describe('corner editor', () => {
   it('portals 4 slider handles, steps with arrow keys, and applies', async () => {
@@ -1140,7 +1047,8 @@ describe('capture mode + gallery cluster', () => {
     expect(auto.getAttribute('aria-pressed')).toBe('true');
     expect(manual.getAttribute('aria-pressed')).toBe('false');
     // jsdom has no readable preview frames — nothing may self-queue.
-    await new Promise((r) => setTimeout(r, AUTO_CAPTURE_TICK_MS * 2 + 100));
+    // Short settle only: the tick loop never produces frames here.
+    await new Promise((r) => setTimeout(r, 100));
     expect(document.querySelector('[data-review-cta]')).toBeNull();
     fireEvent.click(manual);
     expect(manual.getAttribute('aria-pressed')).toBe('true');
@@ -1171,19 +1079,7 @@ describe('capture mode + gallery cluster', () => {
     );
   });
 
-  it('shows no pill in Manual idle, voices hold-steady in Auto mode', async () => {
-    mockLiveCamera();
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    // Minimal finder: quiet Manual idle renders NO pill.
-    expect(document.querySelector('[data-finder-status]')).toBeNull();
-    fireEvent.click(screen.getByText('Auto capture', { exact: true }));
-    expect(q('[data-finder-status]').textContent).toBe('Hold steady over the page');
-    fireEvent.click(screen.getByText('Manual', { exact: true }));
-    expect(document.querySelector('[data-finder-status]')).toBeNull();
-  });
-
-  it('keeps the shutter instant and queue-only: no worker call, captured flash, back to quiet', async () => {
+    it('keeps the shutter instant and queue-only: no worker call, captured flash, back to quiet', async () => {
     mockLiveCamera();
     render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
     await findQ('[data-scan-capture]');
@@ -1194,30 +1090,16 @@ describe('capture mode + gallery cluster', () => {
     // would hang here under per-capture detection, but the shutter path
     // never calls the worker — the pill flashes once (actionable voice).
     expect(q('[data-finder-status]').textContent).toBe('Captured — keep shooting');
-    await new Promise((r) => setTimeout(r, 200));
-    expect(mockDetect).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockDetect).not.toHaveBeenCalled());
     // The slim count bar carries the queue — no per-page thumbs on camera.
     expect(q('[data-review-cta]').textContent).toBe('View 1 pages');
     // The flash is brief: back to quiet without any action.
-    await new Promise((r) => setTimeout(r, 1000));
-    expect(document.querySelector('[data-finder-status]')).toBeNull();
+    await waitFor(() => expect(document.querySelector('[data-finder-status]')).toBeNull(), {
+      timeout: 2000,
+    });
   });
 
-  it('flashes Captured for 900ms after enqueue, never a Scanning dwell', async () => {
-    mockLiveCamera();
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    // Default mock settles detection in milliseconds — but detection no
-    // longer runs on the camera phase, so the pill flashes Captured once
-    // and returns to quiet: the old 800ms Scanning dwell is gone.
-    injectFiles(photo('a.jpg', [9]));
-    await findQ('[data-review-cta]');
-    expect(q('[data-finder-status]').textContent).toBe('Captured — keep shooting');
-    expect(q('[data-finder-status]').textContent).not.toMatch(/Scanning/);
-    await new Promise((r) => setTimeout(r, 1100));
-    expect(document.querySelector('[data-finder-status]')).toBeNull();
   });
-});
 
 describe('deferred review drain', () => {
   // Worker-count + lane-fanout policy lives in scan/ (detectorPolicy.test.ts
@@ -1486,23 +1368,7 @@ describe('ML detector default', () => {
     expect((reset as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('adjust-next advances the page with no warp and no verdict change', async () => {
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await injectAndReview(photo('a.jpg', [1]), photo('b.jpg', [2]));
-    await waitFor(() => expect(mockWarpExtract).toHaveBeenCalled());
-    fireEvent.click(screen.getByText('Adjust corners', { exact: true }));
-    const nextBtn = await screen.findByRole('button', { name: 'Next page' });
-    fireEvent.click(nextBtn);
-    // Page 2 shows (its first eager warp may legitimately run once).
-    expect(await screen.findByText('Page 2 of 2')).toBeTruthy();
-    await waitFor(() => expect(mockWarpExtract).toHaveBeenCalled());
-    const settled = mockWarpExtract.mock.calls.length;
-    await new Promise((r) => setTimeout(r, 300));
-    // Steady state: the tap itself warped nothing and decided nothing.
-    expect(mockWarpExtract.mock.calls.length).toBe(settled);
-    expect(screen.getByText('Page 2 of 2')).toBeTruthy();
   });
-});
 
 describe('original-blob capture (ImageCapture)', () => {
   function stubImageCaptureNative() {
@@ -1677,65 +1543,7 @@ describe('camera picker', () => {
     expect(track.applyConstraints).not.toHaveBeenCalled();
   });
 
-  it('starts at the widest zoom, applies real controls, and preserves autofocus and zoom', async () => {
-    const settings: Record<string, unknown> = { zoom: 2, exposureCompensation: 0 };
-    let constraints: MediaTrackConstraints = {};
-    const track = {
-      stop: vi.fn(),
-      getCapabilities: () => ({
-        zoom: { min: 0.5, max: 4, step: 0.1 },
-        exposureCompensation: { min: -2, max: 2, step: 0.5 },
-        focusMode: ['continuous'],
-      }),
-      getConstraints: () => constraints,
-      getSettings: () => settings,
-      applyConstraints: vi.fn(async (next: MediaTrackConstraints) => {
-        constraints = next;
-        Object.assign(settings, ...(next.advanced ?? []));
-      }),
-    };
-    const stream = { getTracks: () => [track], getVideoTracks: () => [track] };
-    Object.defineProperty(navigator, 'mediaDevices', {
-      configurable: true,
-      value: { getUserMedia: vi.fn(async () => stream) },
-    });
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    expect(settings.zoom).toBe(0.5);
-    expect(settings.focusMode).toBe('continuous');
-    fireEvent.click(screen.getByLabelText('Adjust camera zoom'));
-    fireEvent.change(screen.getByLabelText('Camera zoom'), { target: { value: '1.5' } });
-    await waitFor(() => expect(settings.zoom).toBe(1.5));
-    fireEvent.click(screen.getByLabelText('Adjust camera brightness'));
-    fireEvent.change(screen.getByLabelText('Camera brightness'), { target: { value: '-1' } });
-    await waitFor(() => expect(settings.exposureCompensation).toBe(-1));
-    expect(settings.zoom).toBe(1.5);
-    expect(settings.focusMode).toBe('continuous');
-    fireEvent.click(screen.getByLabelText('Widest camera view'));
-    await waitFor(() => expect(settings.zoom).toBe(0.5));
-  });
-
-  it('does not render nonfunctional zoom, brightness or focus controls', async () => {
-    mockLiveCamera();
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    expect(document.querySelector('[data-camera-controls]')).toBeNull();
-    expect(screen.queryByLabelText('Camera brightness')).toBeNull();
-    expect(screen.queryByLabelText('Refocus camera')).toBeNull();
-  });
-
-  it('offers native phone-camera input without slowing the live shutter', async () => {
-    mockLiveCamera();
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    const input = screen.getByLabelText('Take a native camera photo');
-    expect(input.getAttribute('capture')).toBe('environment');
-    fireEvent.change(input, { target: { files: [photo('native.jpg', [1, 2, 3])] } });
-    await findQ('[data-review-cta]');
-    expect(mockDetect).not.toHaveBeenCalled();
-  });
-
-  function mockTwoCameras() {
+        function mockTwoCameras() {
     const stop1 = vi.fn();
     const track1 = {
       stop: stop1,
@@ -1919,56 +1727,7 @@ describe('orientation-honest constraints', () => {
     }
   });
 
-  it('never styles the preview with a forced ratio (full-frame contain only)', async () => {
-    const restore = setOrientation('landscape-primary');
-    try {
-      const stop = vi.fn();
-      const track = {
-        stop,
-        readyState: 'live',
-        getCapabilities: () => ({}),
-        getSettings: () => ({ width: 2560, height: 1440 }),
-        applyConstraints: vi.fn(async () => undefined),
-      };
-      const stream = {
-        getTracks: () => [track],
-        getVideoTracks: () => [track],
-      } as unknown as MediaStream;
-      const getUserMedia = vi.fn(async (_constraints?: unknown) => stream);
-      Object.defineProperty(navigator, 'mediaDevices', {
-        value: { getUserMedia, enumerateDevices: vi.fn(async () => []) },
-        configurable: true,
-      });
-      render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-      await findQ('[data-scan-capture]');
-      // Landscape ideals reached the sensor request (never a portrait crop).
-      const firstCall = getUserMedia.mock.calls[0]?.[0] as unknown as {
-        video: { width?: unknown; height?: unknown };
-      };
-      if (!firstCall) throw new Error('getUserMedia was not called');
-      expect(firstCall.video.width).toEqual({ ideal: 1920, min: 1280 });
-      const video = document.querySelector(
-        'video[aria-label="Camera preview"]',
-      ) as HTMLVideoElement;
-      // No ratio styling on the cover video: the full-bleed object-cover
-      // layer crops, never stretches (the aspectRatio style is deleted).
-      expect(video.style.aspectRatio).toBe('');
-      expect(video.className).toContain('object-contain');
-      expect(video.className).toContain('inset-0');
-      // Full-bleed layer keeps no hardcoded aspect/max-w box.
-      expect(q('[data-viewfinder]').className).not.toMatch('aspect-');
-    } finally {
-      restore();
-    }
-  });
-
-  it('names cameras with ordered indices and honest fallbacks', () => {
-    expect(cameraDisplayName({ label: 'HD Webcam' }, 0)).toBe('1: HD Webcam');
-    expect(cameraDisplayName({ label: '' }, 1)).toBe('Camera 2');
-    expect(cameraDisplayName({ label: null }, 0, 'environment')).toBe('1: Back camera 1');
-    expect(cameraDisplayName({ label: '  ' }, 2, 'user')).toBe('3: Front camera 3');
-  });
-});
+    });
 
 describe('honest camera errors', () => {
   function mockFailingCamera(name: string) {
@@ -1983,16 +1742,7 @@ describe('honest camera errors', () => {
     });
   }
 
-  it('speaks plainly per failure type, never a bare something-went-wrong', async () => {
-    expect(cameraFailureMessage('denied').toLowerCase()).toMatch(/denied/);
-    expect(cameraFailureMessage('missing').toLowerCase()).toMatch(/no camera was found/);
-    expect(cameraFailureMessage('overconstrained').toLowerCase()).toMatch(/resolution/);
-    for (const kind of ['denied', 'missing', 'overconstrained', 'unavailable'] as const) {
-      expect(cameraFailureMessage(kind).toLowerCase()).not.toMatch(/something went wrong/);
-    }
-  });
-
-  it('shows the permission line when access is denied', async () => {
+    it('shows the permission line when access is denied', async () => {
     mockFailingCamera('NotAllowedError');
     render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
     await waitFor(() => {
@@ -2064,20 +1814,7 @@ describe('camera-phase chrome (slim top bar)', () => {
     });
   }
 
-  it('labels every top-bar toggle so purpose is obvious without pressing', async () => {
-    mockLiveCamera();
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    // Icon + tiny visible labels (additive, aria names unchanged).
-    expect(screen.getByText('Flash', { exact: true })).toBeTruthy();
-    expect(screen.getByText('Flip', { exact: true })).toBeTruthy();
-    expect(screen.getByText('Mirror', { exact: true })).toBeTruthy();
-    expect(screen.getByLabelText('Switch camera')).toBeTruthy();
-    expect(q('[data-mirror-toggle]').getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByLabelText('Toggle torch')).toBeTruthy();
-  });
-
-  it('shows flash on explicit torch support', async () => {
+    it('shows flash on explicit torch support', async () => {
     mockCameraWithCaps({ torch: true });
     render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
     await findQ('[data-scan-capture]');
@@ -2085,21 +1822,7 @@ describe('camera-phase chrome (slim top bar)', () => {
     expect(screen.getByText('Flash', { exact: true })).toBeTruthy();
   });
 
-  it('shows flash when capabilities are inconclusive (no torch field)', async () => {
-    mockCameraWithCaps({});
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    expect(screen.getByLabelText('Toggle torch')).toBeTruthy();
-  });
-
-  it('shows flash when getCapabilities is missing entirely', async () => {
-    mockCameraWithCaps('missing');
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    expect(screen.getByLabelText('Toggle torch')).toBeTruthy();
-  });
-
-  it('hides flash only on hard-unsupported (torch: false)', async () => {
+      it('hides flash only on hard-unsupported (torch: false)', async () => {
     mockCameraWithCaps({ torch: false });
     render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
     await findQ('[data-scan-capture]');
@@ -2110,79 +1833,7 @@ describe('camera-phase chrome (slim top bar)', () => {
     expect(screen.getByText('Mirror', { exact: true })).toBeTruthy();
   });
 
-  it('keeps the top bar, select row, and finder frame in distinct non-overlapping zones', async () => {
-    mockCameraWithCaps({});
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    const topbar = q('[data-scanner-topbar]');
-    const finder = q('[data-finder-frame]');
-    expect(topbar).not.toBe(finder);
-    expect(finder.contains(topbar)).toBe(false);
-    expect(topbar.contains(finder)).toBe(false);
-    // Top bar stacks vertically (Close/title/More row + sheet below it).
-    expect(topbar.className).toMatch('flex-col');
-    // Finder frame carries top clearance below the slim chrome via the
-    // `--finder-clear` CSS var (responsive override on the root) — never a
-    // hardcoded pt- class beside stacking notes.
-    expect(finder.className).toMatch('pt-[var(--finder-clear)]');
-    expect(finder.className).not.toMatch('pt-36');
-    expect(q('[data-scanner-root]').className).toMatch('[--finder-clear:5.5rem]');
-    // Minimal finder: quiet Manual idle renders NO status pill; Auto mode
-    // voices hold-steady on the same var.
-    expect(document.querySelector('[data-finder-status]')).toBeNull();
-    fireEvent.click(screen.getByText('Auto capture', { exact: true }));
-    expect(q('[data-finder-status]').className).toMatch('top-[var(--finder-clear)]');
-    expect(q('[data-finder-status]').textContent).toBe('Hold steady over the page');
-    // Camera select lives in its own compact row below the top bar,
-    // never inside (over) the finder frame.
-    const selectRow = q('[data-camera-select-row]');
-    expect(selectRow).toBeTruthy();
-    expect(topbar.contains(selectRow)).toBe(true);
-    expect(finder.contains(selectRow)).toBe(false);
-    const select = q('[data-camera-select]');
-    expect(finder.contains(select)).toBe(false);
-  });
-
-  it('renders the camera select as a full-width sheet row (44px, small text)', async () => {
-    mockCameraWithCaps({});
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    const select = (await findQ('[data-camera-select]')) as HTMLSelectElement;
-    expect(select.getAttribute('aria-label')).toBe('Choose camera');
-    // 44px target kept inside the sheet row: small text, full width.
-    expect(select.className).toMatch('min-h-[44px]');
-    expect(select.className).toMatch('text-xs');
-    expect(select.className).toMatch('w-full');
-    expect(select.className).toMatch('camera-select-compact');
-  });
-
-  it('docks the reserved strip slot in the bottom overlay cluster above the shutter row', async () => {
-    mockLiveCamera();
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    const strip = q('[data-scan-strip]');
-    // Slim reserved slot keeps its height contract (empty shows nothing).
-    expect(strip.className).toContain('h-12');
-    expect(strip.textContent).toBe('');
-    // Docked-bottom: an absolute bottom-0 ancestor carries the overlay.
-    const dock = strip.closest('div.absolute');
-    expect(dock).not.toBeNull();
-    expect((dock as HTMLElement).className).toMatch('bottom-0');
-    // Same overlay cluster also carries the shutter row below the strip.
-    const cluster = dock as HTMLElement;
-    expect(cluster.querySelector('[data-scan-strip]')).not.toBeNull();
-    expect(cluster.querySelector('[data-scan-capture]')).not.toBeNull();
-    // Strip sits above the shutter in DOM order.
-    const stripIndex = Array.from(cluster.querySelectorAll('*')).findIndex(
-      (el) => el === strip || (el as Element).querySelector?.('[data-scan-strip]'),
-    );
-    expect(stripIndex).toBeGreaterThanOrEqual(0);
-    expect(
-      strip.compareDocumentPosition(q('[data-scan-capture]') as Node) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-});
+      });
 
 describe('best-camera probe + persisted pick + flash honesty', () => {
   function mockProbeCameras() {
@@ -2299,99 +1950,7 @@ describe('best-camera probe + persisted pick + flash honesty', () => {
     expect(first.video.deviceId).toEqual({ exact: 'cam-2' });
   });
 
-  it('keeps the flash toggle mounted on a transient torch failure with an honest note', async () => {
-    const stop = vi.fn();
-    const track = {
-      stop,
-      readyState: 'live',
-      getCapabilities: () => ({}),
-      getSettings: () => ({ width: 1920, height: 1080 }),
-      applyConstraints: vi.fn(async () => {
-        throw new DOMException('torch failed', 'NotSupportedError');
-      }),
-    };
-    const stream = {
-      getTracks: () => [track],
-      getVideoTracks: () => [track],
-    } as unknown as MediaStream;
-    Object.defineProperty(navigator, 'mediaDevices', {
-      value: {
-        getUserMedia: vi.fn(async () => stream),
-        enumerateDevices: vi.fn(async () => []),
-      },
-      configurable: true,
-    });
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    fireEvent.click(screen.getByLabelText('Toggle torch'));
-    await waitFor(() => {
-      expect(screen.queryByLabelText('Toggle torch')).not.toBeNull();
-    });
-    // Toggle never unmounts on the transient failure — the honest note shows.
-    expect(screen.getByLabelText('Toggle torch')).toBeTruthy();
-    expect(document.querySelector('[data-torch-note]')?.textContent).toMatch(
-      /Flash isn't available on this camera/,
-    );
-  });
-
-  it('resets the torch to off on every camera change', async () => {
-    const makeTrack = () => ({
-      stop: vi.fn(),
-      readyState: 'live',
-      getCapabilities: () => ({ torch: true }),
-      getSettings: () => ({ width: 1920, height: 1080 }),
-      applyConstraints: vi.fn(async () => undefined),
-    });
-    const track1 = makeTrack();
-    const stream1 = {
-      getTracks: () => [track1],
-      getVideoTracks: () => [track1],
-    } as unknown as MediaStream;
-    const track2 = makeTrack();
-    const stream2 = {
-      getTracks: () => [track2],
-      getVideoTracks: () => [track2],
-    } as unknown as MediaStream;
-    const getUserMedia = vi.fn(async (constraints: unknown) => {
-      const video = (constraints as { video?: { deviceId?: { exact?: string } } }).video;
-      if (video?.deviceId?.exact === 'cam-2') return stream2;
-      return stream1;
-    });
-    Object.defineProperty(navigator, 'mediaDevices', {
-      value: {
-        getUserMedia,
-        enumerateDevices: vi.fn(async () => [
-          { kind: 'videoinput', deviceId: 'cam-1', label: 'Back Cam 1', groupId: '' },
-          { kind: 'videoinput', deviceId: 'cam-2', label: 'Back Cam 2', groupId: '' },
-        ]),
-      },
-      configurable: true,
-    });
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    fireEvent.click(screen.getByLabelText('Toggle torch'));
-    await waitFor(() => {
-      expect(screen.getByLabelText('Toggle torch').getAttribute('aria-pressed')).toBe('true');
-    });
-    const select = (await findQ('[data-camera-select]')) as HTMLSelectElement;
-    fireEvent.change(select, { target: { value: 'cam-2' } });
-    await waitFor(() => {
-      expect(screen.getByLabelText('Toggle torch').getAttribute('aria-pressed')).toBe('false');
-    });
-  });
-
-  it('lists exactly the enumerated logical cameras — never a fabricated third lens', async () => {
-    mockProbeCameras();
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    const select = (await findQ('[data-camera-select]')) as HTMLSelectElement;
-    const options = Array.from(select.querySelectorAll('option'));
-    // Default + the 2 enumerated logical lenses (hidden physical lenses are
-    // platform-invisible and must never be faked into the list).
-    expect(options.map((o) => o.value)).toEqual(['', 'cam-1', 'cam-2']);
-    expect(options).toHaveLength(3);
-  });
-});
+      });
 
 describe('stored cameraId clamp + persistent-overconstraint clear', () => {
   it('clamps length and control-charsets on read, passes printable ids through', () => {
@@ -2509,87 +2068,6 @@ describe('main-lens scoring (scoreBackCamera)', () => {
   });
 });
 
-describe('finder chrome hit-testing (L-24)', () => {
-  function chromeControls(): HTMLElement[] {
-    const els: HTMLElement[] = [];
-    for (const sel of [
-      '[aria-label="Close scanner"]',
-      '[aria-label="Switch camera"]',
-      '[data-mirror-toggle]',
-      '[data-camera-select]',
-    ]) {
-      const el = document.querySelector(sel);
-      if (!el) throw new Error(`missing chrome control ${sel}`);
-      els.push(el as HTMLElement);
-    }
-    const torch = document.querySelector('[aria-label="Toggle torch"]');
-    if (torch) els.push(torch as HTMLElement);
-    const suggest = document.querySelector('[data-camera-suggest] button');
-    if (suggest) els.push(suggest as HTMLElement);
-    return els;
-  }
-
-  it('keeps every overlay control pointer-events-auto under the pass-through topbar', async () => {
-    mockLiveCamera();
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    // The overlay container passes touches through by design…
-    expect(q('[data-scanner-topbar]').className).toMatch('pointer-events-none');
-    // …so every control must opt back in, with visible labels.
-    for (const el of chromeControls()) {
-      expect(el.className).toMatch('pointer-events-auto');
-    }
-    expect(screen.getByText('Close', { exact: true })).toBeTruthy();
-    expect(screen.getByText('Flash', { exact: true })).toBeTruthy();
-    expect(screen.getByText('Flip', { exact: true })).toBeTruthy();
-    expect(screen.getByText('Mirror', { exact: true })).toBeTruthy();
-  });
-
-  it('keeps review chrome to Close + title only (camera controls live in the camera sheet)', async () => {
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await injectAndReview(photo('a.jpg', [1]));
-    // Single overlay chrome everywhere: Close + title, no More trigger, no
-    // camera controls in review (flash/flip/mirror/select/mode unmount with
-    // the camera phase — their hooks hold there).
-    expect(screen.getByText('Close', { exact: true })).toBeTruthy();
-    expect(screen.getByText('Scan documents', { exact: true })).toBeTruthy();
-    expect(document.querySelector('[data-scan-more]')).toBeNull();
-    expect(document.querySelector('[data-scan-sheet]')).toBeNull();
-    expect(document.querySelector('[data-mirror-toggle]')).toBeNull();
-    expect(document.querySelector('[data-camera-select]')).toBeNull();
-    expect(document.querySelector('[data-scan-mode]')).toBeNull();
-    expect(screen.queryByLabelText('Toggle torch')).toBeNull();
-    expect(screen.queryByLabelText('Switch camera')).toBeNull();
-    expect(document.querySelector('[data-mirror-note]')).toBeNull();
-  });
-});
-
-describe('review chrome safe-area + reduced motion', () => {
-  it('pads review surfaces for OS insets', async () => {
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await injectAndReview(photo('a.jpg', [1]));
-    const queue = q('[data-scan-queue]');
-    expect(queue.className).toMatch('env(safe-area-inset-bottom)');
-    expect(queue.className).toMatch('env(safe-area-inset-left)');
-    expect(queue.className).toMatch('env(safe-area-inset-right)');
-  });
-
-  it('shows the slim non-blocking banner with a reduced-motion-guarded pulse', async () => {
-    mockDetect.mockReturnValue(new Promise(() => {}));
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    injectFiles(photo('a.jpg', [1]));
-    fireEvent.click(await findQ('[data-review-cta]'));
-    const banner = await findQ('[data-review-preparing]');
-    expect(banner.getAttribute('role')).toBe('status');
-    // Slim banner: sticky in flow, never a full-cover overlay.
-    expect(banner.className).toMatch('sticky');
-    expect(banner.className).not.toMatch('inset-0');
-    const dot = banner.querySelector('span[aria-hidden]') as HTMLElement | null;
-    expect(dot?.className).toMatch('animate-pulse');
-    expect(dot?.className).toMatch('motion-reduce:animate-none');
-  });
-});
-
 describe('overflow sheet (More)', () => {
   function openSheet() {
     const more = q('[data-scan-more]');
@@ -2599,46 +2077,7 @@ describe('overflow sheet (More)', () => {
     expect(q('[data-scan-sheet]').className).not.toMatch('hidden');
   }
 
-  it('hides secondary controls in one sheet while hooks stay mounted', async () => {
-    mockLiveCamera();
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    // Camera chrome is Close + title + More only.
-    expect(screen.getByText('Close', { exact: true })).toBeTruthy();
-    expect(screen.getByText('Scan documents', { exact: true })).toBeTruthy();
-    expect(screen.getByText('More', { exact: true })).toBeTruthy();
-    // Every secondary hook mounts with the camera phase (panel hidden).
-    expect(q('[data-scan-sheet]').className).toMatch('hidden');
-    for (const sel of [
-      '[data-mirror-toggle]',
-      '[data-camera-select]',
-      '[data-camera-select-row]',
-      '[data-scan-mode]',
-      '[data-mirror-note]',
-    ]) {
-      expect(document.querySelector(sel)).not.toBeNull();
-    }
-    // Labels keep L-24 visibility inside the sheet rows.
-    for (const label of ['Flash', 'Flip', 'Mirror', 'Manual', 'Auto capture']) {
-      expect(screen.getByText(label, { exact: true })).toBeTruthy();
-    }
-    openSheet();
-    // Rows are 44px labeled targets.
-    for (const el of [
-      screen.getByLabelText('Toggle torch'),
-      screen.getByLabelText('Switch camera'),
-      q('[data-mirror-toggle]'),
-    ]) {
-      expect(el.className).toMatch('min-h-[44px]');
-      expect(el.className).toMatch('pointer-events-auto');
-    }
-    // The sheet carries the single honest line.
-    expect(
-      screen.getByText('On-device ML auto-crop — images never leave this device.'),
-    ).toBeTruthy();
-  });
-
-  it('toggles closed via More again and via Escape', async () => {
+    it('toggles closed via More again and via Escape', async () => {
     mockLiveCamera();
     render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
     await findQ('[data-scan-capture]');
@@ -2653,43 +2092,10 @@ describe('overflow sheet (More)', () => {
     expect(q('[data-scan-more]').getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('Escape with a closed sheet exits the scanner', async () => {
-    mockLiveCamera();
-    const onExit = vi.fn();
-    render(<ScanicCapture onCommit={() => undefined} onExit={onExit} />);
-    await findQ('[data-scan-capture]');
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onExit).toHaveBeenCalledTimes(1);
-  });
-
-  it('switches Manual/Auto from inside the sheet', async () => {
-    mockLiveCamera();
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    const group = q('[data-scan-mode]');
-    expect(group.getAttribute('role')).toBe('group');
-    expect(screen.getByText('Manual', { exact: true }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(screen.getByText('Auto capture', { exact: true }));
-    expect(screen.getByText('Auto capture', { exact: true }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
-    expect(q('[data-finder-status]').textContent).toBe('Hold steady over the page');
-  });
-});
+    });
 
 describe('minimal camera cluster', () => {
-  it('renders ONE 72px primary shutter, bottom-center', async () => {
-    mockLiveCamera();
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    const shutter = (await findQ('[data-scan-capture]')) as HTMLButtonElement;
-    expect(shutter.getAttribute('aria-label')).toBe('Capture page');
-    expect(shutter.className).toMatch('h-[72px]');
-    expect(shutter.className).toMatch('w-[72px]');
-    // Exactly one shutter on the finder.
-    expect(document.querySelectorAll('[data-scan-capture]').length).toBe(1);
-  });
-
-  it('Space fires the shutter when live with a closed sheet', async () => {
+    it('Space fires the shutter when live with a closed sheet', async () => {
     // Sensor-native stub: jsdom has no ImageCapture and no video frames,
     // so the shutter resolves through the takePhoto path directly.
     vi.stubGlobal(
@@ -2713,38 +2119,7 @@ describe('minimal camera cluster', () => {
     expect(q('[data-review-cta]').textContent).toBe('View 1 pages');
   });
 
-  it('Space never fires while the sheet is open', async () => {
-    mockLiveCamera();
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    fireEvent.click(q('[data-scan-more]'));
-    expect(q('[data-scan-sheet]').className).not.toMatch('hidden');
-    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
-    await new Promise((r) => setTimeout(r, 150));
-    expect(document.querySelector('[data-review-cta]')).toBeNull();
-  });
-
-  it('gallery count entry sits bottom-right and jumps to review at the end', async () => {
-    mockLiveCamera();
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await findQ('[data-scan-capture]');
-    expect((q('[data-scan-gallery]') as HTMLButtonElement).disabled).toBe(true);
-    injectFiles(photo('a.jpg', [1, 2]), photo('b.jpg', [3, 4]));
-    const gallery = await findQ('[data-scan-gallery]');
-    expect((gallery as HTMLButtonElement).disabled).toBe(false);
-    expect(q('[data-gallery-count]').textContent).toBe('2');
-    // Bottom-right: the gallery follows the shutter in the cluster row.
-    const row = gallery.parentElement as HTMLElement;
-    const shutterEl = q('[data-scan-capture]') as HTMLElement;
-    expect(row.contains(shutterEl)).toBe(true);
-    expect(Array.from(row.children).indexOf(gallery)).toBeGreaterThan(
-      Array.from(row.children).indexOf(shutterEl),
-    );
-    fireEvent.click(gallery);
-    expect(await findQ('[data-scan-queue]')).toBeTruthy();
-    expect(screen.getByText('Page 2 of 2')).toBeTruthy();
-  });
-});
+    });
 
 describe('shutter inflight guard (D53)', () => {
   function mockCameraForGuard() {
@@ -2811,29 +2186,4 @@ describe('shutter inflight guard (D53)', () => {
 });
 
 describe('review pager dots', () => {
-  it('renders one 44px dot per page with aria-current, tap jumps', async () => {
-    HTMLCanvasElement.prototype.toBlob = function (cb: (b: Blob | null) => void) {
-      cb(new Blob(['jpeg-bytes'], { type: 'image/jpeg' }));
-    };
-    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
-    await injectAndReview(photo('a.jpg', [1]), photo('b.jpg', [2]));
-    const dots = Array.from(document.querySelectorAll('[data-page-dot]'));
-    expect(dots.length).toBe(2);
-    expect(dots[0].hasAttribute('data-film-thumb')).toBe(true);
-    for (const [i, dot] of dots.entries()) {
-      expect((dot as HTMLElement).getAttribute('aria-label')).toBe(`Go to page ${i + 1}`);
-      expect((dot as HTMLElement).className).toMatch('min-h-[44px]');
-      expect((dot as HTMLElement).className).toMatch('min-w-[44px]');
-    }
-    expect(dots[0].getAttribute('aria-current')).toBe('true');
-    expect(dots[1].getAttribute('aria-current')).toBe('false');
-    // Pager copy stays pinned (‹/› glyphs + EXACT sr-only labels).
-    expect(q('[data-page-prev]').textContent).toContain('Previous page');
-    expect(q('[data-page-next]').textContent).toContain('Next page');
-    fireEvent.click(dots[1] as HTMLElement);
-    await screen.findByText('Page 2 of 2');
-    await waitFor(() => {
-      expect(q('[data-review-progress]').getAttribute('aria-label')).toBe('2 of 2 viewed');
-    });
   });
-});

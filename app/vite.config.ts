@@ -82,9 +82,10 @@ function precacheBudget(): Plugin {
 // unit tests. `server.fs.allow` below exists so the worker can load the
 // wasm-pack output (`../wasm/pkg`, built by `npm run build:wasm`) during
 // development; production builds inline the asset into `dist/` instead.
+const isCI = process.env.CI === 'true';
+
 export default defineConfig({
-  plugins: [
-    react(),
+  plugins: [    react(),
     tailwindcss(),
     scanicMlDevLoader(),
     VitePWA({
@@ -211,10 +212,11 @@ export default defineConfig({
       ['src/studio/tools/imagePrepare.test.ts', 'jsdom'],
     ],
     // 1GB box: single fork worker avoids OOM (threads + parallel files blew swap).
+    // GitHub Actions runs parallel across all cores; the VPS stays OOM-safe.
     pool: 'forks',
-    poolOptions: { forks: { minForks: 1, maxForks: 1 } },
+    ...(isCI ? {} : { poolOptions: { forks: { minForks: 1, maxForks: 1 } } }),
     isolate: true,
-    fileParallelism: false,
+    fileParallelism: isCI,
     css: false,
     testTimeout: 10000,
   },

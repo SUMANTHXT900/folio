@@ -217,14 +217,6 @@ describe('UpdateCard what-changed notes', () => {
     expect(document.getElementById('build-channel')).not.toBeNull();
   });
 
-  it('never duplicates dev-wave copy on non-production hosts', () => {
-    stubHostname('dev-folio-pdf.pages.dev');
-    render(<About />);
-    // A DEV_NOTES-only line lives in the channel card, not in the update card.
-    const updateText = card().textContent ?? '';
-    expect(updateText).not.toContain('Main-lens default scoring.');
-  });
-
   it('renders only the current and previous production notes (no version list)', () => {
     stubHostname('folio-pdf.pages.dev');
     notesOverride.value = [
@@ -256,16 +248,9 @@ describe('UpdateCard what-changed notes', () => {
     expect(block.textContent).not.toContain('Main-lens default scoring.');
     expect(block.textContent).not.toContain('D35/D36 scanner UX');
     expect(block.textContent).not.toContain('D58');
-  });
-
-  it('trims the Build channel wave list to the current and previous wave', () => {
-    stubHostname('dev-folio-pdf.pages.dev');
-    render(<About />);
-    const channelCard = screen.getByLabelText('Build channel');
-    expect(channelCard.querySelectorAll('[data-note-tone]')).toHaveLength(2);
-    expect(channelCard.querySelector('details')).toBeNull();
-    // Third-newest shipped wave is no longer rendered as a collapsible row.
-    expect(channelCard.textContent).not.toContain('v1.12.8 full-frame scanner');
+    // Production update card never duplicates the dev channel copy.
+    const updateText = card().textContent ?? '';
+    expect(updateText).not.toContain('Main-lens default scoring.');
   });
 
   it('formats note dates and passes unexpected labels through', () => {

@@ -5,8 +5,7 @@
 //! produced PDF by re-parsing it). Fixtures come from `common`; the
 //! real-world `test pdfs/` corpus is never touched here.
 
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use folio_engine::core::error::ErrorCode;
 use folio_engine::core::result::CompletionStatus;
@@ -18,8 +17,8 @@ use folio_engine::processing::pdf::extract::{
     ExtractPagesInput, ExtractPagesOperation, ExtractPagesOptions,
 };
 use folio_engine::testing::pdf::{
-    assert_lifecycle_complete, assert_progress_completed, benchmark_operation, expect_error,
-    expect_success, malformed_inputs, run_operation, test_engine, BenchmarkCase,
+    assert_lifecycle_complete, assert_progress_completed, expect_error,
+    expect_success, malformed_inputs, run_operation, test_engine,
 };
 
 fn input(bytes: Vec<u8>) -> ExtractPagesInput {
@@ -205,29 +204,3 @@ fn extract_honours_cancellation() {
     assert_eq!(err.operation(), Some("pdf.extract_pages"));
 }
 
-#[test]
-fn benchmark_helper_measures_extraction() {
-    let engine = ExecutionEngine::new();
-    let bytes = common::mixed_pages_pdf();
-    let report = benchmark_operation(
-        &engine,
-        &ExtractPagesOperation,
-        BenchmarkCase {
-            input_label: "mixed-pages-fixture".to_string(),
-            file_bytes: bytes.len() as u64,
-            make_input: Box::new(move || {
-                ExtractPagesInput::from_bytes(bytes.clone()).expect("input builds")
-            }),
-            options: ExtractPagesOptions::new(vec![3, 1]),
-            repeats: 2,
-        },
-        |outcome| outcome.as_ref().ok().map(|out| out.document.page_count()),
-    );
-
-    assert_eq!(report.operation, "pdf.extract_pages");
-    assert_eq!(report.repeats, 2);
-    assert_eq!(report.failures, 0);
-    assert!(report.measurements.iter().all(|m| m.success));
-    assert!(report.measurements.iter().all(|m| m.page_count == Some(2)));
-    assert!(!report.to_json().is_empty());
-}

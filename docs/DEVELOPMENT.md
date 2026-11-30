@@ -71,52 +71,33 @@ npm run build              # tsc + vite build + PWA service worker (precaches WA
 cd app
 # terminal 1: serve the app (use a fixed, verified port)
 npx vite --port 5199 --strictPort
-# terminal 2: canonical suite — passes from a fresh clone, no corpus needed
-node e2e/studio.e2e.mjs --dev http://localhost:5199
+# terminal 2: fast gate, then canonical suite (both synthetic, no corpus needed)
+CI=true node e2e/smoke.e2e.mjs --dev http://localhost:5199
+CI=true node e2e/studio.e2e.mjs --dev http://localhost:5199
 ```
 
-`studio.e2e.mjs` is the canonical suite (home, tools, errors, cancellation where
-reproducible). When the optional local corpus exists it uses the real fixtures;
-otherwise it generates deterministic synthetic PDFs (same page shapes, ASCII
-metadata — see `e2e/corpus.mjs`) to an OS temp dir and runs the same flows.
-Only the large-file sections need the real corpus: when `test pdfs/merged.pdf`
-is absent they print `SKIP` with the reason and the suite still passes.
+`smoke.e2e.mjs` is the fast dev/PR browser gate (home, merge, split,
+metadata, images — two 3-page synthetic PDFs, zero screenshots, zero ML).
+`studio.e2e.mjs` is the canonical suite (home, tools, errors, scanner
+fake-camera → review → adjust/loupe → Build PDF end-to-end). Both are 100%
+synthetic: deterministic PDFs are generated to an OS temp dir via
+`e2e/corpus.mjs` (`buildMinimalPdf` / `writeSyntheticPdf`), and the Chrome
+binary resolves via `resolveChromePath()` (`CHROME_PATH` first, then system
+candidates). No private corpus exists and none is needed.
 
-Optional suites (require the local corpus; SKIP cleanly with exit 0 when it is
-absent — never wait on, never fail for, a missing optional file):
-
-- `e2e/large-files.e2e.mjs` — rendering/thumbnail stress matrix over the corpus
-- `e2e/thumbnail.e2e.mjs` — thumbnail engine matrix incl. large-doc stress
-- `e2e/metadata.e2e.mjs` — engine metadata matrix incl. large-file read/write
-
-Helpers: `e2e/make-fixtures.mjs` (committed `pixel.png`/`pixel.jpg` used by the
-Images → PDF flow), `e2e/baseline-shots.mjs` (manual screenshots; needs the
-corpus `1.2.pdf`, exits 2 with a clear message when absent), `e2e/corpus.mjs`
-(shared corpus policy + synthetic-PDF writer).
+Helpers: `e2e/make-fixtures.mjs` (committed `red-wide.png`/`blue-tall.jpg`
+used by the Images → PDF flow), `e2e/corpus.mjs` (synthetic-PDF writer +
+Chrome resolver).
 
 **Port discipline (hard-won — see `docs/LESSONS.md` L-8):** before trusting an E2E run, confirm exactly one server process serves the port and that its path is the worktree you intend (stale servers from prior sessions silently serve old code). Kill strays by PID, start fresh with `--strictPort` (fails loudly instead of shifting ports), verify, then run.
 
-## Optional large-file testing
+## Synthetic-only testing (zero private corpus)
 
-Large PDFs are developer-owned benchmark/stress-test inputs, never repository
-fixtures. To run the optional suites, place your own files in a local-only
-`test pdfs/` directory at the repo root (explicitly OPTIONAL / GITIGNORED / NOT
-REQUIRED FOR NORMAL TESTING — see `.gitignore`; never commit the PDFs):
-
-```text
-folio/
-└── test pdfs/            # gitignored; create locally only for stress runs
-    ├── 1.2.pdf
-    ├── 2. EWTL-Uniform Plane Wave.pdf
-    ├── generated.pdf
-    └── merged.pdf        # large file for the bounded-thumbnail + cancel runs
-```
-
-With the corpus present, `studio.e2e.mjs` runs its large-file sections for real
-(full page count, bounded 24-image DOM, zero console errors, honest merge
-cancellation) and the three optional suites run their full matrices. Without
-it, canonical validation still passes and the optional parts SKIP with an
-explicit message.
+The gitignored `test pdfs/` corpus is permanently deleted: every remaining
+test is 100% synthetic, deterministic, and green on a fresh clone. E2E PDFs
+are generated in-memory to an OS temp dir (`e2e/corpus.mjs`); engine tests use
+in-memory `lopdf` fixtures. If you need ad-hoc large-file stress evidence,
+generate a large synthetic PDF locally and do not commit it.
 
 Historical note: during engine development Folio was validated against a
 ~514 MB / 2585-page file (bounded thumbnails, cancellation, large-document

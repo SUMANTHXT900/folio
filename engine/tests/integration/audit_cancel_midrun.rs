@@ -12,8 +12,7 @@
 //! fully deterministic: at least one progress event is always emitted
 //! before the token flips.
 
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use std::sync::{Arc, Mutex};
 

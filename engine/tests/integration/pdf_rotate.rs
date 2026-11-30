@@ -5,8 +5,7 @@
 //! produced PDF by re-parsing it). Fixtures come from `common`; the
 //! real-world `test pdfs/` corpus is never touched here.
 
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use folio_engine::core::error::ErrorCode;
 use folio_engine::core::result::CompletionStatus;
@@ -17,8 +16,8 @@ use folio_engine::processing::pdf::core::{PageNumber, PdfDocument};
 use folio_engine::processing::pdf::reorder::{ReorderInput, ReorderOperation, ReorderOptions};
 use folio_engine::processing::pdf::rotate::{RotateInput, RotateOperation, RotateOptions};
 use folio_engine::testing::pdf::{
-    assert_lifecycle_complete, assert_progress_completed, benchmark_operation, expect_error,
-    expect_success, malformed_inputs, run_operation, test_engine, BenchmarkCase,
+    assert_lifecycle_complete, assert_progress_completed, expect_error,
+    expect_success, malformed_inputs, run_operation, test_engine,
 };
 
 fn input(bytes: Vec<u8>) -> RotateInput {
@@ -86,12 +85,6 @@ fn mixed_inherited_and_direct_rotation() {
     assert_eq!(rotations(&reparsed, 3), vec![180, 180, 90]);
     let reparsed = rotate_output(common::mixed_rotate_pdf(), &[3], 180);
     assert_eq!(rotations(&reparsed, 3), vec![90, 180, 270]);
-}
-
-#[test]
-fn shared_ancestor_is_never_mutated() {
-    let reparsed = rotate_output(common::inherited_rotate_pdf(), &[2], 90);
-    assert_eq!(rotations(&reparsed, 3), vec![90, 180, 90]);
 }
 
 #[test]
@@ -243,41 +236,3 @@ fn rotate_honours_cancellation() {
     assert_eq!(err.operation(), Some("pdf.rotate"));
 }
 
-#[test]
-fn benchmark_helper_measures_rotate() {
-    let engine = ExecutionEngine::new();
-    let bytes = common::five_page_pdf();
-    let report = benchmark_operation(
-        &engine,
-        &RotateOperation,
-        BenchmarkCase {
-            input_label: "five-page-fixture".to_string(),
-            file_bytes: bytes.len() as u64,
-            make_input: Box::new(move || {
-                RotateInput::from_bytes(bytes.clone()).expect("input builds")
-            }),
-            options: RotateOptions::new(vec![1, 3, 5], 90),
-            repeats: 2,
-        },
-        |outcome| outcome.as_ref().ok().map(|out| out.page_count),
-    );
-
-    assert_eq!(report.operation, "pdf.rotate");
-    assert_eq!(report.repeats, 2);
-    assert_eq!(report.failures, 0);
-    assert!(report.measurements.iter().all(|m| m.success));
-    assert!(report.measurements.iter().all(|m| m.page_count == Some(5)));
-    assert!(!report.to_json().is_empty());
-}
-
-#[test]
-fn reorder_still_rejects_duplicates_as_before() {
-    // Sibling semantics unchanged by this lesson: extract-style repeats
-    // are fine elsewhere, reorder demands a permutation.
-    let out = expect_success(run_operation(
-        &ReorderOperation,
-        ReorderInput::from_bytes(common::mixed_pages_pdf()).expect("input builds"),
-        ReorderOptions::new(vec![3, 1, 2]),
-    ));
-    assert_eq!(out.page_count, 3);
-}

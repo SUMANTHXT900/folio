@@ -223,8 +223,7 @@ describe('stageImagePages cancellation (staging-phase Cancel)', () => {
   });
 });
 
-describe('camera pixel gate (normalized dims feed stagedPixels)', () => {
-  it('counts raw handles as zero (truly unknown) but normalized camera pages as real', () => {
+describe('camera pixel gate (normalized dims feed stagedPixels)', () => {  it('counts raw handles as zero (truly unknown) but normalized camera pages as real', () => {
     // Raw handle path (old addFiles): dims unknown → zero-pixel fallback.
     const raw = [
       createPage({
@@ -247,5 +246,16 @@ describe('camera pixel gate (normalized dims feed stagedPixels)', () => {
       }),
     ];
     expect(preStageShardEstimate(normalized).totalPixels).toBe(2500 * 1875);
+  });
+});
+
+describe('ImagesTool bulk-import hint', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('shows the one-at-a-time decode hint on the entry card', async () => {
+    render(createElement(ImagesTool));
+    expect(await screen.findByText(/decode one at a time/)).toBeTruthy();
   });
 });

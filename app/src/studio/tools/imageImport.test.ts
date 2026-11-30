@@ -243,7 +243,7 @@ describe('runImportQueue', () => {
       async (f) => {
         inFlight += 1;
         active.push(inFlight);
-        await new Promise((r) => setTimeout(r, 5));
+        await new Promise((r) => setTimeout(r, 0));
         inFlight -= 1;
         return (await prepare({ width: 1, height: 1 })(f)) as never;
       },
@@ -513,67 +513,77 @@ describe('encode worker offload (P2 item 11)', () => {
   });
 
   it('retries boot once after a delay, then latches (bounded)', async () => {
-    expect(ENCODE_WORKER_BOOT_RETRY_MS).toBe(1000);
-    __resetEncodeWorkerForTests();
-    let constructions = 0;
-    const FailingWorker = class {
-      onmessage: ((ev: MessageEvent) => void) | null = null;
-      onerror: ((ev: Event) => void) | null = null;
-      constructor() {
-        constructions += 1;
-        throw new Error('workers blocked');
-      }
-      postMessage(): void {
-        // Never reached — construction throws first.
-      }
-      terminate(): void {
-        // Never reached — construction throws first.
-      }
-    };
-    __setEncodeWorkerFactoryForTests(() => new FailingWorker() as unknown as Worker);
-    // First boot fails → unavailable (bitmap not consumed).
-    await expect(
-      encodeBitmapToJpeg(fakeBitmap(), { width: 8, height: 8 }, 0.92),
-    ).rejects.toBeInstanceOf(EncodeWorkerUnavailableError);
-    expect(constructions).toBe(1);
-    // Immediate second call reuses the cached false (no re-probe yet).
-    await expect(
-      encodeBitmapToJpeg(fakeBitmap(), { width: 8, height: 8 }, 0.92),
-    ).rejects.toBeInstanceOf(EncodeWorkerUnavailableError);
-    expect(constructions).toBe(1);
-    // Past the retry delay the single re-probe runs.
-    await new Promise((resolve) => setTimeout(resolve, ENCODE_WORKER_BOOT_RETRY_MS + 100));
-    await expect(
-      encodeBitmapToJpeg(fakeBitmap(), { width: 8, height: 8 }, 0.92),
-    ).rejects.toBeInstanceOf(EncodeWorkerUnavailableError);
-    expect(constructions).toBe(2);
-    // Bounded: a second failure latches permanently (no third construction).
-    await new Promise((resolve) => setTimeout(resolve, ENCODE_WORKER_BOOT_RETRY_MS + 100));
-    await expect(
-      encodeBitmapToJpeg(fakeBitmap(), { width: 8, height: 8 }, 0.92),
-    ).rejects.toBeInstanceOf(EncodeWorkerUnavailableError);
-    expect(constructions).toBe(2);
+    vi.useFakeTimers();
+    try {
+      expect(ENCODE_WORKER_BOOT_RETRY_MS).toBe(1000);
+      __resetEncodeWorkerForTests();
+      let constructions = 0;
+      const FailingWorker = class {
+        onmessage: ((ev: MessageEvent) => void) | null = null;
+        onerror: ((ev: Event) => void) | null = null;
+        constructor() {
+          constructions += 1;
+          throw new Error('workers blocked');
+        }
+        postMessage(): void {
+          // Never reached — construction throws first.
+        }
+        terminate(): void {
+          // Never reached — construction throws first.
+        }
+      };
+      __setEncodeWorkerFactoryForTests(() => new FailingWorker() as unknown as Worker);
+      // First boot fails → unavailable (bitmap not consumed).
+      await expect(
+        encodeBitmapToJpeg(fakeBitmap(), { width: 8, height: 8 }, 0.92),
+      ).rejects.toBeInstanceOf(EncodeWorkerUnavailableError);
+      expect(constructions).toBe(1);
+      // Immediate second call reuses the cached false (no re-probe yet).
+      await expect(
+        encodeBitmapToJpeg(fakeBitmap(), { width: 8, height: 8 }, 0.92),
+      ).rejects.toBeInstanceOf(EncodeWorkerUnavailableError);
+      expect(constructions).toBe(1);
+      // Past the retry delay the single re-probe runs.
+      await vi.advanceTimersByTimeAsync(ENCODE_WORKER_BOOT_RETRY_MS + 100);
+      await expect(
+        encodeBitmapToJpeg(fakeBitmap(), { width: 8, height: 8 }, 0.92),
+      ).rejects.toBeInstanceOf(EncodeWorkerUnavailableError);
+      expect(constructions).toBe(2);
+      // Bounded: a second failure latches permanently (no third construction).
+      await vi.advanceTimersByTimeAsync(ENCODE_WORKER_BOOT_RETRY_MS + 100);
+      await expect(
+        encodeBitmapToJpeg(fakeBitmap(), { width: 8, height: 8 }, 0.92),
+      ).rejects.toBeInstanceOf(EncodeWorkerUnavailableError);
+      expect(constructions).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('recovers on the single retry when the worker starts working', async () => {
-    __resetEncodeWorkerForTests();
-    let calls = 0;
-    const ReplyingWorker = fakeEncodeWorker(true, [9, 9]);
-    __setEncodeWorkerFactoryForTests(() => {
-      calls += 1;
-      if (calls === 1) throw new Error('transient boot race');
-      return new ReplyingWorker() as unknown as Worker;
-    });
-    await expect(
-      encodeBitmapToJpeg(fakeBitmap(), { width: 8, height: 8 }, 0.92),
-    ).rejects.toBeInstanceOf(EncodeWorkerUnavailableError);
-    expect(calls).toBe(1);
-    await new Promise((resolve) => setTimeout(resolve, ENCODE_WORKER_BOOT_RETRY_MS + 100));
-    // The single re-probe constructs again and succeeds.
-    await expect(encodeBitmapToJpeg(fakeBitmap(), { width: 8, height: 8 }, 0.92)).resolves.toEqual(
-      new Uint8Array([9, 9]),
-    );
-    expect(calls).toBe(2);
+    vi.useFakeTimers();
+    try {
+      __resetEncodeWorkerForTests();
+      let calls = 0;
+      const ReplyingWorker = fakeEncodeWorker(true, [9, 9]);
+      __setEncodeWorkerFactoryForTests(() => {
+        calls += 1;
+        if (calls === 1) throw new Error('transient boot race');
+        return new ReplyingWorker() as unknown as Worker;
+      });
+      await expect(
+        encodeBitmapToJpeg(fakeBitmap(), { width: 8, height: 8 }, 0.92),
+      ).rejects.toBeInstanceOf(EncodeWorkerUnavailableError);
+      expect(calls).toBe(1);
+      await vi.advanceTimersByTimeAsync(ENCODE_WORKER_BOOT_RETRY_MS + 100);
+      // The single re-probe constructs again and succeeds.
+      await expect(encodeBitmapToJpeg(fakeBitmap(), { width: 8, height: 8 }, 0.92)).resolves.toEqual(
+        new Uint8Array([9, 9]),
+      );
+      expect(calls).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('dispose terminates the worker, fails in-flight jobs, and recreates on next use', async () => {
