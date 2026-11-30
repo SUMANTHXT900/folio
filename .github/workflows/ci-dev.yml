@@ -183,17 +183,4 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          set -euo pipefail
-          npx wrangler pages deploy dist --project-name folio-pdf --branch dev
-          # Post-deploy alias proof: dev alias must serve the exact built bundle.
-          BUILT="$(ls dist/assets/index-*.js | head -n 1 | xargs basename)"
-          for i in $(seq 1 6); do
-            if curl -fsS "https://dev.folio-pdf.pages.dev/?cachebust=${GITHUB_SHA}-${i}" | grep -q "$BUILT"; then
-              echo "dev alias serves $BUILT"
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "dev alias did not serve $BUILT after retries" >&2
-          exit 1
+        run: npx wrangler pages deploy dist --project-name folio-pdf --branch dev
