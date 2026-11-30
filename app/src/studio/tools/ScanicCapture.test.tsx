@@ -2184,6 +2184,3 @@ describe('shutter inflight guard (D53)', () => {
     expect(q('[data-finder-status]')?.textContent ?? '').not.toBe('Capturing…');
   });
 });
-
-describe('review pager dots', () => {
-  });

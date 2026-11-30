@@ -118,7 +118,7 @@ jobs:
           key: wasm-pkg-${{ runner.os }}-${{ hashFiles('engine/**', 'wasm/**') }}
 
       - uses: Swatinem/rust-cache@v2
-        if: steps.scope.outputs.rust_changed == 'true'
+        if: steps.wasm-cache.outputs.cache-hit != 'true' || steps.scope.outputs.rust_changed == 'true'
         with:
           workspaces: |
             engine
