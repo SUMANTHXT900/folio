@@ -142,3 +142,13 @@ Current `dev` (D56): live shutter draws the complete unmirrored video frame once
 - WASM-only dependencies (`lopdf/wasm_js` for a JS-backed RNG, `js-sys` for clocks) are gated behind `target.'cfg(target_arch = "wasm32")'` — native builds see zero new dependencies.
 - `image` (JPEG/PNG) and `kamadak-exif` are pure-Rust, WASM-compatible; `default-features = false` keeps rayon (threading) out for the single-threaded baseline.
 - `wasm-pack` build requires a `LICENSE` file presence note (license key set in `Cargo.toml`); the repo root `LICENSE` (MIT) covers this.
+
+## Update and offline lifecycle (D58)
+
+The app registers the service worker with the browser and checks for a new worker on launch, reconnect, or foreground return. Workbox precaches the app and its scanner assets when the worker installs. The worker waits for old clients to close before activation, which lets those clients keep using their build and its lazy routes. Registration has no code path that forces a reload, and the new worker does not accept the old skip-waiting message. About displays waiting and offline setup state. The serving origin owns the app and its response headers.
+
+## Intake and resource ownership
+
+PDF intake validates the per-file byte limit before reading a file or invoking PDF.js. Merge also enforces the combined budget. Page ceilings apply after parsers know the page count. Intake handles are owned by the tool or the transfer slot, and clearing or leaving a tool releases them and cancels outstanding work. The WASM bridge validates PDF view lengths before copying inputs. File size and page count are additional limits on work, with peak memory governed by what the browser and parsers actually allocate.
+
+JPEG and PNG imports read bounded headers and validate their declared dimensions before full decode. Scanner work uses bounded worker lanes and a single crop queue. Export requires each selected crop to match the current page revision, regardless of review navigation. A detection miss or an explicit Use original selection exports the original frame.

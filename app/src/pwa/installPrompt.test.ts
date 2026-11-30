@@ -187,4 +187,18 @@ describe('createInstallPrompt', () => {
     unsubscribe();
     expect(manager.snapshot().dismissed).toBe(true);
   });
+  it('survives a throwing localStorage getter', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(window, 'localStorage');
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get: () => {
+        throw new Error('blocked');
+      },
+    });
+    try {
+      expect(() => createInstallPrompt({ userAgent: 'jsdom' })).not.toThrow();
+    } finally {
+      if (descriptor) Object.defineProperty(window, 'localStorage', descriptor);
+    }
+  });
 });

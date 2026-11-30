@@ -10,7 +10,7 @@
  */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import About from './About';
+import About, { formatNoteDate } from './About';
 import type { UpdateSnapshot } from '../pwa/updateManager';
 import type { ReleaseNote } from './releaseNotes';
 
@@ -64,6 +64,12 @@ function card(): HTMLElement {
   return el;
 }
 
+function renderAbout(patch?: Record<string, unknown>, hostname = 'localhost'): void {
+  if (patch) setSnapshot(patch as Parameters<typeof setSnapshot>[0]);
+  stubHostname(hostname);
+  render(<About />);
+}
+
 beforeEach(() => {
   setSnapshot({
     phase: 'idle',
@@ -104,28 +110,31 @@ describe('UpdateCard structure', () => {
     expect(managerMock.applyUpdate).not.toHaveBeenCalled();
   });
 
-  it('names the checking state with a disabled button (no dead tap)', () => {
-    setSnapshot({
-      phase: 'checking',
-      checking: true,
-      statusText: 'Checking for updates…',
-      canCheck: false,
-    });
-    render(<About />);
-    const checking = screen.getByRole('button', { name: 'Checking…' });
-    expect(checking.hasAttribute('disabled')).toBe(true);
-  });
-
-  it('names the applying state with a disabled Updating button', () => {
-    setSnapshot({
-      phase: 'applying',
-      checking: false,
-      statusText: 'Updating… reloading now.',
-      canCheck: false,
-    });
-    render(<About />);
-    const updating = screen.getByRole('button', { name: 'Updating…' });
-    expect(updating.hasAttribute('disabled')).toBe(true);
+  it.each([
+    {
+      name: 'checking',
+      patch: {
+        phase: 'checking',
+        checking: true,
+        statusText: 'Checking for updates…',
+        canCheck: false,
+      },
+      button: 'Checking…',
+    },
+    {
+      name: 'applying',
+      patch: {
+        phase: 'applying',
+        checking: false,
+        statusText: 'Updating… reloading now.',
+        canCheck: false,
+      },
+      button: 'Updating…',
+    },
+  ])('names the $name state with a disabled button (no dead tap)', ({ patch, button }) => {
+    renderAbout(patch);
+    const busy = screen.getByRole('button', { name: button });
+    expect(busy.hasAttribute('disabled')).toBe(true);
   });
 
   it('keeps the local copy verbatim (E2E asserts Preview build)', () => {
@@ -208,27 +217,47 @@ describe('UpdateCard what-changed notes', () => {
     expect(document.getElementById('build-channel')).not.toBeNull();
   });
 
-  it('never duplicates dev-wave copy on non-production hosts', () => {
-    stubHostname('dev-folio-pdf.pages.dev');
+  it('renders only the current and previous production notes (no version list)', () => {
+    stubHostname('folio-pdf.pages.dev');
+    notesOverride.value = [
+      { build: 'v9.9.2 current', date: '2026-11-30', notes: ['Current note line.'] },
+      { build: 'v9.9.1 previous', date: '2026-11-24', notes: ['Previous note line.'] },
+      { build: 'v9.9.0 older', date: '2026-11-10', notes: ['Older note line.'] },
+    ];
     render(<About />);
-    // A DEV_NOTES-only line lives in the channel card, not in the update card.
+    const block = screen.getByLabelText('What changed');
+    expect(card().contains(block)).toBe(true);
+    // The release you are on, and the one before it:
+    expect(block.textContent).toContain('v9.9.2 current');
+    expect(block.textContent).toContain('Current note line.');
+    expect(block.textContent).toContain('v9.9.1 previous');
+    expect(block.textContent).toContain('Previous note line.');
+    // Older releases are not rendered at all — no expandable archive.
+    expect(block.textContent).not.toContain('v9.9.0 older');
+    expect(block.textContent).not.toContain('Older note line.');
+    expect(block.querySelectorAll('[data-note-tone]')).toHaveLength(2);
+    expect(block.querySelector('details')).toBeNull();
+    // Dates read as dates, not raw ISO.
+    expect(block.textContent).toContain('Nov 30, 2026');
+  });
+
+  it('never lets dev-wave copy pose as production release notes', () => {
+    stubHostname('folio-pdf.pages.dev');
+    render(<About />);
+    const block = screen.getByLabelText('What changed');
+    expect(block.textContent).not.toContain('Main-lens default scoring.');
+    expect(block.textContent).not.toContain('D35/D36 scanner UX');
+    expect(block.textContent).not.toContain('D58');
+    // Production update card never duplicates the dev channel copy.
     const updateText = card().textContent ?? '';
     expect(updateText).not.toContain('Main-lens default scoring.');
   });
 
-  it('renders production release notes newest-first with no dev-wave copy', () => {
-    stubHostname('folio-pdf.pages.dev');
-    render(<About />);
-    const block = screen.getByLabelText('What changed');
-    expect(card().contains(block)).toBe(true);
-    // Latest production entry renders in full…
-    expect(block.textContent).toContain('v1.10.1 release');
-    expect(block.textContent).toContain(
-      'Scanner detection is now ML-only — a miss keeps your full photo instead of a guessed crop.',
-    );
-    // …and no dev-wave internals pose as release notes.
-    expect(block.textContent).not.toContain('Main-lens default scoring.');
-    expect(block.textContent).not.toContain('D35/D36 scanner UX');
+  it('formats note dates and passes unexpected labels through', () => {
+    expect(formatNoteDate('2026-11-30')).toBe('Nov 30, 2026');
+    expect(formatNoteDate('2026-01-05')).toBe('Jan 5, 2026');
+    expect(formatNoteDate('now · latest')).toBe('now · latest');
+    expect(formatNoteDate('2026-13-01')).toBe('2026-13-01');
   });
 
   it('falls back honestly when production ships no notes', () => {
@@ -241,21 +270,5 @@ describe('UpdateCard what-changed notes', () => {
     expect(block.textContent).toContain(
       `Update installed (v${now}). What's-new notes aren't included with this build.`,
     );
-  });
-});
-
-describe('Version tree channel gating', () => {
-  it('strips the dev suffix on production (no dev leak in the version tree)', () => {
-    stubHostname('folio-pdf.pages.dev');
-    render(<About />);
-    const tree = screen.getByLabelText('Version history');
-    expect(tree.textContent).not.toMatch(/·\s*dev/);
-  });
-
-  it('keeps the dev suffix off-production (dev-preview still shows the working version)', () => {
-    stubHostname('dev-folio-pdf.pages.dev');
-    render(<About />);
-    const tree = screen.getByLabelText('Version history');
-    expect(tree.textContent).toMatch(/·\s*dev/);
   });
 });

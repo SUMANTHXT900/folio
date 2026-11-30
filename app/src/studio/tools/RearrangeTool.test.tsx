@@ -190,10 +190,10 @@ describe('RearrangeTool completion handoff', () => {
     expect(screen.queryByTestId('continue-card')).toBeNull();
     expect(screen.getByText('report-merged.pdf')).toBeTruthy();
 
-    // The run happened: unmount must not release the working input.
+    // After navigation the tool releases its working input.
     unmount();
     await new Promise((r) => setTimeout(r, 20));
-    expect(closeMock).not.toHaveBeenCalledWith(claimed.id);
+    expect(closeMock).toHaveBeenCalledWith(claimed.id);
   });
 });
 

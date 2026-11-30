@@ -2,6 +2,41 @@
 
 Chronological record of meaningful development events. Each entry records objective, work, findings, decisions, verification, and remaining work — not command-by-command activity. Lesson references in code comments (Lesson 0–14) belong to engine development that predates this log's detail level; they are cited where the code cites them.
 
+## 2026-11-30 — Test + CI/CD rebuild: synthetic-only E2E, de-bloated Vitest, single-crate Rust tests, path-smart cache-first Actions (uncommitted)
+
+- **Objective.** Ultra-fast, lightweight GitHub Actions + direct `npx wrangler` pipeline with zero private corpus: every remaining test synthetic, deterministic, green on a fresh clone.
+- **E2E.** Deleted 8 obsolete files (`large-files`, `metadata`, `thumbnail`, `baseline-shots`, `capture-benchmark`, `scanner-quality/camera/review`); `corpus.mjs` is now synthetic-only (`buildMinimalPdf`/`writeSyntheticPdf`/`resolveChromePath`); new `smoke.e2e.mjs` gate (home + merge + split + metadata + images, 1 tab, zero screenshots/ML, <20s); `studio.e2e.mjs` is synthetic-only (5/6-page fixtures, no screenshots, single scanner flow — redundant Discard→re-capture cycle removed, large-file/cancel sections deleted).
+- **Vitest.** `vite.config.ts` runs parallel on CI (`fileParallelism: isCI`, single-fork cap only when `!isCI`); `imageImport` boot-retries use fake timers; `thumbnailEngine` windows verified at size 10 / 15 pages with 5/2/1/1 ms delays; `folio.pure.test.ts` (node, 27 tests) split from `folio.test.ts`; ScanicCapture 107→76 (CSS/duplicate/sleep cuts); ScanicReview 38→28 (visuals covered by Chromium E2E kept out); intake triples, ghost/retention, table/cancelled/dev-leak dupes folded; `usePageThumbs` waits 5s→1s.
+- **Rust.** `engine/tests/*.rs` (14 crates) consolidated into `engine/tests/integration/` (one executable, `main.rs` + submodules, `common` compiled once); deleted 7 duplicate benchmark helpers (canonical stays in `pdf_inspect`), 2 rotate cross-dupes, and 2 copy-primitive tests duplicated by extract.
+- **CI/CD.** Deleted `release-controls.yml`; new `scripts/check-release-guards.mjs` (version/CHANGELOG/badge drift gate on `main`); `ci-dev.yml` (path-smart scope detector, wasm/pkg + npm + rust caches, prebuilt wasm-pack tarball, conditional rust/test/build/E2E, smoke vs studio selection, dev deploy + alias proof); `deploy-prod.yml` (verify → deploy, `environment: production`, full E2E + dist artifact + header check). Doc-only commits never trigger CI on either branch.
+- **Docs.** `DEVELOPMENT.md` rewritten synthetic-only; `OPERATIONS.md` test paths point at `integration/`; `21/22` toggle reference updated to `4/5`.
+- **Verification (1 GB-safe, no full suite + build together).** `check-release-guards` PASS v1.12.10; `verify-vendor` 3/3 verified; `tsc --noEmit` clean; `eslint src` clean; targeted node tests 44/44 (`folio.pure` 27 + `parse` 17); E2E + Rust suites deferred to CI (cargo not run locally).
+- **Remaining.** Commit + push on `dev`; CI is the first full-suite proof (Rust consolidated binary, full Vitest, smoke/studio E2E, dev deploy).
+
+## 2026-11-30 — About updates trimmed to current + previous (v1.12.10)
+
+- **Objective.** User feedback on the About page: the top update section unfolded every shipped version, which reads like a changelog rather than an update summary. Ask was the current and previous release only, presented slickly.
+- **Change.** New `NotesPair`/`NoteCard` in `About.tsx` render exactly two entries for both note lists — `RELEASE_NOTES` on the App updates card and `DEV_NOTES` on the Build channel card. Older entries no longer render at all (no `<details>` archive); a single branch-aware link points at `docs/CHANGELOG.md` (`main` on production, `dev` elsewhere). Dates render as `Nov 30, 2026` via `formatNoteDate`, with unexpected labels passed through unchanged.
+- **Data.** Neither notes module was trimmed — both stay append-only. A v1.12.10 release note and dev wave were appended for this change, which also makes the rendered pair correct on the next load.
+- **Bump.** `app/package.json` + `package-lock.json` 1.12.9 → 1.12.10 (the 2026-11-30 audit commit had not bumped); README version badge moved off stale 1.12.4 to 1.12.10.
+- **Verification.** `About` vitest 18/18, including new assertions that only two `[data-note-tone]` cards render, older entries are absent from the DOM, no `<details>` remains, the wave list is trimmed, and date formatting handles ISO and junk input. `tsc --noEmit`, eslint and prettier clean on the touched files. No browser/E2E run on the 1 GB box — per user preference, visual feel is his playtest.
+- **Deployment proof.** Commit `c50eda8` pushed normally to GitHub `dev`; Cloudflare Pages `folio-pdf --branch dev` deployed as `e041c453` at `https://e041c453.folio-pdf.pages.dev`, alias `https://dev.folio-pdf.pages.dev` serving `/assets/index-qWYlBy-d.js` (bundle carries v1.12.10) and the new `About-Bxw0x-4R.js` chunk containing the two-up copy. `scripts/check-headers.mjs` verified CSP, frame, content-type, referrer, permissions and HSTS headers on the alias. Production/`main` untouched.
+- **Redeploy.** User asked for a fresh `dev` deploy after the release; redeployed the same app code as `57e2ac55` (`https://57e2ac55.folio-pdf.pages.dev`). Alias serves `/assets/index-Chji2NQl.js` and `About-BFKDvqgb.js`; bundle carries v1.12.10 and `scripts/check-headers.mjs` passed again.
+- **Cost note.** The first deploy-shell build aborted (node core dump) under memory pressure on this 1 GB host while wrangler ran in the same pipeline; the isolated rerun built cleanly in 146s with the same 53 precache entries / 7845.34 KiB. Deployed artifact came from the clean build.
+
+## 2026-11-30 — Audit fixes and safer updates on dev
+
+- **Integration.** Fast-forwarded dev to the v1.12.9 production promotion at `2927df3` before committing the audit work. The implementation follow-up in the [audit register](folio-2026-11-30-audit-research.md#dev-implementation-follow-up) maps the changes to the findings; D58 records the update policy.
+- **Verification.** Frontend suite 800/800 across 58 files, followed by 156/156 focused tests after scanner intake changes. Typecheck, lint, format, native Rust suites and WASM bridge tests passed. The local WASM build skipped Binaryen optimization after its download failed. Production-mode Vite build precached 53 entries / 8269.99 KiB. Strict Clippy on this toolchain flagged existing chunks_exact calls; the rerun passed with that lint allowed.
+- **Browser evidence.** Canonical Chromium E2E 104/104 with four optional corpus skips; scanner review 23/23. Additional Chromium checks covered two-build/two-tab activation, interrupted offline setup and retry, equal scan output regardless of review visits, metadata reset, and a 410-page thumbnail run. Production dependency audit reported zero advisories. Physical phone and assistive technology validation and live response-header checks remain pending.
+
+## 2026-11-30 — Cross-project dev audit (research only)
+
+- **Baseline.** GitHub `dev` at `6195200`, app v1.12.9. Six Terra review lanes and Sol integration covered scanner, PDF tools, mobile UX, PWA, performance, defensive security and Rust/WASM.
+- **Findings.** The [audit register](folio-2026-11-30-audit-research.md) records 24 prioritized items and acceptance criteria. Local Chromium confirmed that scan output changes based on whether a page was visited, a metadata draft can carry onto a different PDF, scanner focus remains behind the overlay, and Merge Add more has no focusable control. See F-29–F-32.
+- **Verification.** Local Vite build passed with existing WASM and dependencies, with 53 precache entries / 8261.96 KiB. The scoped browser observations used synthetic inputs and a 320 × 568 emulated viewport for the scanner. Full suites, release host checks and physical phone profiling remain separate.
+- **Scope.** Research and bug documentation only. Implementation and release decisions are pending.
+
 ## 2026-11-14 — Phone verdict and delegated scanner follow-up (v1.12.9 dev release)
 
 - **Field evidence.** User confirms v1.12.8 capture speed is excellent for 50–60-page books; image detail still needs a modest improvement. After `View pages`, the processed preview feels overly cropped/tight relative to the exported output, without a confirmed pixel mismatch (F-28).

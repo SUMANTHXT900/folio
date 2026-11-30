@@ -2,10 +2,10 @@ import { useEffect, useState, type ReactNode, lazy, Suspense, useMemo, useRef } 
 import React from 'react';
 import { motion, AnimatePresence, useScroll, useSpring, MotionConfig } from 'framer-motion';
 import Home from './Home';
-import About from './About';
 import { updateManager } from '../pwa/usePwaUpdate';
 
 // lazy tools — keep hash routing snappy by code-splitting per tool
+const About = lazy(() => import('./About'));
 const MergeTool = lazy(() => import('./tools/MergeTool'));
 const SplitTool = lazy(() => import('./tools/SplitTool'));
 const RearrangeTool = lazy(() => import('./tools/RearrangeTool'));
@@ -21,7 +21,7 @@ export type ToolId =
     stalled (additive: the spinner copy below never changes). */
 export const TOOL_FALLBACK_STALL_MS = 10000;
 
-export function ToolFallback() {
+export function ToolFallback({ label = 'Loading tool…' }: { label?: string } = {}) {
   const [stalled, setStalled] = useState(false);
   useEffect(() => {
     const id = globalThis.setTimeout(() => setStalled(true), TOOL_FALLBACK_STALL_MS);
@@ -33,7 +33,7 @@ export function ToolFallback() {
         aria-hidden
         className="w-8 h-8 rounded-full border-2 border-paper-300 dark:border-ink-700 border-t-brass-500 animate-spin"
       />
-      <p className="text-sm text-ink-400 dark:text-ink-300">Loading tool…</p>
+      <p className="text-sm text-ink-400 dark:text-ink-300">{label}</p>
       {stalled && (
         <div
           role="alert"
@@ -308,7 +308,15 @@ export default function StudioApp() {
         </RouteErrorBoundary>
       );
     }
-    if (isAbout) return <About />;
+    if (isAbout) {
+      return (
+        <RouteErrorBoundary resetKey={route}>
+          <Suspense fallback={<ToolFallback label="Loading About…" />}>
+            <About />
+          </Suspense>
+        </RouteErrorBoundary>
+      );
+    }
     return (
       <RouteErrorBoundary resetKey={route}>
         <Home />

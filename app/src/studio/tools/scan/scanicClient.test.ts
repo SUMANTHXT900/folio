@@ -21,13 +21,13 @@ import {
   type ScanicCorners,
   type ScanicDetectionResult,
 } from './scanicProtocol';
+import { unitQuad } from './scanicTestFixtures';
 
-const CORNERS: ScanicCorners = {
-  topLeft: { x: 0, y: 0 },
+const CORNERS: ScanicCorners = unitQuad({
   topRight: { x: 1, y: 0 },
   bottomRight: { x: 1, y: 1 },
   bottomLeft: { x: 0, y: 1 },
-};
+});
 
 class FakeWorker {
   onmessage: ((event: MessageEvent) => void) | null = null;

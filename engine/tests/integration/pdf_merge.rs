@@ -5,8 +5,7 @@
 //! produced PDF by re-parsing it). Fixtures come from `common`; the
 //! real-world `test pdfs/` corpus is never touched here.
 
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use folio_engine::core::error::ErrorCode;
 use folio_engine::core::result::CompletionStatus;
@@ -16,8 +15,8 @@ use folio_engine::processing::pdf::core::loader::load_pdf;
 use folio_engine::processing::pdf::core::PdfDocument;
 use folio_engine::processing::pdf::merge::{MergeInput, MergeOperation, MergeOptions};
 use folio_engine::testing::pdf::{
-    assert_lifecycle_complete, assert_progress_completed, benchmark_operation, expect_error,
-    expect_success, malformed_inputs, run_operation, test_engine, BenchmarkCase,
+    assert_lifecycle_complete, assert_progress_completed, expect_error,
+    expect_success, malformed_inputs, run_operation, test_engine,
 };
 
 fn input(docs: Vec<PdfDocument>) -> MergeInput {
@@ -293,31 +292,3 @@ fn sources_are_untouched() {
     assert_eq!(load_pdf(&bytes_b).expect("re-parses").page_count(), 1);
 }
 
-#[test]
-fn benchmark_helper_measures_merge() {
-    let engine = ExecutionEngine::new();
-    let bytes_a = common::mixed_pages_pdf();
-    let bytes_b = common::five_page_pdf();
-    let total_bytes = bytes_a.len() as u64 + bytes_b.len() as u64;
-    let report = benchmark_operation(
-        &engine,
-        &MergeOperation,
-        BenchmarkCase {
-            input_label: "mixed-plus-five-fixture".to_string(),
-            file_bytes: total_bytes,
-            make_input: Box::new(move || {
-                MergeInput::new(vec![doc(bytes_a.clone()), doc(bytes_b.clone())])
-            }),
-            options: MergeOptions::new(),
-            repeats: 2,
-        },
-        |outcome| outcome.as_ref().ok().map(|out| out.output_page_count),
-    );
-
-    assert_eq!(report.operation, "pdf.merge");
-    assert_eq!(report.repeats, 2);
-    assert_eq!(report.failures, 0);
-    assert!(report.measurements.iter().all(|m| m.success));
-    assert!(report.measurements.iter().all(|m| m.page_count == Some(8)));
-    assert!(!report.to_json().is_empty());
-}

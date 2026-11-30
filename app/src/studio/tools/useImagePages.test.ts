@@ -34,8 +34,30 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// The browser decoder is stubbed below. Supply a valid JPEG frame header so
+// the actual dimension preflight still runs before the stub.
+const jpegHeader = Uint8Array.of(
+  0xff,
+  0xd8,
+  0xff,
+  0xc0,
+  0,
+  11,
+  8,
+  0,
+  1,
+  0,
+  1,
+  1,
+  1,
+  0x11,
+  0,
+  0xff,
+  0xd9,
+);
+
 function upload(name: string): File {
-  return new File(['img'], name, { type: 'image/jpeg' });
+  return new File([jpegHeader], name, { type: 'image/jpeg' });
 }
 
 describe('useImagePages', () => {

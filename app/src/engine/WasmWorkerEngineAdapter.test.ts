@@ -314,42 +314,26 @@ describe('WasmWorkerEngineAdapter', () => {
     expect(finished.error?.code).toBe('INTERNAL');
   });
 
-  it('ignores messages for unknown jobs', async () => {
+  it('settles the job on version-mismatched messages and ignores ghosts', async () => {
     const { adapter, worker } = makeAdapter();
     const { jobId, done } = adapter.execute(inspectRequest());
     worker.deliver({ protocol: 1, kind: 'ready' });
     await Promise.resolve();
-    worker.deliver(progressEvent(0.5));
+    // Ghost first: wrong job, wrong protocol — ignored, worker stays alive.
     worker.deliver({
-      protocol: 1,
+      protocol: 999,
       kind: 'event',
       clientJobId: 'wasm-999',
       event: {
         timestamp_ms: 1,
         kind: 'log',
         level: 'info',
-        message: 'ghost',
+        message: 'ghost chatter',
       },
-    });
-    worker.deliver({
-      protocol: 1,
-      kind: 'result',
-      clientJobId: jobId,
-      resultJson: completedEnvelope(),
-      outputs: [],
-    });
-    const finished = await done;
-    expect(finished.status).toBe('completed');
-    expect(finished.events.some((event) => event.message === 'ghost')).toBe(false);
-  });
-
-  it('settles the job on version-mismatched messages instead of hanging', async () => {
-    const { adapter, worker } = makeAdapter();
-    const { jobId, done } = adapter.execute(inspectRequest());
-    worker.deliver({ protocol: 1, kind: 'ready' });
-    await Promise.resolve();
-    // A worker speaking the wrong framing (stale code, bad double): the
-    // message is unroutable, but the live job must settle, never hang.
+    } as unknown as WorkerToMain);
+    expect(worker.terminated).toBe(false);
+    // Then a live-job mismatch: unroutable but must settle, never hang.
+    // A worker speaking the wrong framing (stale code, bad double).
     worker.deliver({
       protocol: 999,
       kind: 'event',
@@ -366,6 +350,7 @@ describe('WasmWorkerEngineAdapter', () => {
     expect(finished.error?.code).toBe('INTERNAL');
     expect(finished.error?.details).toContain('worker-protocol-mismatch');
     expect(finished.error?.details).toContain('999');
+    expect(finished.events.some((event) => event.message === 'ghost chatter')).toBe(false);
     // The mismatched worker is poisoned: destroyed, so the next execute
     // boots fresh and completes.
     expect(worker.terminated).toBe(true);
@@ -380,35 +365,6 @@ describe('WasmWorkerEngineAdapter', () => {
       outputs: [],
     });
     expect((await second.done).status).toBe('completed');
-  });
-
-  it('ignores version-mismatched ghosts without killing the worker', async () => {
-    const { adapter, worker } = makeAdapter();
-    const { jobId, done } = adapter.execute(inspectRequest());
-    worker.deliver({ protocol: 1, kind: 'ready' });
-    await Promise.resolve();
-    worker.deliver({
-      protocol: 999,
-      kind: 'event',
-      clientJobId: 'wasm-999',
-      event: {
-        timestamp_ms: 1,
-        kind: 'log',
-        level: 'info',
-        message: 'ghost chatter',
-      },
-    } as unknown as WorkerToMain);
-    expect(worker.terminated).toBe(false);
-    worker.deliver({
-      protocol: 1,
-      kind: 'result',
-      clientJobId: jobId,
-      resultJson: completedEnvelope(),
-      outputs: [],
-    });
-    const finished = await done;
-    expect(finished.status).toBe('completed');
-    expect(finished.events.some((event) => event.message === 'ghost chatter')).toBe(false);
   });
 
   it('sends images_to_pdf options with page size and background', async () => {
@@ -516,38 +472,6 @@ describe('WasmWorkerEngineAdapter', () => {
     // Flagged but non-exact view: copied exact range, source intact.
     expect(new Uint8Array(raw.inputs[1].buffer)).toEqual(new Uint8Array([3, 4]));
     expect(view).toEqual(new Uint8Array([3, 4]));
-  });
-
-  it('bounds retained settled-job records (Lesson 14 large-file safety)', async () => {
-    const { adapter, worker } = makeAdapter();
-    const jobIds: string[] = [];
-    for (let i = 0; i < 30; i += 1) {
-      const { jobId, done } = adapter.execute(inspectRequest());
-      jobIds.push(jobId);
-      worker.deliver({ protocol: 1, kind: 'ready' });
-      await Promise.resolve();
-      worker.deliver({
-        protocol: 1,
-        kind: 'result',
-        clientJobId: jobId,
-        resultJson: completedEnvelope(),
-        outputs: [],
-      });
-      await done;
-    }
-    // The oldest settled records (with their full event arrays) are
-    // pruned: a late subscriber to wasm-1 replays nothing…
-    const stale: string[] = [];
-    adapter.subscribe(jobIds[0], (event) => {
-      stale.push(event.message ?? '');
-    });
-    expect(stale).toHaveLength(0);
-    // …while recent jobs still replay for late subscribers.
-    const recent: string[] = [];
-    adapter.subscribe(jobIds[jobIds.length - 1], (event) => {
-      recent.push(event.message ?? '');
-    });
-    expect(recent.length).toBeGreaterThan(0);
   });
 
   it('fails fast on boot-time init-fatal instead of hanging on ready', async () => {
@@ -697,7 +621,7 @@ describe('WasmWorkerEngineAdapter', () => {
     }
   });
 
-  it('evicts exactly the oldest settled records beyond the 25-job window', async () => {
+  it('evicts oldest settled records but never prunes unsettled jobs', async () => {
     const { adapter, worker } = makeAdapter();
     const jobIds: string[] = [];
     for (let i = 0; i < 30; i += 1) {
@@ -729,32 +653,10 @@ describe('WasmWorkerEngineAdapter', () => {
       });
       expect(seen.length).toBeGreaterThan(0);
     }
-  });
-
-  it('never prunes unsettled jobs even beyond the retention window', async () => {
-    const { adapter, worker } = makeAdapter();
-    const jobIds: string[] = [];
-    for (let i = 0; i < 30; i += 1) {
-      const { jobId, done } = adapter.execute(inspectRequest());
-      jobIds.push(jobId);
-      worker.deliver({ protocol: 1, kind: 'ready' });
-      await Promise.resolve();
-      worker.deliver({
-        protocol: 1,
-        kind: 'result',
-        clientJobId: jobId,
-        resultJson: completedEnvelope(),
-        outputs: [],
-      });
-      await done;
-    }
     // One more job stays in flight while the window is already full.
+    // The in-flight record survives pruning and still routes + settles.
     const pending = adapter.execute(inspectRequest());
     await Promise.resolve();
-    // The in-flight record survives pruning: it still routes events…
-    worker.deliver(progressEvent(0.5));
-    // …but that event belongs to wasm-1 (settled+evicted), so it is ignored.
-    // Deliver one addressed to the live job instead.
     worker.deliver({
       protocol: 1,
       kind: 'event',

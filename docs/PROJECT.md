@@ -45,7 +45,8 @@ Anyone who works with PDFs containing private or sensitive content and prefers a
 
 - Core PDF processing runs locally in the browser through Rust/WASM and does not require uploading documents to a remote PDF-processing server.
 - PDF.js rendering uses local application assets for previews and thumbnails.
-- Once loaded, the app is offline-capable (PWA precache covers the app shell, fonts, PDF.js worker, and the WASM engine).
+- After offline setup finishes, the PWA precache provides the app shell, fonts, PDF.js worker, WASM engine, and scanner assets.
+- Users trust the Folio origin and the code it serves. Workers keep parsing away from the UI thread. The serving host must enforce Folio's response headers to provide framing and permissions restrictions.
 - Deliberately avoided claim: "the application never makes network requests." The browser still loads local app assets; the guarantee is about document processing, not about all network activity.
 
 ## Large-file goals

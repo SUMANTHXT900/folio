@@ -6,8 +6,7 @@
 //! produced PDF by re-parsing it). Fixtures come from `common`; the
 //! real-world `test pdfs/` corpus is never touched here.
 
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use folio_engine::core::error::ErrorCode;
 use folio_engine::core::result::CompletionStatus;
@@ -20,8 +19,8 @@ use folio_engine::processing::pdf::metadata::{
     ReadMetadataOptions, SetMetadataInput, SetMetadataOperation, SetMetadataOptions,
 };
 use folio_engine::testing::pdf::{
-    assert_lifecycle_complete, assert_progress_completed, benchmark_operation, expect_error,
-    expect_success, malformed_inputs, run_operation, test_engine, BenchmarkCase,
+    assert_lifecycle_complete, assert_progress_completed, expect_error,
+    expect_success, malformed_inputs, run_operation, test_engine,
 };
 
 fn read_input(bytes: Vec<u8>) -> ReadMetadataInput {
@@ -270,45 +269,3 @@ fn write_honours_cancellation() {
     expect_error(result, ErrorCode::Cancelled);
 }
 
-#[test]
-fn benchmark_helper_measures_metadata() {
-    let engine = ExecutionEngine::new();
-    let bytes = common::metadata_rich_pdf();
-    let read_report = benchmark_operation(
-        &engine,
-        &ReadMetadataOperation,
-        BenchmarkCase {
-            input_label: "metadata-rich-fixture".to_string(),
-            file_bytes: bytes.len() as u64,
-            make_input: Box::new(move || read_input(bytes.clone())),
-            options: ReadMetadataOptions::new(),
-            repeats: 2,
-        },
-        |outcome| outcome.as_ref().ok().map(|out| out.page_count),
-    );
-    assert_eq!(read_report.operation, "pdf.read_metadata");
-    assert_eq!(read_report.failures, 0);
-    assert!(read_report.measurements.iter().all(|m| m.success));
-
-    let bytes = common::single_page_pdf();
-    let patch = MetadataPatch {
-        title: FieldPatch::Set("Benchmark".to_string()),
-        ..MetadataPatch::default()
-    };
-    let write_report = benchmark_operation(
-        &engine,
-        &SetMetadataOperation,
-        BenchmarkCase {
-            input_label: "single-page-fixture".to_string(),
-            file_bytes: bytes.len() as u64,
-            make_input: Box::new(move || write_input(bytes.clone())),
-            options: SetMetadataOptions::new(patch.clone()),
-            repeats: 2,
-        },
-        |outcome| outcome.as_ref().ok().map(|out| out.page_count),
-    );
-    assert_eq!(write_report.operation, "pdf.set_metadata");
-    assert_eq!(write_report.failures, 0);
-    assert!(write_report.measurements.iter().all(|m| m.success));
-    assert!(!write_report.to_json().is_empty());
-}

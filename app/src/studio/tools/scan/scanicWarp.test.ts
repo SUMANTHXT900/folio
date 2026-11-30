@@ -4,8 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import './scanicTestImageData';
+import { FULL_SQUARE } from './scanicTestFixtures';
 import { warpImageData, warpOutputSize } from './scanicWarp';
-import type { ScanicCorners } from './scanicProtocol';
 
 type Rgba = [number, number, number, number];
 
@@ -24,13 +24,6 @@ function pixel(image: ImageData, x: number, y: number): Rgba {
     image.data[index + 3],
   ] as Rgba;
 }
-
-const FULL_SQUARE: ScanicCorners = {
-  topLeft: { x: 0, y: 0 },
-  topRight: { x: 10, y: 0 },
-  bottomRight: { x: 10, y: 10 },
-  bottomLeft: { x: 0, y: 10 },
-};
 
 describe('warpOutputSize', () => {
   it('sizes the output to the quad (longest opposite sides, rounded)', () => {

@@ -107,11 +107,21 @@ describe('parseMetadataDate', () => {
     });
   });
 
+  it('accepts leap days and valid offset extremes', () => {
+    expect(parseMetadataDate('2024-02-29 00:00:00 +2359').ok).toBe(true);
+    expect(parseMetadataDate('2000-02-29 00:00:00 -2359').ok).toBe(true);
+    expect(parseMetadataDate('1900-02-29 00:00:00 Z').ok).toBe(false);
+  });
+
   it('rejects wrong shapes and out-of-range fields', () => {
     for (const bad of [
       '2026-01-23',
       '09:30:00',
       '2026-13-01 00:00:00 +0000',
+      '2026-02-29 00:00:00 +0000',
+      '2024-04-31 00:00:00 +0000',
+      '2026-01-01 00:00:00 +0060',
+      '2026-01-01 00:00:00 +0160',
       '2026-01-23 09:30:00',
       'not a date',
     ]) {

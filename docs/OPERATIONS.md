@@ -15,7 +15,7 @@ Global rules for all operations: inputs arrive as bytes (never paths); validatio
 - **Output.** `InspectSummary`: page count, PDF version, encryption flag, metadata (title/author/producer), plus per-page geometry (`pageNumber`, `widthPt`, `heightPt`, `rotationDeg`) only at `detailed` level.
 - **Semantics.** Never modifies input. No text extraction, rendering, or image extraction (explicit non-scope).
 - **Errors.** `INVALID_DOCUMENT` for unreadable input; encrypted files surface via the `encrypted` flag.
-- **Testing.** `engine/tests/pdf_inspect.rs` + unit tests.
+- **Testing.** `engine/tests/integration/pdf_inspect.rs` + unit tests.
 
 ## `pdf.extract_pages` — copy selected pages into a new PDF
 
@@ -23,7 +23,7 @@ Global rules for all operations: inputs arrive as bytes (never paths); validatio
 - **Input.** One PDF. **Options.** `pages: number[]` (1-based, validated).
 - **Output.** New PDF with the requested pages **in the requested order** — `[5, 2, 4]` yields pages 5, 2, 4 in that order. Duplicates yield independent copies (`[2, 2, 5]` → three pages). Never mutates the input.
 - **Errors.** `INVALID_PAGE_RANGE` / `PAGE_OUT_OF_RANGE` for bad selections.
-- **Testing.** `engine/tests/pdf_extract.rs` + unit tests.
+- **Testing.** `engine/tests/integration/pdf_extract.rs` + unit tests.
 
 ## `pdf.split` — carve one PDF into named parts
 
@@ -32,7 +32,7 @@ Global rules for all operations: inputs arrive as bytes (never paths); validatio
 - **Output.** `SplitSummary` (`inputPageCount`, per-part `name` + `pageCount`) plus one output document per part.
 - **Atomicity.** Outputs return only after **every** part succeeds — no partial results on failure.
 - **Errors.** Structured range errors (asserted in E2E: invalid ranges are rejected with actionable messages, nothing is produced).
-- **Testing.** `engine/tests/pdf_split.rs` + unit tests + E2E (pick mode download, range error, 21/22 toggle, preview open/decode/viewport-anchored/close).
+- **Testing.** `engine/tests/integration/pdf_split.rs` + unit tests + E2E (pick mode download, range error, 4/5 toggle, preview open/decode/viewport-anchored/close).
 
 ## `pdf.reorder` — exact permutation
 
@@ -41,7 +41,7 @@ Global rules for all operations: inputs arrive as bytes (never paths); validatio
 - **Output.** New PDF with pages in the given order.
 - **Semantics.** Every page `1..=N` must appear **exactly once**: no duplicates, nothing missing, nothing pre-sorted. Checks run in fixed order: emptiness → length → range → duplication (per `reorder/mod.rs` docs).
 - **Errors.** `INVALID_OPTIONS` / `DUPLICATE_PAGE` for non-permutations.
-- **Testing.** `engine/tests/pdf_reorder.rs` + unit tests + E2E (reordered save).
+- **Testing.** `engine/tests/integration/pdf_reorder.rs` + unit tests + E2E (reordered save).
 
 ## `pdf.delete_pages` — remove selected pages
 
@@ -49,7 +49,7 @@ Global rules for all operations: inputs arrive as bytes (never paths); validatio
 - **Input.** One PDF. **Options.** `pages: number[]` (1-based pages to delete).
 - **Output.** New PDF with every other page in original order (orchestration over the shared Lesson-3 deep-copy primitive; never mutates input).
 - **Errors.** `INVALID_PAGE_RANGE` / `PAGE_OUT_OF_RANGE`.
-- **Testing.** `engine/tests/pdf_delete.rs` + unit tests. (No dedicated Studio tool surface yet — engine contract preserved regardless.)
+- **Testing.** `engine/tests/integration/pdf_delete.rs` + unit tests. (No dedicated Studio tool surface yet — engine contract preserved regardless.)
 
 ## `pdf.rotate` — relative quarter-turn rotation
 
@@ -58,7 +58,7 @@ Global rules for all operations: inputs arrive as bytes (never paths); validatio
 - **Output.** New PDF with each selected page's rotation advanced by the angle.
 - **Semantics.** Relative: a page showing 90° rotated by +90° shows 180°. Results normalize to 0/90/180/270. Any integer equivalent to a multiple of 90° is accepted (`360`→`0`, `450`→`90`, `-90`→`270`); anything else is rejected. Empty selection or 0° is valid (no-op success). Because the operation mutates a private parse in place (D19), unselected pages keep inherited page-tree `/Rotate` values exactly as they were; selected pages get the resolved value materialized on their own dictionary.
 - **Errors.** `INVALID_OPTIONS` for non-quarter-turn angles or duplicates.
-- **Testing.** `engine/tests/pdf_rotate.rs` + unit tests + E2E (rotated download).
+- **Testing.** `engine/tests/integration/pdf_rotate.rs` + unit tests + E2E (rotated download).
 
 ## `pdf.merge` — ordered concatenation
 
@@ -67,7 +67,7 @@ Global rules for all operations: inputs arrive as bytes (never paths); validatio
 - **Output.** `MergeSummary` (`inputDocumentCount`, `inputPageCount`, `outputPageCount`) plus the merged PDF.
 - **Semantics.** Input order is significant and preserved; nothing sorted, deduplicated, or reordered — not even identical inputs. All page copying goes through the shared cross-document primitive (`core::copy::merge_documents`).
 - **Progress/cancellation.** Real engine progress (stage + percentage) and honest cancellation, both asserted in E2E.
-- **Testing.** `engine/tests/pdf_merge.rs` + unit tests + E2E (page counts, real download, `%PDF-` magic, cancellation).
+- **Testing.** `engine/tests/integration/pdf_merge.rs` + unit tests + E2E (page counts, real download, `%PDF-` magic, cancellation).
 
 ## `pdf.images_to_pdf` — build a PDF from images
 
@@ -76,14 +76,14 @@ Global rules for all operations: inputs arrive as bytes (never paths); validatio
 - **Output.** New PDF, N images → N pages. `FitImage` (default) sizes each page to the image's natural size (`px * 72 / dpi`); `StandardPage` uses fixed A4 (595.28 × 841.89 pt). Aspect ratio never distorted. EXIF orientation and DPI handled in-engine so native and WASM share one implementation. Page ordering, preview, and per-page rotation are app-level (Studio page collection stages images in order; rotation is canvas-applied before staging) — the engine contract is unchanged (see `docs/DECISIONS.md` D14).
 - **Size policy (D17).** Baseline JPEGs with EXIF orientation 1 are embedded untouched (`/DCTDecode` passthrough — output ≈ input size, zero quality loss). Non-passthrough JPEGs (progressive, YCCK, EXIF-rotated) get one internal q82 re-encode; PNGs keep the lossless raw path. Unparseable frames always fall back to decode, never error.
 - **Errors.** Non-JPEG/PNG input fails as `UNSUPPORTED_FORMAT`.
-- **Testing.** `engine/tests/pdf_images_to_pdf.rs` + unit tests + E2E (built PDF download).
+- **Testing.** `engine/tests/integration/pdf_images_to_pdf.rs` + unit tests + E2E (built PDF download).
 
 ## `pdf.read_metadata` — read document properties
 
 - **Purpose.** Authoritative metadata + page count for the Metadata tool.
 - **Input.** One PDF. **Options.** None.
 - **Output.** `MetadataSummary`: page count + `DocumentMetadata` (title, author, subject, keywords, creator, producer, creation/modification dates as `PdfDate`).
-- **Testing.** `engine/tests/pdf_metadata.rs` + unit tests + E2E (reads real properties).
+- **Testing.** `engine/tests/integration/pdf_metadata.rs` + unit tests + E2E (reads real properties).
 
 ## `pdf.set_metadata` — patch document properties
 
@@ -92,4 +92,4 @@ Global rules for all operations: inputs arrive as bytes (never paths); validatio
 - **Output.** New PDF with patched metadata + `MetadataSummary`.
 - **Semantics.** String values are UTF-8 text; dates are 7-field `PdfDate` objects (snake_case on the wire, camelCase in app state). Setting `""` is rejected — use `Clear`. Read preserves `Some("")` distinctly from absent.
 - **Errors.** `INVALID_OPTIONS` for malformed patches.
-- **Testing.** `engine/tests/pdf_metadata.rs` + unit tests + E2E (patch round-trips in UI).
+- **Testing.** `engine/tests/integration/pdf_metadata.rs` + unit tests + E2E (patch round-trips in UI).

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { closeStudioDoc, openStudioDocs, type StudioDoc } from '../services/folio';
 
 /**
@@ -41,9 +41,10 @@ const LARGE_PAYLOAD_BYTES = 150 * 1024 * 1024;
  * clear/busy/error/notice, plus `errorDetail` — the structured intake
  * failure (code/details) behind the `error` display string.
  */
-export function usePdfFiles() {
+export function usePdfFiles(maxBytes = LARGE_PAYLOAD_BYTES) {
   const [files, setFiles] = useState<StudioDoc[]>([]);
   const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [error, setErrorState] = useState<string | null>(null);
   /**
    * Structured intake failure behind the display string: `error` stays a
@@ -55,11 +56,28 @@ export function usePdfFiles() {
   const [errorDetail, setErrorDetail] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const openingRef = useRef(false);
+  const generationRef = useRef(0);
+  const mountRef = useRef(0);
   // Ref mirror (no side effects inside state updaters; StrictMode-safe).
   const filesRef = useRef<StudioDoc[]>([]);
   const sync = useCallback((next: StudioDoc[]) => {
     filesRef.current = next;
     setFiles(next);
+  }, []);
+
+  // Delay the release by one task so React StrictMode's effect probe can
+  // remount without destroying the live documents.
+  useEffect(() => {
+    const mount = ++mountRef.current;
+    return () => {
+      window.setTimeout(() => {
+        if (mountRef.current !== mount) return;
+        generationRef.current++;
+        const owned = filesRef.current;
+        filesRef.current = [];
+        for (const doc of owned) closeQuietly(doc.id);
+      }, 0);
+    };
   }, []);
 
   /** setFiles that keeps the ref mirror in sync (supports updaters). */
@@ -79,8 +97,13 @@ export function usePdfFiles() {
 
   const addFiles = useCallback(
     async (f: File[]) => {
-      if (openingRef.current) return;
+      if (openingRef.current) {
+        setErrorState('Files are still opening. Please wait before adding more.');
+        return;
+      }
       openingRef.current = true;
+      setOpening(true);
+      const generation = generationRef.current;
       setBusy(true);
       setErrorState(null);
       setErrorDetail(null);
@@ -95,17 +118,21 @@ export function usePdfFiles() {
         if (pdfs.length === 0) return;
         const incomingBytes = pdfs.reduce((s, x) => s + x.size, 0);
         const existingBytes = filesRef.current.reduce((s, x) => s + x.sizeBytes, 0);
-        if (incomingBytes + existingBytes > LARGE_PAYLOAD_BYTES) {
+        if (incomingBytes + existingBytes > maxBytes) {
           // Enforcing gate: refuse before any bytes are read. The message
           // states the limit and the reason (in-memory multiples) and the
           // batch is never opened — no advisory "heads up" while proceeding.
           setErrorState(
-            'Those files were not opened: together they exceed the 150MB in-memory limit. Folio holds PDFs in memory while you work, so add fewer or smaller files at once.',
+            `Those files were not opened: together they exceed the ${maxBytes / (1024 * 1024)}MB limit. Folio holds PDFs in memory while you work, so add fewer or smaller files at once.`,
           );
           return;
         }
         const docs = await openStudioDocs(pdfs);
-        sync([...filesRef.current, ...docs]);
+        if (generation !== generationRef.current) {
+          for (const doc of docs) closeQuietly(doc.id);
+        } else {
+          sync([...filesRef.current, ...docs]);
+        }
       } catch (e) {
         // Display string unchanged (message-only callers keep working);
         // the structured object is retained alongside for code/details.
@@ -113,10 +140,11 @@ export function usePdfFiles() {
         setErrorDetail(e instanceof Error ? e : null);
       } finally {
         openingRef.current = false;
+        setOpening(false);
         setBusy(false);
       }
     },
-    [sync],
+    [sync, maxBytes],
   );
 
   const remove = useCallback(
@@ -128,6 +156,7 @@ export function usePdfFiles() {
   );
 
   const clear = useCallback(() => {
+    generationRef.current++;
     const prev = filesRef.current;
     sync([]);
     for (const f of prev) closeQuietly(f.id);
@@ -140,6 +169,7 @@ export function usePdfFiles() {
     remove,
     clear,
     busy,
+    opening,
     setBusy,
     error,
     setError,

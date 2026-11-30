@@ -767,6 +767,11 @@ export default function ScanicReview({
         }
       }}
     >
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {focusedHandle && loupeImagePoint
+          ? `${Math.round((loupeImagePoint.x / safeW) * 100)} percent across, ${Math.round((loupeImagePoint.y / safeH) * 100)} percent down`
+          : ''}
+      </span>
       <div className="flex items-center gap-2">
         <p className="flex-1 text-sm font-medium text-ink-700 dark:text-paper-100">{pageLabel}</p>
         <p
@@ -841,12 +846,7 @@ export default function ScanicReview({
                     key={key}
                     type="button"
                     data-crop-handle={key}
-                    role="slider"
-                    aria-label={CORNER_LABEL[corner]}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={pctX}
-                    aria-valuetext={`${pctX} percent across, ${pctY} percent down`}
+                    aria-label={`${CORNER_LABEL[corner]}, ${pctX} percent across, ${pctY} percent down. Use arrow keys to move.`}
                     style={handlePosStyle(point.x, point.y)}
                     className="absolute inline-flex h-11 w-11 min-h-[44px] min-w-[44px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-transparent text-ink-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
                     onPointerDown={(e) => {
@@ -930,12 +930,7 @@ export default function ScanicReview({
                     key={`mid-${edge}`}
                     type="button"
                     data-crop-handle-mid={edge}
-                    role="slider"
-                    aria-label={MID_LABEL[edge]}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={pctX}
-                    aria-valuetext={`${pctX} percent across, ${pctY} percent down`}
+                    aria-label={`${MID_LABEL[edge]}, ${pctX} percent across, ${pctY} percent down. Use arrow keys to move.`}
                     style={handlePosStyle(mid.x, mid.y)}
                     className="absolute inline-flex h-11 w-11 min-h-[44px] min-w-[44px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md bg-transparent text-ink-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
                     onPointerDown={(e) => {

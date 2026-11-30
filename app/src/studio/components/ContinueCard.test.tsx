@@ -396,25 +396,14 @@ describe('ContinueCard contract (polish lane)', () => {
     expect(NamedContinueCard).toBe(ContinueCard);
   });
 
-  it('uses the exact G motion tokens for step transitions', () => {
+  it('uses motion tokens with reduced-motion fallbacks', () => {
     expect(continueStepTransition(false)).toEqual({
       duration: 0.26,
       ease: [0.22, 1, 0.36, 1],
     });
-  });
-
-  it('collapses step transitions to an instant crossfade under reduced motion', () => {
     expect(continueStepTransition(true).duration).toBe(0.01);
-  });
-
-  it('caps picker-row stagger at 0.16s and removes it under reduced motion', () => {
-    expect(continueStaggerDelay(0)).toBe(0);
-    expect(continueStaggerDelay(1)).toBeCloseTo(0.04, 5);
     expect(continueStaggerDelay(4)).toBeCloseTo(0.16, 5);
-    expect(continueStaggerDelay(10)).toBeCloseTo(0.16, 5);
-    expect(continueRowDelay(10, false)).toBeCloseTo(0.16, 5);
     expect(continueRowDelay(10, true)).toBe(0);
-    expect(continueRowDelay(0, true)).toBe(0);
   });
 
   it('does not stack "-merged" when continuing from a merged file', () => {

@@ -120,10 +120,14 @@ async function engines(): Promise<{
         import('../../rendering/PdfJsRenderEngine'),
         import('../../rendering/DefaultPdfThumbnailEngine'),
       ]);
-    const renderEngine = new PdfJsRenderEngine();
-    adapter = new WasmWorkerEngineAdapter();
-    renders = renderEngine;
-    thumbs = new DefaultPdfThumbnailEngine(renderEngine);
+    // Concurrent first-file opens can all be suspended at the imports.
+    // Use one renderer so every returned document id has the same owner.
+    if (adapter === null || renders === null || thumbs === null) {
+      const renderEngine = new PdfJsRenderEngine();
+      adapter = new WasmWorkerEngineAdapter();
+      renders = renderEngine;
+      thumbs = new DefaultPdfThumbnailEngine(renderEngine);
+    }
   }
   return { adapter, renders, thumbs };
 }
@@ -244,6 +248,23 @@ export async function runBoundedPool<T, R>(
  */
 export const OPEN_STUDIO_DOCS_CONCURRENCY = 3;
 
+/** Match the PDF engine's per-document intake limits. */
+export const STUDIO_PDF_MAX_BYTES = 100 * 1024 * 1024;
+const STUDIO_PDF_MAX_PAGES = 10_000;
+
+function validatePdfByteLength(length: number, operation: OperationId): void {
+  if (length > STUDIO_PDF_MAX_BYTES) {
+    throw toStudioError(
+      {
+        code: 'STUDIO_PDF_SIZE_LIMIT',
+        message: 'This PDF is larger than the 100 MiB per-file limit.',
+        details: `bytes=${length} max_bytes=${STUDIO_PDF_MAX_BYTES}`,
+      },
+      operation,
+    );
+  }
+}
+
 /**
  * Attributes an intake failure to its file (P3 item 6): multi-file intake
  * reporting "that file is not readable" without saying WHICH file is
@@ -286,6 +307,14 @@ function withIntakeAttribution(
  * the handles.
  */
 export async function openStudioDocs(files: File[]): Promise<StudioDoc[]> {
+  // Inspect the entire selection before any browser read or parser starts.
+  for (const [index, file] of files.entries()) {
+    try {
+      validatePdfByteLength(file.size, 'pdf.inspect');
+    } catch (error) {
+      throw withIntakeAttribution(error, file.name, index, files.length);
+    }
+  }
   const opened: StudioDoc[] = [];
   const worker = async (file: File, index: number): Promise<StudioDoc> => {
     let buffer: ArrayBuffer;
@@ -330,20 +359,20 @@ export async function openStudioBytes(
   bytes: Uint8Array,
   operation: OperationId = 'pdf.inspect',
 ): Promise<StudioDoc> {
-  const { renders } = await engines();
+  validatePdfByteLength(bytes.length, operation);
   if (bytes.length === 0 || !isPdfBytes(bytes)) {
     throw toStudioError(
       { code: 'INVALID_DOCUMENT', message: 'input is not a readable PDF document' },
       operation,
     );
   }
+  const { renders } = await engines();
   docCounter += 1;
   const id = `studio-${docCounter}`;
   binaries.set(id, { bytes, name });
+  let document;
   try {
-    const loaded = await renders.loadDocument({ data: bytes, name }).promise;
-    renderDocIds.set(id, loaded.document.id);
-    return { id, name, sizeBytes: bytes.length, pageCount: loaded.document.pageCount };
+    ({ document } = await renders.loadDocument({ data: bytes, name }).promise);
   } catch (error) {
     binaries.delete(id);
     throw toStudioError(
@@ -357,6 +386,20 @@ export async function openStudioBytes(
       operation,
     );
   }
+  if (document.pageCount > STUDIO_PDF_MAX_PAGES) {
+    binaries.delete(id);
+    await renders.closeDocument(document.id).catch(() => undefined);
+    throw toStudioError(
+      {
+        code: 'STUDIO_PDF_PAGE_LIMIT',
+        message: 'This PDF exceeds the 10,000-page limit.',
+        details: `page_count=${document.pageCount} max_pages=${STUDIO_PDF_MAX_PAGES}`,
+      },
+      operation,
+    );
+  }
+  renderDocIds.set(id, document.id);
+  return { id, name, sizeBytes: bytes.length, pageCount: document.pageCount };
 }
 
 /**
@@ -847,15 +890,15 @@ const MAX_THUMB_DOCS = 6;
  */
 export const MAX_THUMB_PAGES_PER_DOC = 400;
 
-/** Generation bumped every time an eviction drops URLs for `docId`. */
+/** Generation bumped when all URLs for a document are dropped. */
 const thumbGenerations = new Map<string, number>();
-type ThumbEvictListener = (docId: string) => void;
+type ThumbEvictListener = (docId: string, page?: number, url?: string) => void;
 const thumbEvictListeners = new Set<ThumbEvictListener>();
 
 /**
  * Subscribes to thumbnail evictions (LRU doc evict, per-doc page-cap
- * evict, close). Hooks invalidate their URL arrays on notification so a
- * revoked URL is never rendered. Returns an unsubscribe closure.
+ * evict, close). Page evictions include the page and old URL; a document
+ * eviction omits them. Returns an unsubscribe closure.
  */
 export function subscribeThumbEvictions(listener: ThumbEvictListener): () => void {
   thumbEvictListeners.add(listener);
@@ -864,16 +907,16 @@ export function subscribeThumbEvictions(listener: ThumbEvictListener): () => voi
   };
 }
 
-/** Eviction generation for `docId` (0 when never evicted). */
+/** Whole-document eviction generation (0 when never evicted). */
 export function getThumbGeneration(docId: string): number {
   return thumbGenerations.get(docId) ?? 0;
 }
 
-function noteThumbEvict(docId: string): void {
-  thumbGenerations.set(docId, getThumbGeneration(docId) + 1);
+function noteThumbEvict(docId: string, page?: number, url?: string): void {
+  if (page === undefined) thumbGenerations.set(docId, getThumbGeneration(docId) + 1);
   for (const listener of [...thumbEvictListeners]) {
     try {
-      listener(docId);
+      listener(docId, page, url);
     } catch {
       // Best effort — a hook must never break eviction.
     }
@@ -970,6 +1013,7 @@ function thumbCacheSet(
     } catch {
       // Best effort.
     }
+    noteThumbEvict(docId, pageNumber, prior.url);
   }
   cache.set(pageNumber, { url, box });
   while (cache.size > MAX_THUMB_PAGES_PER_DOC) {
@@ -992,7 +1036,7 @@ function thumbCacheSet(
         // Best effort.
       }
     }
-    noteThumbEvict(docId);
+    noteThumbEvict(docId, oldest, evicted?.url);
   }
 }
 

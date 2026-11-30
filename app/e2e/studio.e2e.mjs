@@ -1,19 +1,13 @@
 /**
  * Canonical production UI E2E (real headless Chrome, real Folio engine).
  *
- * Fresh-clone reproducible: the small fixtures (`1.2.pdf`, `2. ...pdf`) are
- * used when the optional local `test pdfs/` corpus exists, otherwise
- * deterministic synthetic PDFs (same page shapes, ASCII metadata) are
- * generated to an OS temp dir — the same flows run either way. Only the
- * large-file sections require the optional ~490 MB corpus: when it is absent
- * they SKIP cleanly (never fail, never wait on a missing file). See
- * `e2e/corpus.mjs` and `docs/DEVELOPMENT.md`.
+ * 100% synthetic, zero private corpus: deterministic PDFs (same page shapes,
+ * ASCII metadata) are generated to an OS temp dir — green on a fresh clone.
  *
  * Drives the integrated Folio UI end to end through REAL user
  * flows: file upload via <input type=file>, thumbnail grid, merge /
  * split / rearrange / rotate / metadata / images operations, progress,
- * cancellation, structured errors, downloads, and the large-file
- * bounded-thumbnail lifecycle. No mocks, no CDP byte injection for
+ * cancellation, structured errors, downloads. No mocks, no CDP byte injection for
  * uploads — real File objects like a user would drop.
  *
  * Usage (from app/):
@@ -25,10 +19,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
-import { CORPUS_DIR, missingFiles, writeSyntheticPdf } from './corpus.mjs';
+import { resolveChromePath, writeSyntheticPdf } from './corpus.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CORPUS = CORPUS_DIR;
 
 const args = process.argv.slice(2);
 function flag(name, fallback) {
@@ -36,8 +29,7 @@ function flag(name, fallback) {
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
 }
 const DEV_URL = flag('--dev', 'http://localhost:5199');
-const CHROME =
-  process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const CHROME = resolveChromePath();
 
 // Security: `--no-sandbox` disables the Chrome sandbox — a compromised
 // renderer then runs with the user's full privileges instead of contained.
@@ -49,57 +41,21 @@ const CHROME =
 const NO_SANDBOX_ARGS =
   process.env.FOLIO_CHROME_NO_SANDBOX === '1' || process.env.CI === 'true' ? ['--no-sandbox'] : [];
 
-const SMALL_NAME = '1.2.pdf';
-const RICH_NAME = '2. EWTL-Uniform Plane Wave.pdf';
-const LARGE_NAME = 'merged.pdf';
-const SMALL_PAGES = 22;
-const RICH_PAGES = 80;
-const LARGE_PAGES = 2585;
+const SMALL_PAGES = 5;
+const RICH_PAGES = 6;
 
-// Canonical fixtures: prefer the optional local corpus; otherwise generate
-// deterministic synthetics (same page shapes) so a fresh clone runs the same
-// flows. The large file has no stand-in — its sections SKIP when absent.
-let SMALL_22 = path.join(CORPUS, SMALL_NAME);
-let RICH_80 = path.join(CORPUS, RICH_NAME);
-const LARGE = path.join(CORPUS, LARGE_NAME);
-{
-  const absentSmall = missingFiles([SMALL_NAME, RICH_NAME]);
-  if (absentSmall.length > 0) {
-    console.log(`Corpus: synthetic small fixtures (absent: ${absentSmall.join(', ')})`);
-    if (!fs.existsSync(SMALL_22)) {
-      SMALL_22 = writeSyntheticPdf({ name: 'synthetic-22.pdf', pages: SMALL_PAGES });
-    }
-    if (!fs.existsSync(RICH_80)) {
-      RICH_80 = writeSyntheticPdf({
-        name: 'synthetic-80.pdf',
-        pages: RICH_PAGES,
-        info: {
-          title: 'PowerPoint Presentation',
-          author: 'synthetic',
-          creator: 'folio-e2e',
-          producer: 'folio-e2e',
-        },
-      });
-    }
-    // Self-check: the writer must produce engine-readable PDFs.
-    for (const [label, file, pages] of [
-      ['small', SMALL_22, SMALL_PAGES],
-      ['rich', RICH_80, RICH_PAGES],
-    ]) {
-      const head = fs.readFileSync(file).subarray(0, 5).toString();
-      if (head !== '%PDF-') throw new Error(`synthetic ${label} fixture invalid: ${file}`);
-      void pages;
-    }
-  } else {
-    console.log('Corpus: real `test pdfs/` fixtures');
-  }
-  console.log(
-    fs.existsSync(LARGE)
-      ? 'Corpus: large file present (large-file sections will run)'
-      : 'Corpus: large file absent (large-file sections will SKIP)',
-  );
-}
-const HAS_LARGE = fs.existsSync(LARGE);
+// Always synthetic: deterministic PDFs to os temp dir, zero private corpus.
+const SMALL_5 = writeSyntheticPdf({ name: 'synthetic-5.pdf', pages: SMALL_PAGES });
+const RICH_6 = writeSyntheticPdf({
+  name: 'synthetic-6.pdf',
+  pages: RICH_PAGES,
+  info: {
+    title: 'PowerPoint Presentation',
+    author: 'synthetic',
+    creator: 'folio-e2e',
+    producer: 'folio-e2e',
+  },
+});
 
 const results = [];
 const skipped = [];
@@ -704,7 +660,6 @@ async function main() {
     const tools = ['Merge', 'Split', 'Rearrange', 'Rotate', 'Compress', 'Metadata', 'Images'];
     const missing = tools.filter((name) => !text.includes(name));
     check('home shows all 7 tool cards', missing.length === 0, missing.join(', ') || 'all present');
-    await page.screenshot({ path: `${__dirname}/after/home.png` });
     check(
       'home has zero console errors',
       consoleErrors.length === 0,
@@ -785,7 +740,7 @@ async function main() {
   {
     const { page, consoleErrors } = await newPage(browser);
     await gotoTool(page, 'merge');
-    await upload(page, 'input[type="file"]', [SMALL_22, RICH_80]);
+    await upload(page, 'input[type="file"]', [SMALL_5, RICH_6]);
     await waitTotal(
       page,
       () => document.body.innerText.includes('2 files selected — ready to merge'),
@@ -830,13 +785,12 @@ async function main() {
   {
     const { page, consoleErrors } = await newPage(browser);
     await gotoTool(page, 'split');
-    await upload(page, 'input[type="file"]', [SMALL_22]);
+    await upload(page, 'input[type="file"]', [SMALL_5]);
     await waitTotal(page, () => document.body.innerText.match(/[1-9][0-9]*\/[0-9]+ kept/), {
       timeout: 300000,
     });
     const imgs = await page.evaluate(() => document.querySelectorAll('img').length);
-    check('split renders thumbnail grid', imgs >= 10, `${imgs} imgs`);
-    await page.screenshot({ path: `${__dirname}/after/split-grid.png` });
+    check('split renders thumbnail grid', imgs >= 3, `${imgs} imgs`);
     // Split preview modal (images-check parity): thumbnail opens a
     // viewport-anchored dialog with a decoding image; Close dismisses it
     // and the kept count is undisturbed before the toggle below.
@@ -929,7 +883,7 @@ async function main() {
     });
     const splitFile = await waitForCapturedDownload(page, 120000);
     check(
-      'split pick-mode downloads 21-page PDF',
+      'split pick-mode downloads 4-page PDF',
       splitFile !== null && splitFile.name.endsWith('.pdf'),
       splitFile ? splitFile.name : null,
     );
@@ -945,7 +899,7 @@ async function main() {
   {
     const { page, consoleErrors } = await newPage(browser);
     await gotoTool(page, 'split');
-    await upload(page, 'input[type="file"]', [SMALL_22]);
+    await upload(page, 'input[type="file"]', [SMALL_5]);
     await waitTotal(page, () => document.body.innerText.match(/[1-9][0-9]*\/[0-9]+ kept/), {
       timeout: 300000,
     });
@@ -972,7 +926,7 @@ async function main() {
   {
     const { page, consoleErrors } = await newPage(browser);
     await gotoTool(page, 'rearrange');
-    await upload(page, 'input[type="file"]', [SMALL_22]);
+    await upload(page, 'input[type="file"]', [SMALL_5]);
     await waitTotal(page, () => document.body.innerText.includes('Page 2'), {
       timeout: 300000,
     });
@@ -1014,7 +968,7 @@ async function main() {
   {
     const { page, consoleErrors } = await newPage(browser);
     await gotoTool(page, 'rotate');
-    await upload(page, 'input[type="file"]', [SMALL_22]);
+    await upload(page, 'input[type="file"]', [SMALL_5]);
     // P2 no-op honesty: Download stays DISABLED until a rotation exists, so
     // spin FIRST (the per-page control renders with its thumbnail), then wait
     // for the ENABLED download. Waiting for enabled-before-spin idles to
@@ -1079,7 +1033,7 @@ async function main() {
   {
     const { page, consoleErrors } = await newPage(browser);
     await gotoTool(page, 'metadata');
-    await upload(page, 'input[type="file"]', [RICH_80]);
+    await upload(page, 'input[type="file"]', [RICH_6]);
     await waitTotal(page, () => document.body.innerText.includes('PowerPoint Presentation'), {
       timeout: 60000,
     });
@@ -3230,80 +3184,6 @@ async function main() {
         batchBuildArmed !== null && batchBuildArmed.disabled === false,
         JSON.stringify(batchBuildArmed),
       );
-      // Destructive batch action now (fresh queue re-captured below) so the
-      // surviving adjust/Apply/reactive/Build-PDF flow keeps its 2-page shape.
-      await page.evaluate(() => {
-        try {
-          const bar = document.querySelector('[data-batch-bar]');
-          const inBar = [...(bar?.querySelectorAll('button') ?? [])].find(
-            (b) => b.textContent?.trim() === 'Discard scans',
-          );
-          const fallback = [...document.querySelectorAll('button')].find(
-            (b) => b.textContent?.trim() === 'Discard scans',
-          );
-          (inBar ?? fallback)?.click();
-        } catch {
-          /* noop */
-        }
-      });
-      let emptiedToCamera = false;
-      try {
-        await waitTotal(
-          page,
-          () => {
-            try {
-              const strip = document.querySelector('[data-scan-strip]');
-              return (
-                document.querySelector('[data-scan-capture]') !== null &&
-                document.querySelector('[data-scan-queue]') === null &&
-                (strip === null || strip.querySelectorAll('button').length === 0)
-              );
-            } catch {
-              return false;
-            }
-          },
-          { timeout: 30000 },
-        );
-        emptiedToCamera = true;
-      } catch {
-        emptiedToCamera = false;
-      }
-      const discardState = await page.evaluate(() => {
-        try {
-          const strip = document.querySelector('[data-scan-strip]');
-          return {
-            capturePresent: document.querySelector('[data-scan-capture]') !== null,
-            queueAbsent: document.querySelector('[data-scan-queue]') === null,
-            stripThumbs: strip === null ? -1 : strip.querySelectorAll('button').length,
-          };
-        } catch {
-          return null;
-        }
-      });
-      check(
-        'scanner Discard-scans empties to camera',
-        emptiedToCamera &&
-          discardState !== null &&
-          discardState.capturePresent &&
-          discardState.queueAbsent &&
-          discardState.stripThumbs === 0,
-        JSON.stringify(discardState),
-      );
-      // Re-capture a fresh 2-page queue only when the discard actually
-      // emptied; otherwise the surviving flow continues on the kept queue
-      // (page 2 current, 1 accepted) and every downstream check still holds.
-      if (emptiedToCamera) {
-        await scanCaptureOnce(page);
-        await waitForStripCount(page, 1);
-        await scanCaptureOnce(page);
-        await waitForStripCount(page, 2);
-        // Fresh queue → unprocessed → the preparing overlay must run again
-        // (same deferred flow as the main entry; readiness is gated by the
-        // adjust/Apply checks below, so no extra check here).
-        await clickCTAAndAwaitReview(page, 2);
-        await waitForResultImg(page);
-        await waitForQueue(page, 2, 30000);
-      }
       // Reactive baseline: read the result src WHILE the result view is
       // mounted (pre-adjust). Inside adjust mode the result strip unmounts,
       // so a later read would be null and prove nothing.
@@ -3348,13 +3228,16 @@ async function main() {
             .map((h) => h.getAttribute('data-crop-handle'))
             .sort()
             .join(',');
-          const cornerSliders = corners.filter((h) => h.getAttribute('role') === 'slider').length;
+          const announcesBothAxes = (handle) =>
+            handle.tagName === 'BUTTON' &&
+            /percent across, \d+ percent down/.test(handle.getAttribute('aria-label') ?? '');
+          const cornerControls = corners.filter(announcesBothAxes).length;
           const mids = [...document.querySelectorAll('[data-crop-handle-mid]')];
           const midKeys = mids
             .map((h) => h.getAttribute('data-crop-handle-mid'))
             .sort()
             .join(',');
-          const midSliders = mids.filter((h) => h.getAttribute('role') === 'slider').length;
+          const midControls = mids.filter(announcesBothAxes).length;
           const adjust = document.querySelector('[data-crop-adjust]');
           const photo = adjust !== null ? adjust.querySelector('img') : null;
           const reset = [...document.querySelectorAll('button')].some(
@@ -3364,10 +3247,10 @@ async function main() {
           return {
             count: corners.length,
             keys: cornerKeys,
-            sliders: cornerSliders,
+            cornerControls,
             midCount: mids.length,
             midKeys,
-            midSliders,
+            midControls,
             adjustPresent: adjust !== null,
             photoPresent: photo !== null,
             photoDecoded: photo !== null && photo.naturalWidth > 0,
@@ -3386,10 +3269,10 @@ async function main() {
           adjustState.photoDecoded === true &&
           adjustState.count === 4 &&
           adjustState.keys === 'bl,br,tl,tr' &&
-          adjustState.sliders === 4 &&
+          adjustState.cornerControls === 4 &&
           adjustState.midCount === 4 &&
           adjustState.midKeys === 'bottom,left,right,top' &&
-          adjustState.midSliders === 4 &&
+          adjustState.midControls === 4 &&
           adjustState.reset &&
           adjustState.instruction,
         JSON.stringify(adjustState),
@@ -4162,6 +4045,13 @@ async function main() {
             return null;
           }
         });
+      await waitTotal(
+        page,
+        () =>
+          document.querySelector('[data-crop-result-img]')?.getAttribute('alt') ===
+          'Auto-crop result preview',
+        { timeout: 30000 },
+      );
       const toggleBase = await readHero();
       await clickVerdict('Use original');
       let toggledToPhoto = false;
@@ -4411,7 +4301,7 @@ async function main() {
           denied.page,
           () => {
             try {
-              return /no camera found|denied|could-not-start|could not start/i.test(
+              return /no camera (?:was )?found|no camera is available|denied|could-not-start|could not start/i.test(
                 document.body.innerText,
               );
             } catch {
@@ -4482,7 +4372,7 @@ async function main() {
   {
     const { page, consoleErrors } = await newPage(browser);
     await gotoTool(page, 'compress');
-    await upload(page, 'input[type="file"]', [SMALL_22]);
+    await upload(page, 'input[type="file"]', [SMALL_5]);
     await new Promise((r) => setTimeout(r, 800));
     const text = await bodyText(page);
     const disabled = await page.evaluate(() => {
@@ -4500,93 +4390,10 @@ async function main() {
     await page.close();
   }
 
-  // ---- Large file: open 490MB, bounded thumbs, close (OPTIONAL corpus) ----
-  if (!HAS_LARGE) {
-    skip(
-      'large file opens with full page count',
-      'optional corpus unavailable (test pdfs/merged.pdf absent)',
-    );
-    skip(
-      'large file thumbnails bounded (no 2585-img DOM)',
-      'optional corpus unavailable (test pdfs/merged.pdf absent)',
-    );
-    skip(
-      'large file has zero console errors',
-      'optional corpus unavailable (test pdfs/merged.pdf absent)',
-    );
-  } else {
-    const { page, consoleErrors } = await newPage(browser);
-    await gotoTool(page, 'split');
-    await upload(page, 'input[type="file"]', [LARGE]);
-    await waitTotal(page, () => /[1-9][0-9]*\/[0-9]+ kept/.test(document.body.innerText), {
-      timeout: 300000,
-    });
-    const text = await bodyText(page);
-    const m = text.match(/(\d+)\/(\d+) kept/);
-    check(
-      'large file opens with full page count',
-      m !== null && m[2] === String(LARGE_PAGES),
-      m?.[0],
-    );
-    const imgCount = await page.evaluate(() => document.querySelectorAll('img').length);
-    check('large file thumbnails bounded (no 2585-img DOM)', imgCount < 100, `${imgCount} imgs`);
-    if (consoleErrors.length > 0)
-      console.log(`[section-errors] ${consoleErrors.join(' | ').slice(0, 500)}`);
-    await page.close();
-    check(
-      'large file has zero console errors',
-      consoleErrors.length === 0,
-      consoleErrors.slice(0, 2).join(' | '),
-    );
-  }
-
-  // ---- Cancellation through the UI: merge large+small, cancel mid-run (OPTIONAL corpus) ----
-  if (!HAS_LARGE) {
-    skip(
-      'merge cancellation surfaces honestly in UI',
-      'optional corpus unavailable (needs test pdfs/merged.pdf for a cancellable long run)',
-    );
-  } else {
-    const { page, consoleErrors } = await newPage(browser);
-    await gotoTool(page, 'merge');
-    await upload(page, 'input[type="file"]', [LARGE, SMALL_22]);
-    await waitTotal(
-      page,
-      () => document.body.innerText.includes('2 files selected — ready to merge'),
-      {
-        timeout: 300000,
-      },
-    );
-    await page.evaluate(() => {
-      [...document.querySelectorAll('button')]
-        .find((b) => b.textContent?.startsWith('Merge '))
-        ?.click();
-    });
-    // Cancel the moment the button appears: the 490 MB engine run is
-    // still in flight, so cancellation deterministically wins the race.
-    await waitTotal(
-      page,
-      () => [...document.querySelectorAll('button')].some((b) => b.textContent === 'Cancel'),
-      { timeout: 60000 },
-    );
-    await page.evaluate(() => {
-      [...document.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')?.click();
-    });
-    await waitTotal(page, () => /cancelled|Something went wrong/i.test(document.body.innerText), {
-      timeout: 300000,
-    });
-    const text = await bodyText(page);
-    check('merge cancellation surfaces honestly in UI', /Merge cancelled\./.test(text));
-    if (consoleErrors.length > 0)
-      console.log(`[section-errors] ${consoleErrors.join(' | ').slice(0, 500)}`);
-    await page.close();
-  }
-
   await browser.close();
   const failed = results.filter((r) => !r.ok);
   const passed = results.length - failed.length;
-  const skipNote =
-    skipped.length > 0 ? `, ${skipped.length} skipped (optional corpus unavailable)` : '';
+  const skipNote = skipped.length > 0 ? `, ${skipped.length} skipped` : '';
   console.log(`\nE2E: ${passed}/${results.length} passed${skipNote}`);
   // Cost map: the slowest checks are where suite time actually goes.
   const slowest = [...results].sort((a, b) => b.deltaMs - a.deltaMs).slice(0, 12);

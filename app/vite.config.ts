@@ -3,6 +3,8 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig, type Plugin } from 'vite';
 import { version } from './package.json';
+import { readdir, stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 
 /**
  * Dev-only: serve scanic's vendored ORT loader as a plain static file.
@@ -44,24 +46,56 @@ function scanicMlDevLoader(): Plugin {
   };
 }
 
+/** Check total offline asset bytes, in addition to Workbox's per-file limit. */
+function precacheBudget(): Plugin {
+  let outputDir = '';
+  return {
+    name: 'folio-precache-budget',
+    apply: 'build',
+    enforce: 'post',
+    configResolved(config) {
+      outputDir = resolve(config.root, config.build.outDir);
+    },
+    async closeBundle() {
+      async function bytes(dir: string): Promise<number> {
+        const entries = await readdir(dir, { withFileTypes: true });
+        const sizes = await Promise.all(
+          entries.map(async (entry) => {
+            const path = join(dir, entry.name);
+            if (entry.isDirectory()) return bytes(path);
+            if (!/\.(js|mjs|css|html|svg|png|wasm|ort|woff2)$/.test(entry.name)) return 0;
+            return (await stat(path)).size;
+          }),
+        );
+        return sizes.reduce((a, b) => a + b, 0);
+      }
+      const total = await bytes(outputDir);
+      if (total > 9 * 1024 * 1024)
+        throw new Error(`Offline asset budget exceeded: ${total} bytes (9 MiB alarm)`);
+      console.log(`Offline asset budget: ${total} bytes / ${9 * 1024 * 1024}`);
+    },
+  };
+}
+
 // Studio dev server. No backend, no proxy: the engine boundary is a
 // Web-Worker adapter (see src/engine/EngineAdapter.ts) with a mock for
 // unit tests. `server.fs.allow` below exists so the worker can load the
 // wasm-pack output (`../wasm/pkg`, built by `npm run build:wasm`) during
 // development; production builds inline the asset into `dist/` instead.
+const isCI = process.env.CI === 'true';
+
 export default defineConfig({
-  plugins: [
-    react(),
+  plugins: [    react(),
     tailwindcss(),
     scanicMlDevLoader(),
     VitePWA({
-      // Prompt semantics (not autoUpdate): the new worker downloads in the
-      // background and waits; the app surfaces it (banner + About card) and
-      // activates only on explicit user tap. autoUpdate bypasses
-      // onNeedRefresh entirely (background activate + forced reload, and
-      // updateSW(true) becomes a no-op) — that single mismatch froze the
-      // About update UI. See pwa/updateManager.ts.
+      // Native waiting protects open documents in every tab. Registration
+      // is managed without an automatic controlling-event reload.
+      strategies: 'injectManifest',
+      srcDir: 'src/pwa',
+      filename: 'sw.js',
       registerType: 'prompt',
+      injectRegister: null,
       includeAssets: ['favicon.svg'],
       manifest: {
         // PWA installability: Chromium requires raster 192 + 512 icons,
@@ -114,7 +148,7 @@ export default defineConfig({
           },
         ],
       },
-      workbox: {
+      injectManifest: {
         // The Folio WASM engine (~1.6 MB) and the vendored scanic-ml assets
         // (doccornernet_lean.ort ~1.9 MB, custom ORT wasm ~1.5 MB + loader)
         // must be precached for offline use, so `ort` joins `wasm` alongside
@@ -126,15 +160,9 @@ export default defineConfig({
         // if measured dist/ crosses 9MB during integration, revisit instead of
         // bumping blindly.
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
-        // Keep outdated precaches: when a new service worker activates it
-        // must NOT delete the previous deployment's hashed chunks, or an
-        // already-open page from that deployment fails its next lazy
-        // import with "Failed to fetch dynamically imported module"
-        // (BUGS F-12). Browser quota eviction is the backstop; the
-        // ErrorBlock stale-chunk recovery covers any remaining skew.
-        cleanupOutdatedCaches: false,
       },
     }),
+    precacheBudget(),
   ],
   define: {
     __FOLIO_VERSION__: JSON.stringify(version),
@@ -160,6 +188,36 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
-    environment: 'jsdom',
+    // Default to node: only real-DOM files pay jsdom spin-up (~3s each).
+    // 17/58 files already carry `// @vitest-environment node`; this ratifies it.
+    environment: 'node',
+    environmentMatchGlobs: [
+      ['src/**/*.tsx', 'jsdom'],
+      ['src/pwa/updateManager.test.ts', 'jsdom'],
+      ['src/pwa/installPrompt.test.ts', 'jsdom'],
+      // renderHook / testing-library / window-document tests (still .test.ts)
+      ['src/studio/tools/scan/useScanicProcessor.test.ts', 'jsdom'],
+      ['src/studio/tools/useImagePages.test.ts', 'jsdom'],
+      ['src/studio/hooks/usePageThumbs.test.ts', 'jsdom'],
+      ['src/studio/hooks/usePdfFiles.test.ts', 'jsdom'],
+      ['src/studio/services/folio.handoff.test.ts', 'jsdom'],
+      ['src/studio/tools/ImagesTool.test.ts', 'jsdom'],
+      ['src/rendering/PdfJsRenderEngine.test.ts', 'jsdom'],
+      ['src/rendering/thumbnailEngine.test.ts', 'jsdom'],
+      // Bare-DOM globals without a dot (missed by the first audit, caught by CI #5):
+      // folio.test.ts uses window.devicePixelRatio, imageImport uses
+      // HTMLCanvasElement, imagePrepare spies on document.createElement.
+      ['src/studio/services/folio.test.ts', 'jsdom'],
+      ['src/studio/tools/imageImport.test.ts', 'jsdom'],
+      ['src/studio/tools/imagePrepare.test.ts', 'jsdom'],
+    ],
+    // 1GB box: single fork worker avoids OOM (threads + parallel files blew swap).
+    // GitHub Actions runs parallel across all cores; the VPS stays OOM-safe.
+    pool: 'forks',
+    ...(isCI ? {} : { poolOptions: { forks: { minForks: 1, maxForks: 1 } } }),
+    isolate: true,
+    fileParallelism: isCI,
+    css: false,
+    testTimeout: 10000,
   },
 });

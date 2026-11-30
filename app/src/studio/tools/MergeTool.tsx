@@ -175,7 +175,17 @@ const MergeRow = memo(function MergeRow({
 /* ------------------------------------------------------------------ */
 
 export default function MergeTool() {
-  const { files, setFiles, addFiles, remove, clear, notice, error: filesError } = usePdfFiles();
+  const {
+    files,
+    setFiles,
+    addFiles,
+    remove,
+    clear,
+    notice,
+    opening,
+    error: filesError,
+  } = usePdfFiles(100 * 1024 * 1024);
+  const moreInputRef = useRef<HTMLInputElement>(null);
   const [working, setWorking] = useState(false);
   const [done, setDone] = useState<{
     outputs: StudioOutput[];
@@ -321,6 +331,7 @@ export default function MergeTool() {
         </p>
       )}
 
+      {opening && <p role="status">Opening PDFs…</p>}
       {files.length === 0 ? (
         <DropZone
           accept="application/pdf"
@@ -340,6 +351,7 @@ export default function MergeTool() {
             </p>
             <button
               onClick={handleClear}
+              disabled={working}
               className="text-xs text-ink-400 hover:text-red-500 dark:text-ink-300 transition-colors px-3 min-h-[44px] rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60"
             >
               Clear all
@@ -357,33 +369,36 @@ export default function MergeTool() {
           {/* Stable id values: framer-motion diffs values by identity —
               object values break reorder after any state refresh that
               rebuilds handles; ids survive it. */}
-          <Reorder.Group
-            axis="y"
-            values={files.map((f) => f.id)}
-            onReorder={(ids) => {
-              setFiles((prev) => {
-                const byId = new Map(prev.map((f) => [f.id, f] as const));
-                return ids
-                  .map((id) => byId.get(id))
-                  .filter((f): f is (typeof prev)[number] => f !== undefined);
-              });
-            }}
-            className="flex flex-col gap-2 mb-6"
-          >
-            {files.map((f, i) => (
-              <MergeDragRow
-                key={f.id}
-                file={f}
-                index={i}
-                onRemove={handleRemove}
-                onMoveKey={moveFileKey}
-              />
-            ))}
-          </Reorder.Group>
+          <fieldset disabled={working}>
+            <Reorder.Group
+              axis="y"
+              values={files.map((f) => f.id)}
+              onReorder={(ids) => {
+                if (working) return;
+                setFiles((prev) => {
+                  const byId = new Map(prev.map((f) => [f.id, f] as const));
+                  return ids
+                    .map((id) => byId.get(id))
+                    .filter((f): f is (typeof prev)[number] => f !== undefined);
+                });
+              }}
+              className="flex flex-col gap-2 mb-6"
+            >
+              {files.map((f, i) => (
+                <MergeDragRow
+                  key={f.id}
+                  file={f}
+                  index={i}
+                  onRemove={handleRemove}
+                  onMoveKey={moveFileKey}
+                />
+              ))}
+            </Reorder.Group>
+          </fieldset>
 
           {/* actions */}
           <div className="flex items-center gap-3">
-            <Button onClick={onMerge} disabled={files.length < 2 || working}>
+            <Button onClick={onMerge} disabled={files.length < 2 || working || opening}>
               {working ? (
                 'Merging…'
               ) : (
@@ -409,21 +424,29 @@ export default function MergeTool() {
                 Cancel
               </Button>
             ) : (
-              <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-brass-500/40 dark:border-brass-400/30 text-ink-600 dark:text-paper-100 px-5 py-2.5 text-sm font-medium hover:bg-brass-400/[0.07] hover:border-brass-400/60 transition-colors">
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+              <>
+                <button
+                  type="button"
+                  disabled={opening}
+                  onClick={() => moreInputRef.current?.click()}
+                  className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-brass-500/40 dark:border-brass-400/30 text-ink-600 dark:text-paper-100 px-5 py-2.5 text-sm font-medium hover:bg-brass-400/[0.07] hover:border-brass-400/60 transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60"
                 >
-                  <path d="M12 5v14M5 12h14" />
-                </svg>
-                Add more
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                  Add more
+                </button>
                 <input
+                  ref={moreInputRef}
                   type="file"
                   accept="application/pdf"
                   multiple
@@ -434,7 +457,7 @@ export default function MergeTool() {
                     e.target.value = '';
                   }}
                 />
-              </label>
+              </>
             )}
           </div>
 

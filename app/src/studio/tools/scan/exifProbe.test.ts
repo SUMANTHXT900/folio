@@ -63,32 +63,35 @@ function jpegWithApp1(payload: number[]): Uint8Array {
 }
 
 describe('readExifOrientationBytes', () => {
-  it('reads a little-endian orientation tag (6)', () => {
-    expect(readExifOrientationBytes(jpegWithApp1(exifPayload(true, 6)))).toEqual({
+  it.each([
+    {
+      name: 'little-endian orientation tag (6)',
+      little: true,
       orientation: 6,
-      hasExif: true,
-    });
-  });
-
-  it('reads a big-endian orientation tag (3)', () => {
-    expect(readExifOrientationBytes(jpegWithApp1(exifPayload(false, 3)))).toEqual({
+      expected: { orientation: 6, hasExif: true },
+    },
+    {
+      name: 'big-endian orientation tag (3)',
+      little: false,
       orientation: 3,
-      hasExif: true,
-    });
-  });
-
-  it('reports Exif-without-tag as unknown orientation (never a rotation instruction)', () => {
-    expect(readExifOrientationBytes(jpegWithApp1(exifPayload(true, null)))).toEqual({
+      expected: { orientation: 3, hasExif: true },
+    },
+    {
+      name: 'Exif-without-tag as unknown orientation (never a rotation instruction)',
+      little: true,
       orientation: null,
-      hasExif: true,
-    });
-  });
-
-  it('rejects an out-of-range tag value instead of reporting it', () => {
-    expect(readExifOrientationBytes(jpegWithApp1(exifPayload(true, 9)))).toEqual({
-      orientation: null,
-      hasExif: true,
-    });
+      expected: { orientation: null, hasExif: true },
+    },
+    {
+      name: 'out-of-range tag value rejected instead of reported',
+      little: true,
+      orientation: 9,
+      expected: { orientation: null, hasExif: true },
+    },
+  ])('reads $name', ({ little, orientation, expected }) => {
+    expect(readExifOrientationBytes(jpegWithApp1(exifPayload(little, orientation)))).toEqual(
+      expected,
+    );
   });
 
   it('reports no EXIF for a bare JPEG', () => {

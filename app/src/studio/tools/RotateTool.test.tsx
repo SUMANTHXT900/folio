@@ -9,7 +9,7 @@
  * bytes by reference, engine untouched), grouped quarter-turn chaining
  * with render-load-free intermediates, mount intake, and back-to-edit.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../components/ContinueCard', () => {
@@ -203,23 +203,5 @@ describe('RotateTool pending-transfer intake', () => {
       ((prev: StudioDoc[]) => StudioDoc[]) | undefined;
     if (updater === undefined) throw new Error('expected a setFiles call');
     expect(updater([])).toEqual([claimed]);
-  });
-
-  it('releases a pending-claimed doc on unmount when the user backs out without running', async () => {
-    const claimed: StudioDoc = {
-      id: 'studio-9',
-      name: 'r-p1-2.pdf',
-      sizeBytes: 2,
-      pageCount: 2,
-    };
-    consumeMock.mockReturnValue(transfer([claimed]));
-    bytesMock.mockImplementation((id) => (id === claimed.id ? new Uint8Array([8, 8]) : undefined));
-    pdfFilesMock.files = [{ ...claimed }];
-
-    const { unmount } = render(<RotateTool />);
-    await screen.findByText(/Continued from Split/);
-
-    unmount();
-    await waitFor(() => expect(closeMock).toHaveBeenCalledWith(claimed.id));
   });
 });

@@ -78,14 +78,24 @@ describe('runReviewDetectionQueue', () => {
 
   it('rejects immediately without processing when already cancelled', async () => {
     const process = vi.fn(async () => undefined);
+    const spans: unknown[] = [];
+    const settles: unknown[] = [];
     await expect(
       runReviewDetectionQueue([1, 2, 3], {
         workerCount: 2,
         process,
         isCancelled: () => true,
+        onItemSpan: (span) => {
+          spans.push(span);
+        },
+        onSettle: (settle) => {
+          settles.push(settle);
+        },
       }),
     ).rejects.toMatchObject({ code: 'CANCELLED' });
     expect(process).not.toHaveBeenCalled();
+    expect(spans).toHaveLength(0);
+    expect(settles).toHaveLength(0);
   });
 
   it('propagates the first error without retrying the failed item', async () => {
@@ -148,20 +158,6 @@ describe('runReviewDetectionQueue item spans (measure-only)', () => {
     ).rejects.toThrow('detect boom');
     // Lane is serial: item 1 settled (span), item 2 started and failed (span).
     expect(collector.spans.map((span) => span.item)).toEqual([1, 2]);
-  });
-
-  it('reports no spans for items never started (already cancelled)', async () => {
-    const collector = createReviewSpanCollector<number>();
-    const process = vi.fn(async () => undefined);
-    await expect(
-      runReviewDetectionQueue([1, 2, 3], {
-        workerCount: 2,
-        process,
-        isCancelled: () => true,
-        onItemSpan: collector.onItemSpan,
-      }),
-    ).rejects.toMatchObject({ code: 'CANCELLED' });
-    expect(collector.spans).toHaveLength(0);
   });
 
   it('works without onItemSpan (additive opt, existing callers untouched)', async () => {
@@ -228,22 +224,5 @@ describe('runReviewDetectionQueue settle accounting (fail/cancel honesty)', () =
     ).rejects.toMatchObject({ code: 'CANCELLED' });
     expect(outcomes).toEqual(['completed', 'cancelled']);
     expect(progress).toEqual([[1, 2]]);
-  });
-
-  it('reports no settle for items never started (already cancelled)', async () => {
-    const settles: unknown[] = [];
-    const process = vi.fn(async () => undefined);
-    await expect(
-      runReviewDetectionQueue([1, 2, 3], {
-        workerCount: 2,
-        process,
-        isCancelled: () => true,
-        onSettle: (settle) => {
-          settles.push(settle);
-        },
-      }),
-    ).rejects.toMatchObject({ code: 'CANCELLED' });
-    expect(process).not.toHaveBeenCalled();
-    expect(settles).toHaveLength(0);
   });
 });

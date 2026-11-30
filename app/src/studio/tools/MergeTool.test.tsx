@@ -116,15 +116,14 @@ describe('MergeTool pending-transfer intake', () => {
     expect(openMock).not.toHaveBeenCalled();
   });
 
-  it('ignores an empty transfer', async () => {
+  it('ignores empty transfers and claimed docs whose bytes are already gone', async () => {
     consumeMock.mockReturnValue(transfer([]));
-    render(createElement(MergeTool));
+    const { unmount } = render(createElement(MergeTool));
 
     expect(await screen.findByText('Drop your PDFs here')).toBeTruthy();
     expect(screen.queryByText(/Continued from/)).toBeNull();
-  });
+    unmount();
 
-  it('ignores claimed docs whose bytes are already gone', async () => {
     consumeMock.mockReturnValue(transfer([doc()]));
     bytesMock.mockReturnValue(undefined);
     render(createElement(MergeTool));
@@ -315,9 +314,9 @@ describe('MergeTool completion handoff', () => {
     expect(screen.queryByTestId('continue-card')).toBeNull();
     expect(screen.getByText('2 files selected — ready to merge')).toBeTruthy();
 
-    // The run happened: unmount must not release the working inputs.
+    // After navigation the tool releases its working inputs.
     unmount();
     await new Promise((r) => setTimeout(r, 20));
-    expect(closeMock).not.toHaveBeenCalledWith(claimed.id);
+    expect(closeMock).toHaveBeenCalledWith(claimed.id);
   });
 });

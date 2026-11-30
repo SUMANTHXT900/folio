@@ -513,7 +513,7 @@ export class DefaultPdfThumbnailEngine implements PdfThumbnailEngine {
     // (concurrency-bounded internally), run strictly sequentially so peak
     // scheduling state stays window-sized. The returned array is
     // caller-owned (same contract as `generateThumbnails`).
-    const windows = pageWindows(open.pageCount, MAX_WINDOW_SIZE);
+    const windows = pageWindows(open.pageCount, options?.windowSize ?? MAX_WINDOW_SIZE);
     const total = open.pageCount;
     let cancelled = false;
     let cancelCurrent: (() => void) | undefined;

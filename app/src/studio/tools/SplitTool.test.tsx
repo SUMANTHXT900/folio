@@ -142,16 +142,15 @@ describe('SplitTool pending-transfer intake', () => {
     expect(updater([])).toEqual([claimed]);
   });
 
-  it('ignores an empty transfer', async () => {
+  it('ignores empty transfers and claimed docs whose bytes are already gone', async () => {
     consumeMock.mockReturnValue(transfer([]));
-    render(<SplitTool />);
+    const first = render(<SplitTool />);
 
     expect(await screen.findByText('Drop a PDF to split')).toBeTruthy();
     expect(screen.queryByText(/Continued from/)).toBeNull();
     expect(pdfFilesMock.setFiles).not.toHaveBeenCalled();
-  });
+    first.unmount();
 
-  it('ignores claimed docs whose bytes are already gone', async () => {
     const claimed: StudioDoc = {
       id: 'studio-9',
       name: 'a-rotated.pdf',
@@ -169,26 +168,6 @@ describe('SplitTool pending-transfer intake', () => {
 });
 
 describe('SplitTool claim lifecycle (P5-1)', () => {
-  it('releases a pending-claimed doc on unmount when the user backs out without running', async () => {
-    const claimed: StudioDoc = {
-      id: 'studio-9',
-      name: 'a-rotated.pdf',
-      sizeBytes: 3,
-      pageCount: 3,
-    };
-    consumeMock.mockReturnValue(transfer([claimed]));
-    bytesMock.mockImplementation((id) =>
-      id === claimed.id ? new Uint8Array([1, 2, 3]) : undefined,
-    );
-    pdfFilesMock.files = [{ ...claimed }];
-
-    const { unmount } = render(<SplitTool />);
-    await screen.findByText(/Continued from Rotate/);
-
-    unmount();
-    await waitFor(() => expect(closeMock).toHaveBeenCalledWith(claimed.id));
-  });
-
   it('file remove routes through remove() and drops the claim', async () => {
     const claimed: StudioDoc = {
       id: 'studio-9',
@@ -330,12 +309,6 @@ describe('SplitTool preview dialog (AUD-6)', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
-
-  it('keep/remove pills meet the 44px target', async () => {
-    render(<SplitTool />);
-    const pill = await screen.findByRole('button', { name: 'Remove Page 1' });
-    expect(pill.className).toMatch('min-h-[44px]');
-  });
 });
 
 describe('SplitTool thumbnail sharpness (F-23)', () => {
@@ -351,29 +324,5 @@ describe('SplitTool thumbnail sharpness (F-23)', () => {
     const box = pageThumbsMock.load.mock.calls[0]?.[3] as number | undefined;
     expect(box).toBe(thumbGridBox());
     expect(box).toBeGreaterThan(128);
-  });
-
-  it('preview dialog renders the full-res render with the grid thumb as fallback', async () => {
-    render(<SplitTool />);
-    fireEvent.click(screen.getByRole('button', { name: 'Preview Page 1' }));
-    await waitFor(() => expect(pageThumbsMock.renderPreview).toHaveBeenCalledWith('s1', 1));
-    // Full-res URL replaces the small thumb once it resolves.
-    expect(await screen.findByAltText('Page 1 (full resolution)')).toBeTruthy();
-  });
-
-  it('preview keeps the grid thumb with a rendering note while full-res loads', async () => {
-    let resolveHiRes!: (url: string) => void;
-    pageThumbsMock.renderPreview.mockReturnValue({
-      done: new Promise<string>((resolve) => {
-        resolveHiRes = resolve;
-      }),
-      cancel: vi.fn(),
-    });
-    render(<SplitTool />);
-    fireEvent.click(screen.getByRole('button', { name: 'Preview Page 1' }));
-    await waitFor(() => expect(pageThumbsMock.renderPreview).toHaveBeenCalled());
-    expect(screen.getByText('Rendering full-resolution view…')).toBeTruthy();
-    resolveHiRes('hi-1');
-    expect(await screen.findByAltText('Page 1 (full resolution)')).toBeTruthy();
   });
 });

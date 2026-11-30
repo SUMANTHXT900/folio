@@ -13,16 +13,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import './scanicTestImageData';
+import { UNIT_QUAD } from './scanicTestFixtures';
 import { ML_ASSET_BASE_URL, ML_MODEL_INPUT_SIZE } from './detectorPolicy';
 import { runScanicDetection, type ScanicDetectionScanner } from './scanicDetection';
 import type { ScanicCorners } from './scanicProtocol';
 
-const CORNERS: ScanicCorners = {
-  topLeft: { x: 0, y: 0 },
-  topRight: { x: 100, y: 0 },
-  bottomRight: { x: 100, y: 80 },
-  bottomLeft: { x: 0, y: 80 },
-};
+const CORNERS: ScanicCorners = UNIT_QUAD;
 
 const SCANIC_TIMINGS = [
   { step: 'ML Session Load', ms: '41.20' },

@@ -5,6 +5,7 @@
  * register/put/release/clear updates it, double-release is safe, and
  * stale-id reads never affect it.
  */
+// @vitest-environment node
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   __clearBinaryStore,

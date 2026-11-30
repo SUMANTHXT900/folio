@@ -11,7 +11,7 @@ use crate::processing::pdf::core::document::PdfDocument;
 /// the input while parsing; bounding the bytes up front keeps pathological
 /// inputs from exhausting mobile (WASM) memory mid-parse. Also bounds the
 /// combined merge input (see `pdf.merge`).
-pub(crate) const MAX_PDF_BYTES: usize = 100 * 1024 * 1024;
+pub const MAX_PDF_BYTES: usize = 100 * 1024 * 1024;
 
 /// Maximum accepted page count (10 000). Page-tree walks and per-page
 /// operations scale with this; the ceiling keeps them proportionate to

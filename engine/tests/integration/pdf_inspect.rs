@@ -6,8 +6,7 @@
 //! fixtures in `common`. The real-world `test pdfs/` corpus is never
 //! touched here.
 
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use folio_engine::core::error::ErrorCode;
 use folio_engine::core::result::CompletionStatus;

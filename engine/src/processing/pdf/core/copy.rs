@@ -573,50 +573,6 @@ mod tests {
     }
 
     #[test]
-    fn copies_subset_in_requested_order() {
-        let mut out = copy_fixture(
-            &fixtures::pdf_spec(
-                "1.7",
-                vec![
-                    (612.0, 792.0, None),
-                    (595.0, 842.0, Some(90)),
-                    (420.0, 595.0, Some(180)),
-                ],
-                None,
-            ),
-            &[3, 1],
-        );
-        let reparsed = reparse(&mut out);
-        assert_eq!(reparsed.page_count(), 2);
-        let first = reparsed.page_geometry(1).expect("page 1");
-        assert!((first.width_pt - 420.0).abs() < f64::EPSILON);
-        assert_eq!(first.rotation_deg, 180);
-        let second = reparsed.page_geometry(2).expect("page 2");
-        assert!((second.width_pt - 612.0).abs() < f64::EPSILON);
-        assert_eq!(second.rotation_deg, 0);
-    }
-
-    #[test]
-    fn duplicates_produce_independent_pages() {
-        let mut out = copy_fixture(
-            &fixtures::pdf_spec(
-                "1.7",
-                vec![(612.0, 792.0, None), (595.0, 842.0, Some(90))],
-                None,
-            ),
-            &[2, 2, 1],
-        );
-        let reparsed = reparse(&mut out);
-        assert_eq!(reparsed.page_count(), 3);
-        for n in 1..=3 {
-            reparsed.page_geometry(n).expect("page readable");
-        }
-        assert_eq!(reparsed.page_geometry(1).expect("p1").rotation_deg, 90);
-        assert_eq!(reparsed.page_geometry(2).expect("p2").rotation_deg, 90);
-        assert_eq!(reparsed.page_geometry(3).expect("p3").rotation_deg, 0);
-    }
-
-    #[test]
     fn shares_immutable_objects_across_distinct_pages() {
         // Both text pages share one font object; extraction must copy it
         // exactly once (previously once per page), while each page keeps

@@ -1,0 +1,163 @@
+name: Production release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'engine/**'
+      - 'wasm/**'
+      - 'scripts/**'
+      - '.github/workflows/deploy-prod.yml'
+      - '!**/*.md'
+      - '!docs/**'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Release guards (version/CHANGELOG/README)
+        run: node scripts/check-release-guards.mjs
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - run: npm ci --ignore-scripts
+        working-directory: app
+
+      - run: node ../scripts/verify-vendor.mjs
+        working-directory: app
+
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: app
+
+      - name: Restore wasm/pkg cache
+        id: wasm-cache
+        uses: actions/cache@v5
+        with:
+          path: wasm/pkg
+          key: wasm-pkg-${{ runner.os }}-${{ hashFiles('engine/**', 'wasm/**') }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            engine
+            wasm
+
+      - name: Build WASM on cache miss
+        if: steps.wasm-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          # Prebuilt wasm-pack release tarball (~3s) — never `cargo install` from source.
+          WASM_PACK_VERSION=0.13.1
+          TOOL_DIR="$RUNNER_TEMP/wasm-pack"
+          mkdir -p "$TOOL_DIR"
+          curl -fsSL -o "$TOOL_DIR/wasm-pack.tar.gz" \
+            "https://github.com/rustwasm/wasm-pack/releases/download/v${WASM_PACK_VERSION}/wasm-pack-v${WASM_PACK_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          tar -xzf "$TOOL_DIR/wasm-pack.tar.gz" -C "$TOOL_DIR" --strip-components=1
+          # $GITHUB_PATH only affects LATER steps — export for THIS shell too,
+          # then prove the binary resolves before anything calls it.
+          export PATH="$TOOL_DIR:$PATH"
+          echo "$TOOL_DIR" >> "$GITHUB_PATH"
+          wasm-pack --version
+          rustup target add wasm32-unknown-unknown
+          (cd app && npm run build:wasm)
+        working-directory: .
+
+      - name: Full Rust tests
+        run: cargo test --locked --manifest-path engine/Cargo.toml
+        working-directory: .
+
+      - run: npm run typecheck
+        working-directory: app
+
+      - run: npm run lint
+        working-directory: app
+
+      - run: npm test
+        working-directory: app
+
+      - name: Build + full E2E
+        run: |
+          set -euo pipefail
+          npx vite build
+          # Direct binary path (no npx wrapper): kill $PREVIEW_PID must
+          # terminate Vite itself, not an orphaned npx parent process.
+          ./node_modules/.bin/vite preview --port 5199 --strictPort --host 127.0.0.1 &
+          PREVIEW_PID=$!
+          trap 'kill $PREVIEW_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5199 >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:5199 >/dev/null
+          # Fail fast with a clear diagnostic if no Chrome binary is present
+          # (resolveChromePath checks CHROME_PATH, then Linux candidates).
+          node --input-type=module -e "import { resolveChromePath } from './e2e/corpus.mjs'; console.log('Chrome:', resolveChromePath())"
+          CI=true node e2e/studio.e2e.mjs --dev http://127.0.0.1:5199
+          kill $PREVIEW_PID 2>/dev/null || true
+          trap - EXIT
+        working-directory: app
+
+      - name: Upload dist artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: folio-dist
+          path: app/dist
+          retention-days: 30
+
+  deploy:
+    name: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: verify
+    environment: production
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - run: npm ci --ignore-scripts
+        working-directory: app
+
+      - name: Download dist artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: folio-dist
+          path: app/dist
+
+      - name: Deploy to production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler pages deploy dist --project-name folio-pdf --branch main
+        working-directory: app
+
+      - name: Post-deploy verification
+        run: |
+          set -euo pipefail
+          # Brief settle for CDN propagation, then verify security headers
+          # (header checks are bundle-independent, so propagation lag on the
+          # new assets can never fail this step).
+          sleep 5
+          node scripts/check-headers.mjs https://folio-pdf.pages.dev
+        working-directory: .

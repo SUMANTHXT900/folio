@@ -82,7 +82,7 @@ type DateKey = (typeof DATE_FIELDS)[number]['key'];
  * custom keys (both unsupported by the engine, by design).
  */
 export default function MetadataTool() {
-  const { files, setFiles, addFiles, remove, error: filesError } = usePdfFiles();
+  const { files, setFiles, addFiles, remove, opening, error: filesError } = usePdfFiles();
   const file = files[0] ?? null;
   const [meta, setMeta] = useState<DocumentMetadataData | null>(null);
   const [reading, setReading] = useState(false);
@@ -94,6 +94,7 @@ export default function MetadataTool() {
     durationMs: number;
   } | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [fraction, setFraction] = useState<number | null>(null);
   const [stage, setStage] = useState<string | null>(null);
   const [texts, setTexts] = useState<Record<TextKey, string>>({
@@ -110,6 +111,7 @@ export default function MetadataTool() {
     modificationDate: '',
   });
   const jobRef = useRef<StudioJob | null>(null);
+  const fileGenerationRef = useRef(0);
   // Shared pending-transfer intake (claim + gen-guarded back-out release).
   const { claimedRef, ranRef, continuedFrom } = usePendingTransfer(setFiles, 'single');
 
@@ -117,10 +119,18 @@ export default function MetadataTool() {
   useCancelOnUnmount(jobRef);
 
   useEffect(() => {
+    const generation = ++fileGenerationRef.current;
+    setPreviewError(null);
     setMeta(null);
+    setTexts({ title: '', author: '', subject: '', keywords: '', creator: '', producer: '' });
+    setDates({ creationDate: '', modificationDate: '' });
+    setClears({});
     setDone(null);
     setError(null);
-    if (!file) return;
+    if (!file)
+      return () => {
+        if (fileGenerationRef.current === generation) fileGenerationRef.current++;
+      };
     let cancelled = false;
     (async () => {
       setReading(true);
@@ -142,6 +152,7 @@ export default function MetadataTool() {
     })();
     return () => {
       cancelled = true;
+      if (fileGenerationRef.current === generation) fileGenerationRef.current++;
       void jobRef.current?.cancel();
     };
   }, [file]);
@@ -149,7 +160,9 @@ export default function MetadataTool() {
   const onSave = async () => {
     if (!file) return;
     ranRef.current = true;
+    const generation = fileGenerationRef.current;
     setWorking(true);
+    setPreviewError(null);
     setError(null);
     setDone(null);
     setFraction(null);
@@ -226,15 +239,33 @@ export default function MetadataTool() {
         durationMs: out.durationMs,
       });
       // Refresh the displayed properties from the written output.
-      const temp = await openStudioBytes(`reread:${name}`, first.bytes);
       try {
-        const reread = await runStudioOperation('pdf.read_metadata', [temp.id], {}).done;
-        const summary = reread.summary;
-        if (summary && 'metadata' in summary && !('pdfVersion' in summary)) {
-          setMeta(summary.metadata);
+        const temp = await openStudioBytes(`reread:${name}`, first.bytes);
+        try {
+          if (generation !== fileGenerationRef.current) return;
+          const rereadJob = runStudioOperation('pdf.read_metadata', [temp.id], {});
+          jobRef.current = rereadJob;
+          const reread = await rereadJob.done;
+          const summary = reread.summary;
+          if (
+            generation === fileGenerationRef.current &&
+            summary &&
+            'metadata' in summary &&
+            !('pdfVersion' in summary)
+          ) {
+            setMeta(summary.metadata);
+          }
+        } finally {
+          jobRef.current = null;
+          await closeStudioDoc(temp.id);
         }
-      } finally {
-        await closeStudioDoc(temp.id);
+      } catch {
+        // The saved output remains valid even if refreshing the preview fails.
+        if (generation === fileGenerationRef.current) {
+          setPreviewError(
+            'Saved successfully, but the displayed properties could not be refreshed.',
+          );
+        }
       }
     } catch (e) {
       jobRef.current = null;
@@ -296,6 +327,7 @@ export default function MetadataTool() {
         desc="Read and edit document properties — title, author, dates and more."
       />
 
+      {opening && <p role="status">Opening PDF…</p>}
       {filesError && (
         <p role="alert" className="mt-4 text-sm text-red-500">
           {filesError}
@@ -321,116 +353,118 @@ export default function MetadataTool() {
               — {continuedFrom.sourceName} is loaded below by reference (not re-uploaded).
             </p>
           )}
-          <FileChip
-            name={file.name}
-            size={file.sizeBytes}
-            onRemove={() => {
-              // P5-1 class: removal goes through `remove` (frees bytes,
-              // the rendering document, and URLs) — never a bare state reset.
-              claimedRef.current = claimedRef.current.filter((d) => d.id !== file.id);
-              remove(file.id);
-              setDone(null);
-              setMeta(null);
-              setError(null);
-            }}
-          />
+          <fieldset disabled={working}>
+            <FileChip
+              name={file.name}
+              size={file.sizeBytes}
+              onRemove={() => {
+                // P5-1 class: removal goes through `remove` (frees bytes,
+                // the rendering document, and URLs) — never a bare state reset.
+                claimedRef.current = claimedRef.current.filter((d) => d.id !== file.id);
+                remove(file.id);
+                setDone(null);
+                setMeta(null);
+                setError(null);
+              }}
+            />
 
-          <Card>
-            <p className="text-sm font-medium text-ink-700 dark:text-paper-100 mb-3">
-              Current properties
-            </p>
-            {reading ? (
-              <div className="flex items-center gap-2 text-sm text-ink-400 dark:text-ink-300">
-                <Spinner /> Reading…
-              </div>
-            ) : meta ? (
-              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
-                {rows.map(([label, value]) => (
-                  <div
-                    key={label}
-                    className="flex justify-between gap-2 border-b border-paper-200/60 dark:border-ink-800/60 py-1"
-                  >
-                    <dt className="text-ink-400 dark:text-ink-300 shrink-0">{label}</dt>
-                    <dd
-                      className="truncate text-right text-ink-900 dark:text-paper-100"
-                      title={value}
+            {previewError && <p role="status">{previewError}</p>}
+            <Card>
+              <p className="text-sm font-medium text-ink-700 dark:text-paper-100 mb-3">
+                Current properties
+              </p>
+              {reading ? (
+                <div className="flex items-center gap-2 text-sm text-ink-400 dark:text-ink-300">
+                  <Spinner /> Reading…
+                </div>
+              ) : meta ? (
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+                  {rows.map(([label, value]) => (
+                    <div
+                      key={label}
+                      className="flex justify-between gap-2 border-b border-paper-200/60 dark:border-ink-800/60 py-1"
                     >
-                      {value}
-                    </dd>
+                      <dt className="text-ink-400 dark:text-ink-300 shrink-0">{label}</dt>
+                      <dd
+                        className="truncate text-right text-ink-900 dark:text-paper-100"
+                        title={value}
+                      >
+                        {value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : (
+                <p className="text-xs text-ink-400 dark:text-ink-300">No metadata yet.</p>
+              )}
+            </Card>
+
+            <Card>
+              <p className="text-sm font-medium text-ink-700 dark:text-paper-100 mb-1">
+                Edit properties
+              </p>
+              <p className="text-xs text-ink-400 dark:text-ink-300 mb-3">
+                Blank means leave unchanged. To remove a value, tick Clear — empty values can’t be
+                saved. Dates use <span className="font-mono">YYYY-MM-DD HH:MM:SS +HHMM</span>.
+              </p>
+              <div className="space-y-2">
+                {TEXT_FIELDS.map(({ key, label }) => (
+                  <div key={key} className="flex items-end gap-2">
+                    <div className="flex-1">
+                      <label
+                        htmlFor={`studio-meta-${key}`}
+                        className="mb-1 block text-xs text-ink-400 dark:text-ink-300"
+                      >
+                        {label}
+                      </label>
+                      <input
+                        id={`studio-meta-${key}`}
+                        className="w-full rounded-xl border border-paper-300 dark:border-ink-700 bg-paper-50 dark:bg-ink-900 px-4 py-2 min-h-[44px] text-sm text-ink-900 dark:text-paper-100 outline-none focus:border-brass-400 focus-visible:ring-2 focus-visible:ring-brass-400/60 focus-visible:ring-offset-1 focus-visible:ring-offset-paper-50 dark:focus-visible:ring-offset-ink-900"
+                        value={texts[key]}
+                        maxLength={MAX_METADATA_TEXT_LENGTH}
+                        onChange={(e) => setTexts((p) => ({ ...p, [key]: e.target.value }))}
+                      />
+                    </div>
+                    <label className="flex shrink-0 items-center gap-1.5 min-h-[44px] px-2 text-xs text-ink-400 dark:text-ink-300">
+                      <input
+                        type="checkbox"
+                        checked={!!clears[key]}
+                        onChange={(e) => setClears((p) => ({ ...p, [key]: e.target.checked }))}
+                      />
+                      Clear
+                    </label>
                   </div>
                 ))}
-              </dl>
-            ) : (
-              <p className="text-xs text-ink-400 dark:text-ink-300">No metadata yet.</p>
-            )}
-          </Card>
-
-          <Card>
-            <p className="text-sm font-medium text-ink-700 dark:text-paper-100 mb-1">
-              Edit properties
-            </p>
-            <p className="text-xs text-ink-400 dark:text-ink-300 mb-3">
-              Blank means leave unchanged. To remove a value, tick Clear — empty values can’t be
-              saved. Dates use <span className="font-mono">YYYY-MM-DD HH:MM:SS +HHMM</span>.
-            </p>
-            <div className="space-y-2">
-              {TEXT_FIELDS.map(({ key, label }) => (
-                <div key={key} className="flex items-end gap-2">
-                  <div className="flex-1">
-                    <label
-                      htmlFor={`studio-meta-${key}`}
-                      className="mb-1 block text-xs text-ink-400 dark:text-ink-300"
-                    >
-                      {label}
+                {DATE_FIELDS.map(({ key, label }) => (
+                  <div key={key} className="flex items-end gap-2">
+                    <div className="flex-1">
+                      <label
+                        htmlFor={`studio-meta-${key}`}
+                        className="mb-1 block text-xs text-ink-400 dark:text-ink-300"
+                      >
+                        {label}
+                      </label>
+                      <input
+                        id={`studio-meta-${key}`}
+                        className="w-full rounded-xl border border-paper-300 dark:border-ink-700 bg-paper-50 dark:bg-ink-900 px-4 py-2 min-h-[44px] text-sm font-mono text-ink-900 dark:text-paper-100 outline-none focus:border-brass-400 focus-visible:ring-2 focus-visible:ring-brass-400/60 focus-visible:ring-offset-1 focus-visible:ring-offset-paper-50 dark:focus-visible:ring-offset-ink-900"
+                        value={dates[key]}
+                        placeholder="2026-01-23 09:30:00 +0530"
+                        onChange={(e) => setDates((p) => ({ ...p, [key]: e.target.value }))}
+                      />
+                    </div>
+                    <label className="flex shrink-0 items-center gap-1.5 min-h-[44px] px-2 text-xs text-ink-400 dark:text-ink-300">
+                      <input
+                        type="checkbox"
+                        checked={!!clears[key]}
+                        onChange={(e) => setClears((p) => ({ ...p, [key]: e.target.checked }))}
+                      />
+                      Clear
                     </label>
-                    <input
-                      id={`studio-meta-${key}`}
-                      className="w-full rounded-xl border border-paper-300 dark:border-ink-700 bg-paper-50 dark:bg-ink-900 px-4 py-2 min-h-[44px] text-sm text-ink-900 dark:text-paper-100 outline-none focus:border-brass-400 focus-visible:ring-2 focus-visible:ring-brass-400/60 focus-visible:ring-offset-1 focus-visible:ring-offset-paper-50 dark:focus-visible:ring-offset-ink-900"
-                      value={texts[key]}
-                      maxLength={MAX_METADATA_TEXT_LENGTH}
-                      onChange={(e) => setTexts((p) => ({ ...p, [key]: e.target.value }))}
-                    />
                   </div>
-                  <label className="flex shrink-0 items-center gap-1.5 min-h-[44px] px-2 text-xs text-ink-400 dark:text-ink-300">
-                    <input
-                      type="checkbox"
-                      checked={!!clears[key]}
-                      onChange={(e) => setClears((p) => ({ ...p, [key]: e.target.checked }))}
-                    />
-                    Clear
-                  </label>
-                </div>
-              ))}
-              {DATE_FIELDS.map(({ key, label }) => (
-                <div key={key} className="flex items-end gap-2">
-                  <div className="flex-1">
-                    <label
-                      htmlFor={`studio-meta-${key}`}
-                      className="mb-1 block text-xs text-ink-400 dark:text-ink-300"
-                    >
-                      {label}
-                    </label>
-                    <input
-                      id={`studio-meta-${key}`}
-                      className="w-full rounded-xl border border-paper-300 dark:border-ink-700 bg-paper-50 dark:bg-ink-900 px-4 py-2 min-h-[44px] text-sm font-mono text-ink-900 dark:text-paper-100 outline-none focus:border-brass-400 focus-visible:ring-2 focus-visible:ring-brass-400/60 focus-visible:ring-offset-1 focus-visible:ring-offset-paper-50 dark:focus-visible:ring-offset-ink-900"
-                      value={dates[key]}
-                      placeholder="2026-01-23 09:30:00 +0530"
-                      onChange={(e) => setDates((p) => ({ ...p, [key]: e.target.value }))}
-                    />
-                  </div>
-                  <label className="flex shrink-0 items-center gap-1.5 min-h-[44px] px-2 text-xs text-ink-400 dark:text-ink-300">
-                    <input
-                      type="checkbox"
-                      checked={!!clears[key]}
-                      onChange={(e) => setClears((p) => ({ ...p, [key]: e.target.checked }))}
-                    />
-                    Clear
-                  </label>
-                </div>
-              ))}
-            </div>
-          </Card>
-
+                ))}
+              </div>
+            </Card>
+          </fieldset>
           {!done && (
             <div className="flex items-center gap-3">
               <Button

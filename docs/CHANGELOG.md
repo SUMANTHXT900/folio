@@ -1,6 +1,23 @@
-# Folio — Changelog
+# Folio - Changelog
 
-Versions and dates below are verified against git history (`git log --format='%h %ad %s'`) and the About-page version tree. Where the About page and git disagree, both are noted honestly. The v1.2.x–v1.6.0 commits share one squash date (2026-08-23); that is how the history is recorded, not an error.
+Versions and dates below are verified against git history (`git log --format='%h %ad %s'`) and the About-page version tree. Where the About page and git disagree, both are noted honestly. The v1.2.x-v1.6.0 commits share one squash date (2026-08-23); that is how the history is recorded, not an error.
+
+## v1.12.11 - Slim About page: version tree removed, updater + build channel kept (`main` promotion, 2026-12-01)
+
+- The About page is one slim column: App updates card (version + build stamp + Update button) and Build channel card on top, Install card, one Private-by-design card, and a single-line footer. The version-tree timeline, the file-journey timeline, the standalone open-source card, and the coming-soon block are deleted (~370 lines removed).
+- `versionTreeVersion` stays exported for compatibility but nothing renders it; the two-entry `NotesPair` contract is unchanged and still asserted (14 About tests green after dropping the 2 version-tree gating tests).
+- Version bump: `app/package.json` + lockfile 1.12.10 → 1.12.11, README badge aligned. `RELEASE_NOTES`/`DEV_NOTES` each gain a v1.12.11 entry (append-only, nothing rewritten).
+- Verification: `check-release-guards` PASS v1.12.11; `tsc --noEmit`, eslint, prettier clean; About + InstallCard vitest 16/16; production `vite build` green.
+- Promoted `dev` → `main` for the production deploy; deploy verification (full E2E + header check) runs in CI via `deploy-prod.yml`.
+
+## v1.12.10 — About updates show the current and previous release only (`dev`, 2026-11-30)
+
+- The App updates card and the Build channel card render exactly two entries — the release you are on and the one before it — as a two-up pair (`NotesPair` in `About.tsx`). The expandable list of every shipped version is gone; older releases are one link away in `docs/CHANGELOG.md` (branch-aware: `main` on production, `dev` elsewhere).
+- Note dates render as dates (`Nov 30, 2026`) instead of raw ISO. The current entry keeps the brass hierarchy and full-strength copy; the previous entry is deliberately quieter so the pair reads "this is new, that is what you had".
+- `RELEASE_NOTES`/`DEV_NOTES` remain append-only data — nothing was deleted, only the rendered head changed. A release note and a dev wave were added for this version.
+- Version bump: `app/package.json` + lockfile 1.12.9 → 1.12.10 (also covers the 2026-11-30 audit fixes, which did not bump), README version badge aligned (was stale at 1.12.4).
+- Verification: `About` vitest 18/18 (new assertions: two entries only, older entries absent, no `<details>`, wave-list trimming, date formatting), full frontend suite 803/803 across 58 files, `tsc --noEmit`, eslint and prettier clean, production build 53 precache entries / 7845.34 KiB (offline budget 8053016 / 9437184). One build attempt aborted on this 1 GB host while a deploy ran in the same shell; an isolated rerun passed (146s) with identical precache numbers.
+- Deployed `dev` only: code `c50eda8` pushed to GitHub `dev`, Cloudflare Pages `folio-pdf --branch dev` deployment `e041c453` (`https://e041c453.folio-pdf.pages.dev`), alias `https://dev.folio-pdf.pages.dev` serving `/assets/index-qWYlBy-d.js` (v1.12.10) plus the new `About-Bxw0x-4R.js` chunk. Redeployed on user request as `57e2ac55` (same app code, `/assets/index-Chji2NQl.js`, `About-BFKDvqgb.js`); alias, version string and all security headers re-verified. `scripts/check-headers.mjs` passed all CSP/frame/referrer/permissions/HSTS checks. Main/production untouched; phone/desktop visual acceptance is the user's own playtest.
 
 ## v1.12.9 — Scanner review and crop detail (`dev`, 2026-11-14)
 

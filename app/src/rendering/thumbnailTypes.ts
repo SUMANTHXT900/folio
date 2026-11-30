@@ -58,6 +58,12 @@ export interface ThumbnailBatchOptions extends ThumbnailGenerateOptions {
    * while preserving ordering semantics.
    */
   onThumbnail?: (result: ThumbnailResult) => void;
+  /**
+   * Window size for whole-document paging. Default `MAX_WINDOW_SIZE`.
+   * Test-only knob: lets the window/eviction/atomic-failure contract be
+   * verified with small counts instead of 500-page fixtures.
+   */
+  windowSize?: number;
 }
 
 /** Useful geometry/result of one thumbnail. Bitmap stays on the caller-owned canvas. */

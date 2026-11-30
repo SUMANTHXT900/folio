@@ -12,7 +12,7 @@ vi.mock('../services/folio', () => ({
   closeStudioDoc: vi.fn(async () => undefined),
 }));
 
-import { openStudioDocs } from '../services/folio';
+import { closeStudioDoc, openStudioDocs } from '../services/folio';
 import { usePdfFiles } from './usePdfFiles';
 import type { StudioDoc } from './usePdfFiles';
 
@@ -99,5 +99,47 @@ describe('usePdfFiles 150MB gate', () => {
 
     expect(result.current.error).toBe('That file is not a readable PDF.');
     expect((result.current.errorDetail as { code?: string } | null)?.code).toBe('INVALID_DOCUMENT');
+  });
+});
+
+describe('document ownership', () => {
+  it('closes a late open after clear and does not restore the file', async () => {
+    let resolve!: (docs: StudioDoc[]) => void;
+    openMock.mockReturnValueOnce(
+      new Promise((r) => {
+        resolve = r;
+      }),
+    );
+    const { result } = renderHook(() => usePdfFiles());
+    let opening!: Promise<void>;
+    act(() => {
+      opening = result.current.addFiles([sizedPdf('late.pdf', 10)]);
+    });
+    act(() => result.current.clear());
+    await act(async () => {
+      resolve([doc('late', 10)]);
+      await opening;
+    });
+    expect(result.current.files).toEqual([]);
+    expect(closeStudioDoc).toHaveBeenCalledWith('late');
+  });
+
+  it('closes documents after unmount, including after an operation', async () => {
+    const { result, unmount } = renderHook(() => usePdfFiles());
+    await act(async () => {
+      await result.current.addFiles([sizedPdf('a.pdf', 10)]);
+    });
+    unmount();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(closeStudioDoc).toHaveBeenCalledWith('studio-0');
+  });
+
+  it('enforces the merge budget before reading', async () => {
+    const { result } = renderHook(() => usePdfFiles(100 * 1024 * 1024));
+    await act(async () => {
+      await result.current.addFiles([sizedPdf('a.pdf', 101 * 1024 * 1024)]);
+    });
+    expect(openMock).not.toHaveBeenCalled();
+    expect(result.current.error).toMatch(/100MB/);
   });
 });

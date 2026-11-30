@@ -64,7 +64,7 @@ export interface ParsedMetadataDate {
  * Parses a metadata date as `YYYY-MM-DD HH:MM:SS +HHMM`
  * (e.g. `2026-01-23 09:30:00 +0530`; `Z` may replace the offset for
  * UTC). Ranges mirror the engine (`PdfDate::new` revalidates anyway):
- * month 1–12, day 1–31, hour 0–23, minute/second 0–59, offset ±23:59.
+ * valid Gregorian calendar day, hour 0–23, minute/second 0–59, offset ±23:59.
  */
 export function parseMetadataDate(
   text: string,
@@ -85,12 +85,14 @@ export function parseMetadataDate(
   const minute = Number.parseInt(minuteText, 10);
   const second = Number.parseInt(secondText, 10);
   let tzOffsetMinutes: number;
+  let zoneHour = 0;
+  let zoneMinute = 0;
   if (zoneText === 'Z') {
     tzOffsetMinutes = 0;
   } else {
     const sign = zoneText[0] === '-' ? -1 : 1;
-    const zoneHour = Number.parseInt(zoneText.slice(1, 3), 10);
-    const zoneMinute = Number.parseInt(zoneText.slice(3, 5), 10);
+    zoneHour = Number.parseInt(zoneText.slice(1, 3), 10);
+    zoneMinute = Number.parseInt(zoneText.slice(3, 5), 10);
     tzOffsetMinutes = sign * (zoneHour * 60 + zoneMinute);
   }
   const range = (label: string, value: number, min: number, max: number): string | null =>
@@ -98,11 +100,30 @@ export function parseMetadataDate(
   const problems = [
     range('year', year, 1, 9999),
     range('month', month, 1, 12),
-    range('day', day, 1, 31),
+    range(
+      'day',
+      day,
+      1,
+      [
+        31,
+        year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28,
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+      ][month - 1] ?? 31,
+    ),
     range('hour', hour, 0, 23),
     range('minute', minute, 0, 59),
     range('second', second, 0, 59),
-    range('offset', tzOffsetMinutes, -1439, 1439),
+    range('offset hour', zoneHour, 0, 23),
+    range('offset minute', zoneMinute, 0, 59),
   ].filter((problem): problem is string => problem !== null);
   if (problems.length > 0) {
     return { ok: false, error: problems[0] };
