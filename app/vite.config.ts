@@ -203,6 +203,12 @@ export default defineConfig({
       ['src/studio/tools/ImagesTool.test.ts', 'jsdom'],
       ['src/rendering/PdfJsRenderEngine.test.ts', 'jsdom'],
       ['src/rendering/thumbnailEngine.test.ts', 'jsdom'],
+      // Bare-DOM globals without a dot (missed by the first audit, caught by CI #5):
+      // folio.test.ts uses window.devicePixelRatio, imageImport uses
+      // HTMLCanvasElement, imagePrepare spies on document.createElement.
+      ['src/studio/services/folio.test.ts', 'jsdom'],
+      ['src/studio/tools/imageImport.test.ts', 'jsdom'],
+      ['src/studio/tools/imagePrepare.test.ts', 'jsdom'],
     ],
     // 1GB box: single fork worker avoids OOM (threads + parallel files blew swap).
     pool: 'forks',
