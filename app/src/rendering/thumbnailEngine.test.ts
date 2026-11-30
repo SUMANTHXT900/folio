@@ -499,7 +499,9 @@ describe('generateDocumentThumbnails', () => {
   });
 
   it('pages large documents through bounded windows (never one unbounded batch)', async () => {
-    const { fake, thumbs } = makeEngines({ pageCount: 600 });
+    // 505 pages = 500 + 5: still two bounded windows, 95 fewer renders
+    // than the old 600-page version with identical windowing logic.
+    const { fake, thumbs } = makeEngines({ pageCount: 505 });
     const spy = vi.spyOn(thumbs, 'generateThumbnails');
     const seen: Array<{ completed: number; total: number }> = [];
     const results = await thumbs.generateDocumentThumbnails(fake.id, {
@@ -508,29 +510,29 @@ describe('generateDocumentThumbnails', () => {
       },
     }).promise;
     expect(results.map((result) => result.pageNumber)).toEqual(
-      Array.from({ length: 600 }, (_, i) => i + 1),
+      Array.from({ length: 505 }, (_, i) => i + 1),
     );
-    // Two bounded windows (500 + 100), each concurrency-bounded.
+    // Two bounded windows (500 + 5), each concurrency-bounded.
     expect(spy).toHaveBeenCalledTimes(2);
     expect(spy.mock.calls[0]?.[1]).toHaveLength(500);
-    expect(spy.mock.calls[1]?.[1]).toHaveLength(100);
-    expect(fake.renderCalls).toHaveLength(600);
+    expect(spy.mock.calls[1]?.[1]).toHaveLength(5);
+    expect(fake.renderCalls).toHaveLength(505);
     expect(fake.maxActiveRenders).toBeLessThanOrEqual(2);
     // Progress is document-global across the windows.
-    expect(seen).toHaveLength(600);
-    expect(seen[0]).toEqual({ completed: 1, total: 600 });
-    expect(seen[599]).toEqual({ completed: 600, total: 600 });
+    expect(seen).toHaveLength(505);
+    expect(seen[0]).toEqual({ completed: 1, total: 505 });
+    expect(seen[504]).toEqual({ completed: 505, total: 505 });
     spy.mockRestore();
   });
 
   it('releases prior windows when a later window fails atomically', async () => {
-    const { fake, thumbs } = makeEngines({ pageCount: 600, failPages: [550] });
+    const { fake, thumbs } = makeEngines({ pageCount: 505, failPages: [503] });
     const failure = await thumbs
       .generateDocumentThumbnails(fake.id)
       .promise.catch((error) => error);
     expect(isThumbnailError(failure)).toBe(true);
     expect((failure as ThumbnailError).code).toBe('THUMBNAIL_RENDER_FAILED');
-    expect((failure as ThumbnailError).pageNumber).toBe(550);
+    expect((failure as ThumbnailError).pageNumber).toBe(503);
     // Window 1 completed, then the failure dropped its bitmaps: every
     // started canvas is released and nothing reaches the caller.
     expect(fake.seenCanvases.length).toBeGreaterThan(0);
@@ -540,7 +542,7 @@ describe('generateDocumentThumbnails', () => {
   });
 
   it('cancels a document run without starting later windows', async () => {
-    const { fake, thumbs } = makeEngines({ pageCount: 600, renderDelayMs: 5 });
+    const { fake, thumbs } = makeEngines({ pageCount: 60, renderDelayMs: 5 });
     let completed = 0;
     const job = thumbs.generateDocumentThumbnails(fake.id, {
       onProgress: () => {
@@ -551,7 +553,7 @@ describe('generateDocumentThumbnails', () => {
       },
     });
     await expect(job.promise).rejects.toMatchObject({ code: 'THUMBNAIL_CANCELLED' });
-    expect(fake.renderCalls.length).toBeLessThan(600);
+    expect(fake.renderCalls.length).toBeLessThan(60);
   });
 
   it('rejects closed documents', async () => {

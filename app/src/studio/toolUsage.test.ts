@@ -1,7 +1,39 @@
+// @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMostUsedId, recordToolOpen, TOOL_USAGE_KEY } from './toolUsage';
 
 const IDS = ['merge', 'split', 'rotate'];
+
+// Node has no DOM storage: minimal in-memory Storage so the pure
+// counter logic runs without a ~3s jsdom spin-up. toolUsage.ts only
+// touches `localStorage` behind a typeof guard, so this is faithful.
+class MemoryStorage {
+  private data = new Map<string, string>();
+  get length(): number {
+    return this.data.size;
+  }
+  key(index: number): string | null {
+    return [...this.data.keys()][index] ?? null;
+  }
+  getItem(key: string): string | null {
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.data.set(key, String(value));
+  }
+  removeItem(key: string): void {
+    this.data.delete(key);
+  }
+  clear(): void {
+    this.data.clear();
+  }
+}
+
+beforeEach(() => {
+  (globalThis as Record<string, unknown>).Storage ??= MemoryStorage as unknown as typeof Storage;
+  (globalThis as Record<string, unknown>).localStorage ??=
+    new MemoryStorage() as unknown as Storage;
+});
 
 function readRaw(): Record<string, { opens: number; lastOpened: number }> {
   return JSON.parse(localStorage.getItem(TOOL_USAGE_KEY) ?? '{}');

@@ -42,17 +42,22 @@ describe('validateScanicCorners', () => {
     ).not.toBeNull();
   });
 
-  it('rejects non-finite coordinates', () => {
-    expect(validateScanicCorners(corners({ topLeft: { x: Number.NaN, y: 0 } }))).not.toBeNull();
-    expect(
-      validateScanicCorners(corners({ topRight: { x: Number.POSITIVE_INFINITY, y: 0 } })),
-    ).not.toBeNull();
-    expect(
-      validateScanicCorners(corners({ bottomRight: { x: 100, y: Number.NEGATIVE_INFINITY } })),
-    ).not.toBeNull();
-    expect(
-      validateScanicCorners(corners({ bottomLeft: { x: '0' as unknown as number, y: 80 } })),
-    ).not.toBeNull();
+  it.each([
+    { name: 'NaN x', quad: () => corners({ topLeft: { x: Number.NaN, y: 0 } }) },
+    {
+      name: '+Infinity x',
+      quad: () => corners({ topRight: { x: Number.POSITIVE_INFINITY, y: 0 } }),
+    },
+    {
+      name: '-Infinity y',
+      quad: () => corners({ bottomRight: { x: 100, y: Number.NEGATIVE_INFINITY } }),
+    },
+    {
+      name: 'string x',
+      quad: () => corners({ bottomLeft: { x: '0' as unknown as number, y: 80 } }),
+    },
+  ])('rejects non-finite coordinates ($name)', ({ quad }) => {
+    expect(validateScanicCorners(quad())).not.toBeNull();
   });
 
   it('rejects collapsed quads (duplicate corners)', () => {

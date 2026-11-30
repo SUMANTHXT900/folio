@@ -9,6 +9,7 @@ import { createElement, StrictMode, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import './scanicTestImageData';
 import { useScanicProcessor, type ScanicProcessorOptions } from './useScanicProcessor';
+import { unitQuad } from './scanicTestFixtures';
 import type { ScanicClient } from './scanicClient';
 import type {
   ScanicCorners,
@@ -16,12 +17,11 @@ import type {
   ScanicDetectorKind,
 } from './scanicProtocol';
 
-const CORNERS: ScanicCorners = {
-  topLeft: { x: 0, y: 0 },
+const CORNERS: ScanicCorners = unitQuad({
   topRight: { x: 2, y: 0 },
   bottomRight: { x: 2, y: 2 },
   bottomLeft: { x: 0, y: 2 },
-};
+});
 
 interface FakeClientHarness {
   client: ScanicClient;

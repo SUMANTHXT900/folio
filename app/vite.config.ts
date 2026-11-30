@@ -187,6 +187,29 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
-    environment: 'jsdom',
+    // Default to node: only real-DOM files pay jsdom spin-up (~3s each).
+    // 17/58 files already carry `// @vitest-environment node`; this ratifies it.
+    environment: 'node',
+    environmentMatchGlobs: [
+      ['src/**/*.tsx', 'jsdom'],
+      ['src/pwa/updateManager.test.ts', 'jsdom'],
+      ['src/pwa/installPrompt.test.ts', 'jsdom'],
+      // renderHook / testing-library / window-document tests (still .test.ts)
+      ['src/studio/tools/scan/useScanicProcessor.test.ts', 'jsdom'],
+      ['src/studio/tools/useImagePages.test.ts', 'jsdom'],
+      ['src/studio/hooks/usePageThumbs.test.ts', 'jsdom'],
+      ['src/studio/hooks/usePdfFiles.test.ts', 'jsdom'],
+      ['src/studio/services/folio.handoff.test.ts', 'jsdom'],
+      ['src/studio/tools/ImagesTool.test.ts', 'jsdom'],
+      ['src/rendering/PdfJsRenderEngine.test.ts', 'jsdom'],
+      ['src/rendering/thumbnailEngine.test.ts', 'jsdom'],
+    ],
+    // 1GB box: single fork worker avoids OOM (threads + parallel files blew swap).
+    pool: 'forks',
+    poolOptions: { forks: { minForks: 1, maxForks: 1 } },
+    isolate: true,
+    fileParallelism: false,
+    css: false,
+    testTimeout: 10000,
   },
 });

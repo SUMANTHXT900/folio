@@ -142,53 +142,50 @@ describe('resolveDetectionWorkerCount', () => {
     expect(policy.LOW_MEMORY_GB_THRESHOLD).toBe(2);
   });
 
-  it('collapses to 1 worker on low memory even with many cores', async () => {
+  it.each([
+    {
+      name: 'low memory even with many cores',
+      input: { hardwareConcurrency: 8, deviceMemory: 1 },
+      expected: 1,
+    },
+    {
+      name: 'low memory boundary',
+      input: { hardwareConcurrency: 12, deviceMemory: 2 },
+      expected: 1,
+    },
+    {
+      name: 'single page on 8 cores',
+      input: { hardwareConcurrency: 8, pageCount: 1 },
+      expected: 1,
+    },
+    {
+      name: 'single page on 4 cores',
+      input: { hardwareConcurrency: 4, pageCount: 1 },
+      expected: 1,
+    },
+    { name: 'mid-range 4 cores', input: { hardwareConcurrency: 4 }, expected: 2 },
+    {
+      name: 'mid-range 4 cores 4GB',
+      input: { hardwareConcurrency: 4, deviceMemory: 4 },
+      expected: 2,
+    },
+    { name: 'many-core 8', input: { hardwareConcurrency: 8 }, expected: 3 },
+    { name: 'many-core 12', input: { hardwareConcurrency: 12 }, expected: 3 },
+    { name: 'many-core 16 8GB', input: { hardwareConcurrency: 16, deviceMemory: 8 }, expected: 3 },
+    { name: 'low-CPU 2', input: { hardwareConcurrency: 2 }, expected: 1 },
+    { name: 'low-CPU 1', input: { hardwareConcurrency: 1 }, expected: 1 },
+    {
+      name: '1 still-queued of 8 (no over-provisioning)',
+      input: { hardwareConcurrency: 8, pageCount: 1 },
+      expected: 1,
+    },
+    {
+      name: 'full pending queue of 8',
+      input: { hardwareConcurrency: 8, pageCount: 8 },
+      expected: 3,
+    },
+  ])('resolves $expected worker(s): $name', async ({ input, expected }) => {
     const policy = await loadPolicy();
-    expect(policy.resolveDetectionWorkerCount({ hardwareConcurrency: 8, deviceMemory: 1 })).toBe(1);
-    expect(policy.resolveDetectionWorkerCount({ hardwareConcurrency: 12, deviceMemory: 2 })).toBe(
-      1,
-    );
-  });
-
-  it('collapses to 1 worker for a single page', async () => {
-    const policy = await loadPolicy();
-    expect(policy.resolveDetectionWorkerCount({ hardwareConcurrency: 8, pageCount: 1 })).toBe(1);
-    expect(policy.resolveDetectionWorkerCount({ hardwareConcurrency: 4, pageCount: 1 })).toBe(1);
-  });
-
-  it('resolves 2 workers on mid-range CPUs', async () => {
-    const policy = await loadPolicy();
-    expect(policy.resolveDetectionWorkerCount({ hardwareConcurrency: 4 })).toBe(2);
-    expect(policy.resolveDetectionWorkerCount({ hardwareConcurrency: 4, deviceMemory: 4 })).toBe(2);
-  });
-
-  it('resolves 3 workers on many-core CPUs', async () => {
-    const policy = await loadPolicy();
-    expect(policy.resolveDetectionWorkerCount({ hardwareConcurrency: 8 })).toBe(3);
-    expect(policy.resolveDetectionWorkerCount({ hardwareConcurrency: 12 })).toBe(3);
-    expect(policy.resolveDetectionWorkerCount({ hardwareConcurrency: 16, deviceMemory: 8 })).toBe(
-      3,
-    );
-  });
-
-  it('falls back to the CPU rule when device memory is unknown', async () => {
-    const policy = await loadPolicy();
-    expect(policy.resolveDetectionWorkerCount({ hardwareConcurrency: 8 })).toBe(3);
-    expect(policy.resolveDetectionWorkerCount({ hardwareConcurrency: 4 })).toBe(2);
-  });
-
-  it('collapses to 1 worker on low-CPU devices', async () => {
-    const policy = await loadPolicy();
-    expect(policy.resolveDetectionWorkerCount({ hardwareConcurrency: 2 })).toBe(1);
-    expect(policy.resolveDetectionWorkerCount({ hardwareConcurrency: 1 })).toBe(1);
-  });
-
-  it('sizes lanes from PENDING entries, not the total queue (no over-provisioning)', async () => {
-    const policy = await loadPolicy();
-    // Revisit with 1 still-queued page out of 8 total: 1 lane, even on a
-    // many-core device that would fan out for a full queue.
-    expect(policy.resolveDetectionWorkerCount({ hardwareConcurrency: 8, pageCount: 1 })).toBe(1);
-    // Full pending queue on the same device: full fan-out.
-    expect(policy.resolveDetectionWorkerCount({ hardwareConcurrency: 8, pageCount: 8 })).toBe(3);
+    expect(policy.resolveDetectionWorkerCount(input)).toBe(expected);
   });
 });

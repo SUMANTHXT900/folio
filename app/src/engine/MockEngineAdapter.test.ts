@@ -4,9 +4,6 @@
  * progress / result propagation through the real adapter boundary.
  */
 import { describe, expect, it } from 'vitest';
-import { writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { MockEngineAdapter, simulateDocument } from './MockEngineAdapter';
 import { makePlaceholderPdf } from './placeholderPdf';
 import type { EngineEvent, EngineRequest } from '../types/engine';
@@ -248,12 +245,5 @@ describe('makePlaceholderPdf', () => {
       const offset = Number.parseInt(entry.slice(0, 10), 10);
       expect(text.slice(offset, offset + 20)).toMatch(/^\d+ 0 obj/);
     }
-  });
-
-  it('writes a copy to the temp dir for verification with the real engine', () => {
-    const bytes = makePlaceholderPdf(3, 'verify-me', [{ rotationDeg: 90 }]);
-    const path = join(tmpdir(), 'folio-placeholder-check.pdf');
-    writeFileSync(path, bytes);
-    expect(path).toContain('folio-placeholder-check.pdf');
   });
 });

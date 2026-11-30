@@ -64,6 +64,12 @@ function card(): HTMLElement {
   return el;
 }
 
+function renderAbout(patch?: Record<string, unknown>, hostname = 'localhost'): void {
+  if (patch) setSnapshot(patch as Parameters<typeof setSnapshot>[0]);
+  stubHostname(hostname);
+  render(<About />);
+}
+
 beforeEach(() => {
   setSnapshot({
     phase: 'idle',
@@ -104,28 +110,31 @@ describe('UpdateCard structure', () => {
     expect(managerMock.applyUpdate).not.toHaveBeenCalled();
   });
 
-  it('names the checking state with a disabled button (no dead tap)', () => {
-    setSnapshot({
-      phase: 'checking',
-      checking: true,
-      statusText: 'Checking for updates…',
-      canCheck: false,
-    });
-    render(<About />);
-    const checking = screen.getByRole('button', { name: 'Checking…' });
-    expect(checking.hasAttribute('disabled')).toBe(true);
-  });
-
-  it('names the applying state with a disabled Updating button', () => {
-    setSnapshot({
-      phase: 'applying',
-      checking: false,
-      statusText: 'Updating… reloading now.',
-      canCheck: false,
-    });
-    render(<About />);
-    const updating = screen.getByRole('button', { name: 'Updating…' });
-    expect(updating.hasAttribute('disabled')).toBe(true);
+  it.each([
+    {
+      name: 'checking',
+      patch: {
+        phase: 'checking',
+        checking: true,
+        statusText: 'Checking for updates…',
+        canCheck: false,
+      },
+      button: 'Checking…',
+    },
+    {
+      name: 'applying',
+      patch: {
+        phase: 'applying',
+        checking: false,
+        statusText: 'Updating… reloading now.',
+        canCheck: false,
+      },
+      button: 'Updating…',
+    },
+  ])('names the $name state with a disabled button (no dead tap)', ({ patch, button }) => {
+    renderAbout(patch);
+    const busy = screen.getByRole('button', { name: button });
+    expect(busy.hasAttribute('disabled')).toBe(true);
   });
 
   it('keeps the local copy verbatim (E2E asserts Preview build)', () => {
