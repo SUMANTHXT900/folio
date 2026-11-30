@@ -8,7 +8,8 @@ Versions and dates below are verified against git history (`git log --format='%h
 - Note dates render as dates (`Nov 30, 2026`) instead of raw ISO. The current entry keeps the brass hierarchy and full-strength copy; the previous entry is deliberately quieter so the pair reads "this is new, that is what you had".
 - `RELEASE_NOTES`/`DEV_NOTES` remain append-only data — nothing was deleted, only the rendered head changed. A release note and a dev wave were added for this version.
 - Version bump: `app/package.json` + lockfile 1.12.9 → 1.12.10 (also covers the 2026-11-30 audit fixes, which did not bump), README version badge aligned (was stale at 1.12.4).
-- Verification: `About` vitest 18/18 (new assertions: two entries only, older entries absent, no `<details>`, wave-list trimming, date formatting), `tsc --noEmit`, eslint and prettier clean. Not deployed from this server; user playtests the About page himself.
+- Verification: `About` vitest 18/18 (new assertions: two entries only, older entries absent, no `<details>`, wave-list trimming, date formatting), full frontend suite 803/803 across 58 files, `tsc --noEmit`, eslint and prettier clean, production build 53 precache entries / 7845.34 KiB (offline budget 8053016 / 9437184). One build attempt aborted on this 1 GB host while a deploy ran in the same shell; an isolated rerun passed (146s) with identical precache numbers.
+- Deployed `dev` only: code `c50eda8` pushed to GitHub `dev`, Cloudflare Pages `folio-pdf --branch dev` deployment `e041c453` (`https://e041c453.folio-pdf.pages.dev`), alias `https://dev.folio-pdf.pages.dev` serving `/assets/index-qWYlBy-d.js` (v1.12.10) plus the new `About-Bxw0x-4R.js` chunk. `scripts/check-headers.mjs` passed all CSP/frame/referrer/permissions/HSTS checks. Main/production untouched; phone/desktop visual acceptance is the user's own playtest.
 
 ## v1.12.9 — Scanner review and crop detail (`dev`, 2026-11-14)
 
