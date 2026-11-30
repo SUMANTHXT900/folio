@@ -48,7 +48,7 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
@@ -100,7 +100,7 @@ jobs:
             echo "bundle_changed=$bundle_changed"
           } >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
           cache: npm
@@ -112,7 +112,7 @@ jobs:
 
       - name: Restore wasm/pkg cache
         id: wasm-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ../wasm/pkg
           key: wasm-pkg-${{ runner.os }}-${{ hashFiles('engine/**', 'wasm/**') }}
@@ -132,18 +132,22 @@ jobs:
           WASM_PACK_VERSION=0.13.1
           TOOL_DIR="$RUNNER_TEMP/wasm-pack"
           mkdir -p "$TOOL_DIR"
-          curl -sSL -o "$TOOL_DIR/wasm-pack.tar.gz" \
+          curl -fsSL -o "$TOOL_DIR/wasm-pack.tar.gz" \
             "https://github.com/rustwasm/wasm-pack/releases/download/v${WASM_PACK_VERSION}/wasm-pack-v${WASM_PACK_VERSION}-x86_64-unknown-linux-musl.tar.gz"
           tar -xzf "$TOOL_DIR/wasm-pack.tar.gz" -C "$TOOL_DIR" --strip-components=1
+          # $GITHUB_PATH only affects LATER steps — export for THIS shell too,
+          # then prove the binary resolves before anything calls it.
+          export PATH="$TOOL_DIR:$PATH"
           echo "$TOOL_DIR" >> "$GITHUB_PATH"
+          wasm-pack --version
           rustup target add wasm32-unknown-unknown
           if [ "${{ steps.wasm-cache.outputs.cache-hit }}" != "true" ]; then
-            wasm-pack build --target web --out-dir pkg
+            (cd app && npm run build:wasm)
           fi
           if [ "${{ steps.scope.outputs.rust_changed }}" = "true" ]; then
-            cargo test --locked --manifest-path ../engine/Cargo.toml
+            cargo test --locked --manifest-path engine/Cargo.toml
           fi
-        working-directory: wasm
+        working-directory: .
 
       - run: npm run typecheck
       - run: npm run lint
@@ -163,6 +167,9 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:5199 >/dev/null
+          # Fail fast with a clear diagnostic if no Chrome binary is present
+          # (resolveChromePath checks CHROME_PATH, then Linux candidates).
+          node --input-type=module -e "import { resolveChromePath } from './e2e/corpus.mjs'; console.log('Chrome:', resolveChromePath())"
           if [ "${{ steps.scope.outputs.scanner_changed }}" = "true" ]; then
             CI=true node e2e/studio.e2e.mjs --dev http://127.0.0.1:5199
           else
