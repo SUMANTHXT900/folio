@@ -1,11 +1,13 @@
 # Folio — Status
 
-> Current development: v1.12.10 on `dev` (2026-11-30, D59 About updates redesign), Cloudflare deployment `57e2ac55` from commit `c50eda8`. Production v1.12.9 is on `main` at merge commit `2320629`, Cloudflare deployment `381a9cc6`. Post-production browser testing intentionally omitted per user instruction.
+> Current development: v1.12.11 on `dev` (2026-12-01, D60 slim About page), promoted to `main` at merge commit `18d7c4a` for the production deploy (CI `deploy-prod.yml` runs full verification + Cloudflare deploy). Production was v1.12.9 on `main` at merge commit `2320629`. Post-production browser testing intentionally omitted per user instruction.
 > After any verification run, update the baseline table below — never leave stale numbers here.
 
 ## Current phase
 
-**Current dev work.** v1.12.10 on `dev` (2026-11-30) carries the November audit fixes plus the About updates redesign (D59): the App updates card and Build channel card show only the current and previous release, as a two-up pair, with older releases linked through `docs/CHANGELOG.md`. Deployed to Cloudflare `dev` as `e041c453`, then redeployed as `57e2ac55` after the docs commit (`c50eda8`); alias serves `/assets/index-Chji2NQl.js`. See D58 for the update policy and the audit register for remaining device measurements. Visual/device acceptance is the user's playtest.
+**Current dev work.** v1.12.11 on `dev` (2026-12-01) carries the slim About page (D60): the version-tree timeline, file-journey timeline, standalone open-source card, and coming-soon block are deleted, leaving the App updates card, Install card, Build channel card, one Private-by-design card, and a single-line footer. Promoted `dev` → `main` at merge commit `18d7c4a` (`release: promote v1.12.11 to production`); release guards PASS v1.12.11, About + InstallCard vitest 16/16, production build green. The production Cloudflare deployment runs in CI (`deploy-prod.yml`); deployment hash recorded on the merge only after CI goes green. Visual/device acceptance is the user's playtest.
+
+**v1.12.10 About updates redesign (2026-11-30, D59, `dev`-only milestone).** The App updates card and Build channel card show only the current and previous release as a two-up pair, with older releases linked through `docs/CHANGELOG.md`. Deployed to Cloudflare `dev` as `e041c453`, redeployed as `57e2ac55`. Skipped as a standalone production release; its code ships inside the v1.12.11 production promotion above.
 
 **v1.12.9 scanner review follow-up (`dev` deployment `e022d786`; production deployment `381a9cc6`).** Full-frame live-video shutter remains JPEG q0.95; cropped output uses q0.97. Review uses centered full-page mat framing, one filmstrip and explicit edit controls. Real-phone visual/detail/performance and browser-hidden physical lenses remain platform/field gates. Local frontend 802/57, review smoke 22/22 and canonical E2E 104/104 + 4 optional-corpus skips were run before promotion. Per user instruction, no post-production browser testing was run.
 
@@ -90,16 +92,16 @@ None. No blocked items.
 
 ## Current release verification (v1.12.8, `dev`, 2026-11-13)
 
-| Check | Observed result |
-| --- | --- |
-| Rust `cargo test --locked` | 433 passed; engine source unchanged |
-| WASM `npm run build:wasm` | rebuilt successfully |
-| Frontend typecheck / lint / format | passed; inherited scanner benchmark formatting corrected without behavior changes |
-| Frontend Vitest | 800 passed / 57 files |
-| Production build | passed; 53 precache entries / 7934.85 KiB, under existing alarm/cap |
-| Canonical Chromium E2E | 103/103 + 4 optional-corpus skips, both Vite dev and built preview |
-| Camera smoke / screenshots | source dimensions equal captured dimensions; 320/390/768/1280px layout checks; zero page errors |
-| Physical phone | pending: text detail, actual lenses, exposure/AF accuracy and performance |
+| Check                              | Observed result                                                                                 |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Rust `cargo test --locked`         | 433 passed; engine source unchanged                                                             |
+| WASM `npm run build:wasm`          | rebuilt successfully                                                                            |
+| Frontend typecheck / lint / format | passed; inherited scanner benchmark formatting corrected without behavior changes               |
+| Frontend Vitest                    | 800 passed / 57 files                                                                           |
+| Production build                   | passed; 53 precache entries / 7934.85 KiB, under existing alarm/cap                             |
+| Canonical Chromium E2E             | 103/103 + 4 optional-corpus skips, both Vite dev and built preview                              |
+| Camera smoke / screenshots         | source dimensions equal captured dimensions; 320/390/768/1280px layout checks; zero page errors |
+| Physical phone                     | pending: text detail, actual lenses, exposure/AF accuracy and performance                       |
 
 ## Historical validated baseline (v1.9.5 release commit, `dev`, 2026-10-04 — full suite green)
 

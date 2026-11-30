@@ -1,6 +1,14 @@
-# Folio — Worklog
+# Folio - Worklog
 
-Chronological record of meaningful development events. Each entry records objective, work, findings, decisions, verification, and remaining work — not command-by-command activity. Lesson references in code comments (Lesson 0–14) belong to engine development that predates this log's detail level; they are cited where the code cites them.
+Chronological record of meaningful development events. Each entry records objective, work, findings, decisions, verification, and remaining work - not command-by-command activity. Lesson references in code comments (Lesson 0-14) belong to engine development that predates this log's detail level; they are cited where the code cites them.
+
+## 2026-12-01 - Promote v1.12.11 to production (slim About page)
+
+- **Objective.** User asked to merge `dev` to `main`. Production was v1.12.9; `dev` carried the CI rebuild, the audit fixes, the D59 About updates redesign, and the D60 slim About page.
+- **Release prep (on `dev`, commit `14bd9a3`).** Bumped `app/package.json` + lockfile 1.12.10 → 1.12.11 and aligned the README badge so `check-release-guards` passes. Appended a v1.12.11 entry to `RELEASE_NOTES` (slim About, user one-liners), `DEV_NOTES` (what was deleted, test impact), `docs/CHANGELOG.md` (`## v1.12.11`), and recorded D60 in `docs/DECISIONS.md`.
+- **Merge.** `git merge --no-ff dev` on `main` → merge commit `18d7c4a` (`release: promote v1.12.11 to production`), pushed `2927df3..18d7c4a`. The push triggers `deploy-prod.yml`: release guards, vendor check, audit, WASM build, full Rust tests, typecheck, lint, full Vitest, full studio E2E, dist artifact, Cloudflare deploy to `--branch main`, header check.
+- **Verification before merge.** `check-release-guards` PASS v1.12.11; `tsc --noEmit`, eslint, prettier clean; About + InstallCard vitest 16/16; production `vite build` green (53 precache entries / 7922.25 KiB).
+- **Remaining.** Watch the `deploy-prod.yml` run for `18d7c4a`; record the Cloudflare production deployment hash in `STATUS.md` once CI goes green. `STATUS.md`/`CHANGELOG.md` already describe the promotion; no further doc edits needed unless CI fails.
 
 ## 2026-11-30 — Test + CI/CD rebuild: synthetic-only E2E, de-bloated Vitest, single-crate Rust tests, path-smart cache-first Actions (uncommitted)
 
