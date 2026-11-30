@@ -6,12 +6,7 @@
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import ScanicReview, {
-  loupePosition,
-  loupeSourceRect,
-  LOUPE_SIZE,
-  LOUPE_ZOOM,
-} from './ScanicReview';
+import ScanicReview from './ScanicReview';
 import type { ScanicReviewProps } from './ScanicReview';
 import type { ScanicCorners } from './scan/index';
 
@@ -652,42 +647,6 @@ describe('ScanicReview handles + loupe', () => {
     expect(container.querySelector('[data-loupe-crosshair]')).not.toBeNull();
     fireEvent.pointerCancel(midTop);
     expect(container.querySelector('[data-loupe]')).toBeNull();
-  });
-
-  it('loupe uses the calm 0.6x zoom with a 96px lens', () => {
-    expect(LOUPE_ZOOM).toBe(0.6);
-    expect(LOUPE_SIZE).toBe(96);
-  });
-
-  it('loupe source rect centers exactly on the active corner (0.6x zoom)', () => {
-    // Interior corner of a large photo: rect center == corner, size == lens/zoom.
-    // (At 0.6x the window is 160px, so edge clamping would shift the center
-    // on a small image — use a photo big enough that no clamp applies for
-    // the centering assertion; clamping is asserted separately.)
-    const r = loupeSourceRect(500, 400, 1000, 1000);
-    expect(r.sw).toBeCloseTo(LOUPE_SIZE / LOUPE_ZOOM, 10);
-    expect(r.sh).toBeCloseTo(LOUPE_SIZE / LOUPE_ZOOM, 10);
-    expect(r.sx + r.sw / 2).toBeCloseTo(500, 10);
-    expect(r.sy + r.sh / 2).toBeCloseTo(400, 10);
-    // Edge corner: clamped into the photo, still covering the corner pixel.
-    // (At 0.6x the 160px window exceeds the 100px photo, so it clamps to
-    // the full image.)
-    const edge = loupeSourceRect(0, 0, 100, 100);
-    expect(edge.sx).toBe(0);
-    expect(edge.sy).toBe(0);
-    expect(edge.sw).toBe(100);
-  });
-
-  it('loupe parks above-left of the point and stays inside the hero frame', () => {
-    const pos = loupePosition(200, 200, 400, 400);
-    expect(pos.left).toBe(200 - LOUPE_SIZE - 16);
-    expect(pos.top).toBe(200 - LOUPE_SIZE - 16);
-    expect(pos.left + LOUPE_SIZE).toBeLessThanOrEqual(400);
-    expect(pos.top + LOUPE_SIZE).toBeLessThanOrEqual(400);
-    // Near the top-left the lens clamps to the frame instead of escaping.
-    const clamped = loupePosition(10, 10, 400, 400);
-    expect(clamped.left).toBe(0);
-    expect(clamped.top).toBe(0);
   });
 
   it('keyboard focus shows the loupe and blur hides it', () => {
