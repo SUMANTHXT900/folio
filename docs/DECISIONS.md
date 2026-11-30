@@ -438,7 +438,6 @@ Each entry records the decision, its reason, alternatives considered where known
 - **Migration.** The custom worker ignores the skip-waiting message that previously shipped Folio clients send. The app displays offline setup state and retries registration or installation failures. The deployed worker and stable scanner assets use revalidating cache policies where appropriate. The production build enforces an aggregate offline asset budget.
 - **Trade-off.** An installed app left open indefinitely can keep an update waiting. Users can finish their work and close the app to allow activation. This replaces D50's automatic reload policy.
 
-
 ## D59 — Show only the current and previous release on the About page (2026-11-30)
 
 - **Decision.** The App updates card and the Build channel card render exactly two note entries — the release you are on and the one before it — as a side-by-side pair (`NotesPair`), with the older releases reachable through one link to `docs/CHANGELOG.md` (branch-aware: `main` on production, `dev` on every other host).
@@ -446,3 +445,11 @@ Each entry records the decision, its reason, alternatives considered where known
 - **Constraints.** `RELEASE_NOTES` and `DEV_NOTES` stay append-only evidence — the UI renders their head rather than the data being trimmed, so history remains auditable. Dates render as `Nov 30, 2026` with unexpected labels passed through unchanged. The dev card keeps its D36 channel gating and the production card still never shows dev-wave copy.
 - **Consequences.** Removing the `<details>` archive removes in-page access to older notes; the changelog link is the replacement path and must stay valid. Tests assert the two-entry limit and the absence of older entries, so a future "show everything" regression fails loudly rather than silently re-cluttering the page.
 - **Status.** Implemented on `dev` as v1.12.10 (2026-11-30), commit `c50eda8`, deployed to Cloudflare `dev` as `e041c453`. Production/`main` untouched; the changelog link therefore resolves to `main` only once this reaches production, and to `dev` on every non-production host today.
+
+## D60 — Slim About page: version tree removed, updater + build channel kept (2026-12-01)
+
+- **Decision.** The About page is one slim column on a `max-w-2xl` container: App updates card, Install card, Build channel card, one Private-by-design card, and a single-line footer. The version-tree timeline (`ENTRIES`, spine, node dots, status pills), the file-journey timeline, the standalone open-source card, and the coming-soon block are deleted.
+- **Reason.** User verdict: the build-channel card is fine and the updater/version must stay on top, but the version tree is unnecessary and the rest reads as AI slop. The page now answers "am I up to date" and "is my data private" with nothing else competing.
+- **Constraints.** `UpdateCard` (`#app-updates`), `DevChannelCard` (`#build-channel`), and the `NotesPair` two-entry contract are behaviorally unchanged — production still shows the current + previous release notes, dev hosts still link down to the build channel. `versionTreeVersion` stays exported for compatibility. `RELEASE_NOTES`/`DEV_NOTES` stay append-only.
+- **Consequences.** In-page version history is gone; `docs/CHANGELOG.md` is the only history path. The two version-tree gating tests were removed with the section; all remaining About assertions still pass.
+- **Status.** Implemented on `dev` as v1.12.11 (2026-12-01), promoted `dev` → `main` for the production deploy.

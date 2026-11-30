@@ -1,6 +1,14 @@
-# Folio — Changelog
+# Folio - Changelog
 
-Versions and dates below are verified against git history (`git log --format='%h %ad %s'`) and the About-page version tree. Where the About page and git disagree, both are noted honestly. The v1.2.x–v1.6.0 commits share one squash date (2026-08-23); that is how the history is recorded, not an error.
+Versions and dates below are verified against git history (`git log --format='%h %ad %s'`) and the About-page version tree. Where the About page and git disagree, both are noted honestly. The v1.2.x-v1.6.0 commits share one squash date (2026-08-23); that is how the history is recorded, not an error.
+
+## v1.12.11 - Slim About page: version tree removed, updater + build channel kept (`main` promotion, 2026-12-01)
+
+- The About page is one slim column: App updates card (version + build stamp + Update button) and Build channel card on top, Install card, one Private-by-design card, and a single-line footer. The version-tree timeline, the file-journey timeline, the standalone open-source card, and the coming-soon block are deleted (~370 lines removed).
+- `versionTreeVersion` stays exported for compatibility but nothing renders it; the two-entry `NotesPair` contract is unchanged and still asserted (14 About tests green after dropping the 2 version-tree gating tests).
+- Version bump: `app/package.json` + lockfile 1.12.10 → 1.12.11, README badge aligned. `RELEASE_NOTES`/`DEV_NOTES` each gain a v1.12.11 entry (append-only, nothing rewritten).
+- Verification: `check-release-guards` PASS v1.12.11; `tsc --noEmit`, eslint, prettier clean; About + InstallCard vitest 16/16; production `vite build` green.
+- Promoted `dev` → `main` for the production deploy; deploy verification (full E2E + header check) runs in CI via `deploy-prod.yml`.
 
 ## v1.12.10 — About updates show the current and previous release only (`dev`, 2026-11-30)
 
