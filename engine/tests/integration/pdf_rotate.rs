@@ -13,7 +13,6 @@ use folio_engine::execution::cancellation::CancellationSource;
 use folio_engine::execution::scheduler::ExecutionEngine;
 use folio_engine::processing::pdf::core::loader::load_pdf;
 use folio_engine::processing::pdf::core::{PageNumber, PdfDocument};
-use folio_engine::processing::pdf::reorder::{ReorderInput, ReorderOperation, ReorderOptions};
 use folio_engine::processing::pdf::rotate::{RotateInput, RotateOperation, RotateOptions};
 use folio_engine::testing::pdf::{
     assert_lifecycle_complete, assert_progress_completed, expect_error,

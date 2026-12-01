@@ -100,14 +100,13 @@ describe('UpdateCard structure', () => {
     expect(el.classList.contains('scroll-mt-24')).toBe(true);
   });
 
-  it('offers one Update button that runs the check on tap (no confirm step)', () => {
+  it('offers one Update button that applies on tap (no confirm step)', () => {
     render(<About />);
     const update = screen.getByRole('button', { name: 'Update' });
     expect(update.hasAttribute('disabled')).toBe(false);
     fireEvent.click(update);
-    expect(managerMock.checkForUpdates).toHaveBeenCalledTimes(1);
-    expect(managerMock.checkForUpdates).toHaveBeenCalledWith(true);
-    expect(managerMock.applyUpdate).not.toHaveBeenCalled();
+    expect(managerMock.applyUpdate).toHaveBeenCalledTimes(1);
+    expect(managerMock.checkForUpdates).not.toHaveBeenCalled();
   });
 
   it.each([

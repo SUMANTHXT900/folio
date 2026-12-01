@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode, lazy, Suspense, useMemo, useRef } 
 import React from 'react';
 import { motion, AnimatePresence, useScroll, useSpring, MotionConfig } from 'framer-motion';
 import Home from './Home';
-import { updateManager } from '../pwa/usePwaUpdate';
+import { updateManager, usePwaUpdate } from '../pwa/usePwaUpdate';
 
 // lazy tools — keep hash routing snappy by code-splitting per tool
 const About = lazy(() => import('./About'));
@@ -284,10 +284,15 @@ export default function StudioApp() {
       ?.setAttribute('content', dark ? '#17130e' : '#faf7f2');
   }, [dark]);
 
-  // PWA update manager: register the worker once, then a silent
-  // launch check (SYNAPSE pattern). The banner + About card share state.
+  // PWA update manager: register the worker once, then check immediately —
+  // a fresh deploy must be detected on first paint, not on the next manual
+  // tap. The check is passive (a waiting worker only surfaces the toast;
+  // it never reloads a tab), and checkForUpdates no-ops on local,
+  // unsupported, or offline hosts. Throttled visibilitychange rechecks in
+  // the manager cover tabs left open across deploys.
   useEffect(() => {
     updateManager.init();
+    void updateManager.checkForUpdates();
   }, []);
 
   // memoize rendered page node — avoids re-creating on unrelated state changes
@@ -344,6 +349,10 @@ export default function StudioApp() {
         {/* Header — no redundant back-link inside tools (they have their own); shows brand + theme only */}
         <Header dark={dark} onToggleDark={handleToggleDark} />
 
+        {/* Global update toast — renders on every route, but only while a
+            waiting worker exists, so clean loads and E2E stay untouched. */}
+        <UpdateToast />
+
         <AnimatePresence mode="wait">
           <motion.main
             key={route || 'home'}
@@ -366,6 +375,51 @@ export default function StudioApp() {
 
 function Page({ children }: { children: ReactNode }) {
   return <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-8 sm:py-10">{children}</div>;
+}
+
+/**
+ * Global update toast: appears on every screen the moment a waiting worker
+ * exists (already waiting on load, or freshly installed). Compact and
+ * non-blocking — dismiss hides it for the session so mid-merge, mid-split,
+ * or mid-scan work is never yanked away. Update now applies the worker and
+ * lands on `#/about` (see updateManager.activateWaiting); background checks
+ * never reach this button on their own.
+ */
+function UpdateToast() {
+  const state = usePwaUpdate();
+  const [dismissed, setDismissed] = useState(false);
+  if (state.phase !== 'waiting' || dismissed) return null;
+  return (
+    <div
+      role="status"
+      aria-label="App update ready"
+      className="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:max-w-sm z-50 rounded-2xl border border-brass-500/30 dark:border-brass-400/25 bg-paper-50 dark:bg-ink-800 p-4 shadow-soft"
+    >
+      <p className="text-sm font-medium text-ink-900 dark:text-paper-100">
+        A Folio update is ready
+      </p>
+      <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-300 leading-relaxed">
+        Your open work is safe until you update — one tap reloads onto the new version.
+      </p>
+      <div className="mt-3 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => void updateManager.applyUpdate()}
+          className="rounded-xl bg-ink-900 dark:bg-paper-50 text-paper-50 dark:text-ink-900 px-4 py-2 min-h-[44px] text-sm font-medium shadow-sm hover:opacity-90 transition-opacity"
+        >
+          Update now
+        </button>
+        <button
+          type="button"
+          aria-label="Dismiss update notification"
+          onClick={() => setDismissed(true)}
+          className="rounded-xl border border-paper-300 dark:border-ink-700 px-3 py-2 min-h-[44px] text-sm text-ink-500 dark:text-ink-300 hover:bg-paper-200/60 dark:hover:bg-ink-700/60 transition-colors"
+        >
+          <span aria-hidden>×</span>
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function Header({

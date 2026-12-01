@@ -62,15 +62,39 @@ export function defaultEnv(): UpdateEnv {
 export interface Registrar {
   update: () => Promise<void>;
   applyUpdate?: () => void | Promise<void>;
+  /** Sync peek at native worker state. Absent in legacy test doubles. */
+  peek?: () => RegistrationState;
+  /**
+   * Wait for an in-flight installing worker to settle. Resolves 'installed'
+   * when a waiting worker is ready to activate, 'redundant' when the install
+   * failed, 'timeout' when nothing settled in time. Absent in legacy doubles.
+   */
+  awaitInstalled?: (timeoutMs: number) => Promise<'installed' | 'redundant' | 'timeout'>;
+  /** Post SKIP_WAITING to the waiting worker. Absent in legacy doubles. */
+  activateWaiting?: () => void;
+  /**
+   * Last-resort recovery for a worker that never takes control (no
+   * controllerchange after SKIP_WAITING, or no controller at all, e.g. after
+   * a hard refresh): unregister the stuck registration and drop caches so a
+   * reload fetches the fresh build from the network. Absent in legacy
+   * test doubles.
+   */
+  unregisterStuck?: () => Promise<void>;
+}
+export interface RegistrationState {
+  waiting: boolean;
+  installing: boolean;
 }
 export interface RegistrarHooks {
   onNeedRefresh: () => void;
   onOfflineReady: () => void;
   onRegisterError: (error: unknown) => void;
 }
-/** Native registration deliberately has no controlling-event reload or skipWaiting. */
+/** Native registration: no-cache SW script, explicit update handshake. */
 export async function defaultRegister(hooks: RegistrarHooks): Promise<Registrar> {
-  const reg = await navigator.serviceWorker.register('/sw.js');
+  // updateViaCache: 'none' forces a network revalidation of /sw.js on every
+  // update() — without it a cached SW script makes "up to date" a lie.
+  const reg = await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
   const inspect = () => {
     if (reg.active?.state === 'activated') hooks.onOfflineReady();
     if (reg.waiting && reg.active) hooks.onNeedRefresh();
@@ -88,26 +112,88 @@ export async function defaultRegister(hooks: RegistrarHooks): Promise<Registrar>
   if (reg.installing) watch(reg.installing);
   if (reg.active && reg.active.state !== 'activated') watch(reg.active);
   inspect();
+  const peek = (): RegistrationState => ({
+    waiting: reg.waiting !== null,
+    installing:
+      reg.installing !== null &&
+      !['installed', 'activated', 'redundant'].includes(reg.installing.state),
+  });
   return {
     update: async () => {
       await reg.update();
-      const worker = reg.installing;
-      if (worker && !['installed', 'activated', 'redundant'].includes(worker.state)) {
-        await new Promise<void>((resolve, reject) => {
+    },
+    peek,
+    awaitInstalled: (timeoutMs: number) =>
+      new Promise<'installed' | 'redundant' | 'timeout'>((resolve) => {
+        // update() resolves when Chrome STARTS checking — the installing
+        // worker can appear a tick later, so allow a short grace window.
+        if (reg.waiting && !reg.installing) {
+          resolve('installed');
+          return;
+        }
+        if (reg.installing) {
+          settle(reg.installing);
+          return;
+        }
+        const grace = setTimeout(() => {
+          reg.removeEventListener('updatefound', onFound);
+          settle(reg.installing);
+        }, 1500);
+        const onFound = () => {
+          clearTimeout(grace);
+          reg.removeEventListener('updatefound', onFound);
+          settle(reg.installing);
+        };
+        reg.addEventListener('updatefound', onFound);
+        function settle(worker: ServiceWorker | null) {
+          if (!worker) {
+            resolve('timeout');
+            return;
+          }
+          if (worker.state === 'installed' || worker.state === 'activated') {
+            resolve('installed');
+            return;
+          }
+          if (worker.state === 'redundant') {
+            resolve('redundant');
+            return;
+          }
+          const timer = setTimeout(() => {
+            worker.removeEventListener('statechange', onState);
+            resolve(reg.waiting ? 'installed' : 'timeout');
+          }, timeoutMs);
           const onState = () => {
-            if (worker.state === 'redundant') {
+            if (worker.state === 'installed' || worker.state === 'activated') {
+              clearTimeout(timer);
               worker.removeEventListener('statechange', onState);
-              reject(new Error('Worker installation failed'));
-            } else if (worker.state === 'installed' || worker.state === 'activated') {
+              resolve('installed');
+            } else if (worker.state === 'redundant') {
+              clearTimeout(timer);
               worker.removeEventListener('statechange', onState);
-              resolve();
+              resolve('redundant');
             }
           };
           worker.addEventListener('statechange', onState);
-          onState();
-        });
+        }
+      }),
+    activateWaiting: () => {
+      reg.waiting?.postMessage({ type: 'SKIP_WAITING' });
+    },
+    unregisterStuck: async () => {
+      try {
+        await reg.unregister();
+      } catch {
+        // Best effort: the reload below is what guarantees freshness.
       }
-      inspect();
+      if (typeof caches !== 'undefined') {
+        let keys: string[] = [];
+        try {
+          keys = await caches.keys();
+        } catch {
+          keys = [];
+        }
+        await Promise.all(keys.map((key) => caches.delete(key).catch(() => false)));
+      }
     },
   };
 }
@@ -119,6 +205,12 @@ export interface UpdateManagerOptions {
   updateTimeoutMs?: number;
   resurfaceIntervalMs?: number;
 }
+/**
+ * How long to wait for the new worker to take control after SKIP_WAITING
+ * before concluding it is stuck (hard refresh, killed worker, failed
+ * activation) and falling back to unregister + reload.
+ */
+export const APPLY_STUCK_TIMEOUT_MS = 3000;
 export function statusTextFor(phase: UpdatePhase): string {
   switch (phase) {
     case 'unknown':
@@ -163,6 +255,69 @@ export function createUpdateManager(options: UpdateManagerOptions = {}) {
   const setPhase = (p: UpdatePhase) => {
     phase = p;
     emit();
+  };
+  /**
+   * One-click update with a waiting worker:
+   * 1. Navigate to `#/about` first so the post-reload landing shows the new
+   *    version and its release notes.
+   * 2. Attach a one-shot `controllerchange` listener BEFORE posting
+   *    SKIP_WAITING so a fast swap can't slip past; reload when it fires.
+   * 3. Stuck-worker safety net: no controller at all (hard refresh clears
+   *    control without clearing the registration), or no `controllerchange`
+   *    within APPLY_STUCK_TIMEOUT_MS — unregister the stuck registration,
+   *    drop caches, and reload onto `#/about` so the user is never stranded
+   *    on an old build. Falls back to the legacy applyUpdate hook.
+   */
+  const activateWaiting = (reg: Registrar) => {
+    setPhase('applying');
+    if (typeof window !== 'undefined') {
+      try {
+        window.location.hash = '#/about';
+      } catch {
+        // Non-DOM test env: the reload below still proves the handoff.
+      }
+    }
+    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+      const container = navigator.serviceWorker;
+      const recoverStuck = () => {
+        void (async () => {
+          try {
+            await reg.unregisterStuck?.();
+          } catch {
+            // Best effort: the reload is what guarantees freshness.
+          }
+          window.location.reload();
+        })();
+      };
+      if (container.controller === null) {
+        recoverStuck();
+      } else {
+        let settled = false;
+        const onController = () => {
+          settled = true;
+          clearTimeout(watchdog);
+          window.location.reload();
+        };
+        const watchdog = setTimeout(() => {
+          container.removeEventListener('controllerchange', onController);
+          if (!settled) recoverStuck();
+        }, APPLY_STUCK_TIMEOUT_MS);
+        container.addEventListener('controllerchange', onController, { once: true });
+      }
+    }
+    if (reg.activateWaiting) reg.activateWaiting();
+    else void reg.applyUpdate?.();
+  };
+  /**
+   * Shared entry for the global toast and the About Update button. When a
+   * waiting worker is already known, apply it now; otherwise run a manual
+   * check (which activates a waiting worker when the check finds one, or
+   * reports up-to-date/error like before).
+   */
+  const applyUpdate = () => {
+    const reg = registrar;
+    if (reg && (reg.peek?.().waiting ?? waiting)) activateWaiting(reg);
+    else void checkForUpdates(true);
   };
   const ensureRegistrar = () => {
     if (registrar) return Promise.resolve(registrar);
@@ -218,23 +373,40 @@ export function createUpdateManager(options: UpdateManagerOptions = {}) {
     try {
       const reg = await ensureRegistrar();
       if (!reg) throw new Error('Registration failed');
+      const timeoutMs = options.updateTimeoutMs ?? 15000;
       let timeout: ReturnType<typeof setTimeout> | undefined;
       try {
         await Promise.race([
           reg.update(),
           new Promise<never>((_, reject) => {
-            timeout = setTimeout(
-              () => reject(new Error('Update timed out')),
-              options.updateTimeoutMs ?? 15000,
-            );
+            timeout = setTimeout(() => reject(new Error('Update timed out')), timeoutMs);
           }),
         ]);
       } finally {
         if (timeout !== undefined) clearTimeout(timeout);
       }
-      // update() may return while installation continues; an install event can
-      // subsequently replace this status with 'waiting'. Never claim offline
-      // readiness until the service worker is active.
+      const state = reg.peek?.() ?? { waiting: false, installing: false };
+      // A waiting worker means an update is ready. On a manual check activate
+      // it now; on a background check the 'waiting' phase (set via
+      // onNeedRefresh) already tells the user — never auto-reload a tab.
+      if (state.waiting) {
+        if (manual) activateWaiting(reg);
+        return;
+      }
+      // update() resolves when Chrome STARTS checking, not when a new worker
+      // finishes installing. An in-flight worker must settle before any
+      // "up to date" claim — otherwise a real update reads as current.
+      if (state.installing) {
+        const settled = await (reg.awaitInstalled?.(timeoutMs) ?? 'timeout');
+        if (settled === 'installed' && (reg.peek?.().waiting ?? false)) {
+          if (manual) activateWaiting(reg);
+          return;
+        }
+        throw new Error(
+          settled === 'redundant' ? 'Worker installation failed' : 'Update timed out',
+        );
+      }
+      // update() settled with no waiting or installing worker: truly current.
       if (!waiting && manual) setPhase('up-to-date');
     } catch {
       if (!offlineReady) registrar = null;
@@ -255,9 +427,15 @@ export function createUpdateManager(options: UpdateManagerOptions = {}) {
     }
     setPhase(e.online ? 'idle' : 'offline');
     // Register even when offline: an existing worker can establish readiness.
+    // No automatic check here: the host owns the launch check (StudioApp
+    // mount calls checkForUpdates explicitly), so tests and embeddings stay
+    // deterministic. An explicit autoCheckDelayMs > 0 schedules one delayed
+    // passive check; visibilitychange/pageshow resurface rechecks cover tabs
+    // left open across deploys.
     void ensureRegistrar().then((reg) => {
-      if (reg && (options.autoCheckDelayMs ?? 3000) > 0)
-        setTimeout(() => void checkForUpdates(), options.autoCheckDelayMs ?? 3000);
+      if (!reg) return;
+      const delay = options.autoCheckDelayMs ?? 0;
+      if (delay > 0) setTimeout(() => void checkForUpdates(), delay);
     });
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       window.addEventListener('online', () => {
@@ -300,6 +478,7 @@ export function createUpdateManager(options: UpdateManagerOptions = {}) {
       }),
     init,
     checkForUpdates,
+    applyUpdate,
   };
 }
 export type UpdateManager = ReturnType<typeof createUpdateManager>;

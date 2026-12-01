@@ -204,7 +204,7 @@ export default function Home() {
 
           <p className="mt-4 text-[15px] sm:text-lg text-ink-500 dark:text-ink-300 leading-relaxed max-w-lg text-pretty">
             Merge, split, rearrange, rotate and more — processed entirely in your browser. Your
-            documents never leave your device; only the app shell and update check use the network.
+            documents never leave your device; only the app shell, update check, and cookieless visit counting use the network.
           </p>
         </motion.div>
 

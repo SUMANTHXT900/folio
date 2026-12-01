@@ -388,7 +388,7 @@ function UpdateCard() {
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => void updateManager.checkForUpdates(true)}
+          onClick={() => void updateManager.applyUpdate()}
           disabled={!state.canCheck || busy}
           className="rounded-xl bg-ink-900 dark:bg-paper-50 text-paper-50 dark:text-ink-900 px-4 py-2 min-h-[44px] text-sm font-medium shadow-sm hover:opacity-90 transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
         >
@@ -457,7 +457,9 @@ export default function About() {
         </h2>
         <p className="mt-1.5 text-sm text-ink-500 dark:text-ink-300 leading-relaxed">
           Every tool runs on your device with a local engine — files are read in the browser and
-          never uploaded. No accounts, works offline.{' '}
+          never uploaded. No accounts, works offline. When you&apos;re online, Folio loads a
+          cookieless Cloudflare analytics script that counts visits only — no cookies, no personal
+          data, and nothing about your documents.{' '}
           <a
             href="https://github.com/SUMANTHXT900/folio"
             target="_blank"

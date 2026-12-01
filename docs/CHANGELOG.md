@@ -2,6 +2,14 @@
 
 Versions and dates below are verified against git history (`git log --format='%h %ad %s'`) and the About-page version tree. Where the About page and git disagree, both are noted honestly. The v1.2.x-v1.6.0 commits share one squash date (2026-08-23); that is how the history is recorded, not an error.
 
+## v1.12.12 - Automatic app update prompt (`dev`, 2026-12-01)
+
+- StudioApp mount runs an immediate passive update check, so a fresh deploy is detected on first paint; a waiting worker surfaces a compact global UpdateToast on every route (session-only dismiss, never a forced reload).
+- One-click Update navigates to `#/about`, posts `SKIP_WAITING` behind a one-shot `controllerchange` reload, and falls back to unregister + cache-drop + reload when no controllerchange arrives within 3s (or no controller exists after a hard refresh). The About Update button shares the same `applyUpdate` path.
+- `sw.js` now runs `cleanupOutdatedCaches()` and `clientsClaim()` on activate; the manual activate listener is gone. Tests: 5 new updateManager cases (launch/no-auto contract, hash + SKIP_WAITING + reload, null-controller recovery, 3s stuck fallback, no-waiter manual check), 5 new StudioApp toast cases, About Update button re-asserted on `applyUpdate`.
+- Version bump: `app/package.json` + lockfile 1.12.11 → 1.12.12, README badge aligned.
+- Verification: `check-release-guards` PASS v1.12.12; `tsc --noEmit`, eslint, prettier clean; full Vitest 59/59 files with zero deprecation warnings; production `vite build` green; smoke E2E 9/9 on local preview.
+
 ## v1.12.11 - Slim About page: version tree removed, updater + build channel kept (`main` promotion, 2026-12-01)
 
 - The About page is one slim column: App updates card (version + build stamp + Update button) and Build channel card on top, Install card, one Private-by-design card, and a single-line footer. The version-tree timeline, the file-journey timeline, the standalone open-source card, and the coming-soon block are deleted (~370 lines removed).

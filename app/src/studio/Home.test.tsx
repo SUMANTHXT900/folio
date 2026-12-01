@@ -2,8 +2,8 @@
  * Home honesty + Compress-card focus tests (owned by the UI-copy lane).
  *
  * - Network copy is docs/PROJECT.md-accurate: documents never leave the
- *   device; the app shell + update check use the network. No absolute
- *   "0 servers / never touches a server" claim may render.
+ *   device; the app shell + update check + cookieless visit counting use the
+ *   network. No absolute "0 servers / never touches a server" claim may render.
  * - The reserved Compress card is visible but NOT focusable (no keyboard
  *   dead end): no tab stop, still described for AT via the virtual cursor.
  */
@@ -29,7 +29,7 @@ describe('Home network honesty', () => {
     const text = document.body.textContent ?? '';
     expect(text).toMatch(/0 document uploads/);
     expect(text).toMatch(/never leave your device/i);
-    expect(text).toMatch(/update check use/i);
+    expect(text).toMatch(/cookieless visit counting use the network/i);
   });
 });
 

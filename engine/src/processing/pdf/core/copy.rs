@@ -533,12 +533,6 @@ mod tests {
     use super::super::loader::load_pdf;
     use super::*;
 
-    fn copy_fixture(spec: &fixtures::PdfSpec, pages: &[u32]) -> PdfDocument {
-        let bytes = fixtures::build_pdf(spec);
-        let doc = load_pdf(&bytes).expect("fixture loads");
-        copy_pages(&doc, pages, |_, _| Ok(())).expect("copy succeeds")
-    }
-
     fn reparse(doc: &mut PdfDocument) -> PdfDocument {
         let bytes = doc.save_to_bytes().expect("output serializes");
         load_pdf(&bytes).expect("output re-parses")

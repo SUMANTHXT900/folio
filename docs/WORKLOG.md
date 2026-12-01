@@ -2,13 +2,21 @@
 
 Chronological record of meaningful development events. Each entry records objective, work, findings, decisions, verification, and remaining work - not command-by-command activity. Lesson references in code comments (Lesson 0-14) belong to engine development that predates this log's detail level; they are cited where the code cites them.
 
+## 2026-12-01 - Automatic app update prompt (v1.12.12, `dev` → `main`)
+
+- **Objective.** Deploys were invisible until a manual About tap. Build the complete PWA auto-update UX on top of the hardened `updateManager`/`sw.js`: launch check, global toast, one-click apply with About redirect and stuck-worker fallback — then promote to production.
+- **Manager.** `applyUpdate()` shared by the toast and the About button: sets `#/about`, one-shot `controllerchange` → reload, 3s watchdog (`APPLY_STUCK_TIMEOUT_MS`) → `unregisterStuck()` (unregister + drop caches) + reload; immediate recovery when `controller === null`. `init()` no longer auto-checks — the host owns the launch check, so manager tests stay deterministic. `Registrar.unregisterStuck` implemented in `defaultRegister`.
+- **UI.** StudioApp mount calls `init()` + one passive `checkForUpdates()`; new `UpdateToast` (`role="status"`, brass/paper tokens, dark-mode) renders only in `waiting` phase with Update now + session dismiss. About Update button routes through `applyUpdate()`. `sw.js` runs `cleanupOutdatedCaches()` + `clientsClaim()` on activate; manual activate listener removed.
+- **Tests.** 5 new updateManager cases, 5 new StudioApp toast cases, About button re-asserted on `applyUpdate`. Full suite 59/59 files, 762/762 tests, zero deprecation warnings.
+- **Release.** v1.12.11 → v1.12.12 (`package.json` + lockfile + README badge), `RELEASE_NOTES`/`DEV_NOTES`/`CHANGELOG.md` entries, D61 in `DECISIONS.md`. Guards PASS; production build 53 entries / 7927.77 KiB; smoke 9/9 on local preview.
+- **Merge.** `git merge --no-ff dev` on `main` (`release: promote v1.12.12 to production`). The push triggers `deploy-prod.yml`: release guards, vendor check, audit, WASM build, full Rust tests, typecheck, lint, full Vitest, full studio E2E, dist artifact, Cloudflare deploy to `--branch main`, header check.
+
 ## 2026-12-01 - Promote v1.12.11 to production (slim About page)
 
 - **Objective.** User asked to merge `dev` to `main`. Production was v1.12.9; `dev` carried the CI rebuild, the audit fixes, the D59 About updates redesign, and the D60 slim About page.
 - **Release prep (on `dev`, commit `14bd9a3`).** Bumped `app/package.json` + lockfile 1.12.10 → 1.12.11 and aligned the README badge so `check-release-guards` passes. Appended a v1.12.11 entry to `RELEASE_NOTES` (slim About, user one-liners), `DEV_NOTES` (what was deleted, test impact), `docs/CHANGELOG.md` (`## v1.12.11`), and recorded D60 in `docs/DECISIONS.md`.
-- **Merge.** `git merge --no-ff dev` on `main` → merge commit `18d7c4a` (`release: promote v1.12.11 to production`), pushed `2927df3..18d7c4a`. The push triggers `deploy-prod.yml`: release guards, vendor check, audit, WASM build, full Rust tests, typecheck, lint, full Vitest, full studio E2E, dist artifact, Cloudflare deploy to `--branch main`, header check.
+- **Merge.** `git merge --no-ff dev` on `main` → merge commit `18d7c4a` (`release: promote v1.12.11 to production`), pushed `2927df3..18d7c4a`. The push triggers `deploy-prod.yml`: release guards, vendor check, audit, WASM build, full Rust tests, typecheck, lint, full Vitest, full studio E2E, dist artifact, Cloudflare deploy to `--branch main`, header check. The run went green (verify + deploy success, E2E 103/103, headers verified).
 - **Verification before merge.** `check-release-guards` PASS v1.12.11; `tsc --noEmit`, eslint, prettier clean; About + InstallCard vitest 16/16; production `vite build` green (53 precache entries / 7922.25 KiB).
-- **Remaining.** Watch the `deploy-prod.yml` run for `18d7c4a`; record the Cloudflare production deployment hash in `STATUS.md` once CI goes green. `STATUS.md`/`CHANGELOG.md` already describe the promotion; no further doc edits needed unless CI fails.
 
 ## 2026-11-30 — Test + CI/CD rebuild: synthetic-only E2E, de-bloated Vitest, single-crate Rust tests, path-smart cache-first Actions (uncommitted)
 

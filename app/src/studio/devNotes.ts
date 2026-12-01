@@ -17,6 +17,15 @@ export interface DevNote {
 
 export const DEV_NOTES: DevNote[] = [
   {
+    build: 'v1.12.12 automatic updates',
+    date: '2026-12-01',
+    notes: [
+      'StudioApp mount runs an immediate passive update check; a waiting worker surfaces a global UpdateToast on every route (dismiss is session-only).',
+      'One-click apply navigates to #/about, posts SKIP_WAITING behind a one-shot controllerchange reload, and unregisters + drops caches + reloads when no controllerchange arrives within 3s.',
+      'sw.js now runs cleanupOutdatedCaches and claims clients on activate; the About Update button shares the same applyUpdate path.',
+    ],
+  },
+  {
     build: 'v1.12.11 slim About',
     date: '2026-12-01',
     notes: [

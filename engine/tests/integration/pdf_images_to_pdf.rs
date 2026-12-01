@@ -4,7 +4,6 @@
 //! lifecycle → validate produced data. Image fixtures are generated in
 //! memory with the `image` crate (already a library dependency); no binary
 //! fixtures are committed and the `test pdfs/` corpus is never touched.
-use crate::common;
 use folio_engine::core::error::ErrorCode;
 use folio_engine::execution::cancellation::CancellationSource;
 use folio_engine::processing::pdf::core::loader::load_pdf;
