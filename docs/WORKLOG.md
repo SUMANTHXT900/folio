@@ -2,6 +2,13 @@
 
 Chronological record of meaningful development events. Each entry records objective, work, findings, decisions, verification, and remaining work - not command-by-command activity. Lesson references in code comments (Lesson 0-14) belong to engine development that predates this log's detail level; they are cited where the code cites them.
 
+## 2026-12-01 - Home utility makeover + About build date (DeepSeek swarm, dual-validated)
+
+- **Objective.** About build chips showed time only; Home read like a SaaS landing page instead of a utility tool. User ordered a subagent swarm on DeepSeek V4.1 Flash plus a two-validator cross-review, commit to `dev` only on dual approval.
+- **Swarm.** Lane A (Home): compact command header + dense tool rows, usage ordering, Compress semantics preserved; fixed 6 deviations in review (storage-parser dup, off-palette ring, desktop density, 59px rows, header copy, missing usage test). Lane B (About date): `formatIso` now renders `Dec 1, 2026 · 3:45 PM`; chips already wired, `About.tsx` untouched. Model resolved via console (`opencode-go/deepseek-v4.1-flash`, enabled); first two spawns were cancelled mid-flight, completion lanes re-ran clean.
+- **Validation.** Two independent validators APPROVED (42/42 and 27/27 re-runs, behavior/a11y/format edge cases, zero defects). Lead gate: guards PASS v1.12.12, tsc/eslint/prettier clean, full suite 60/60 files 772/772 tests zero deprecation warnings, build 53 entries / 7917.42 KiB, smoke 9/9.
+- **Remaining.** Pushed to `dev`; `ci-dev.yml` deploys. Release prep (version bump + notes) is a separate decision.
+
 ## 2026-12-01 - Post-deploy check targets the immutable deployment URL
 
 - **Problem.** `deploy-prod.yml` run `46645637577` went green on verify and deployed v1.12.12 (`30190375.folio-pdf.pages.dev`), but post-deploy verification failed: 5s after deploy the apex still served v1.12.11 headers, whose `_headers` predates the `46b349b` analytics allowlist — so `CSP missing analytics host` fired on a correct deployment. The old "header checks are bundle-independent" comment became false the moment `_headers` itself changed.

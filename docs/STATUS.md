@@ -1,11 +1,11 @@
 # Folio — Status
 
-> Current development: v1.12.12 on `dev` (2026-12-01, D61 automatic app update prompt — launch check on mount, global update toast, one-click apply with About redirect + 3s stuck-worker fallback). Production v1.12.11 is on `main` at merge commit `18d7c4a` (Cloudflare production deploy via `deploy-prod.yml`). Post-production browser testing intentionally omitted per user instruction.
+> Current development: v1.12.12 on `dev` (2026-12-01, D61 automatic app update prompt — launch check on mount, global update toast, one-click apply with About redirect + 3s stuck-worker fallback; plus Home utility makeover and About build date `Dec 1, 2026 · time`, swarm-built on DeepSeek V4.1 Flash and dual-validated). Production v1.12.11 is on `main` at merge commit `18d7c4a` (Cloudflare production deploy via `deploy-prod.yml`). Post-production browser testing intentionally omitted per user instruction.
 > After any verification run, update the baseline table below — never leave stale numbers here.
 
 ## Current phase
 
-**Current dev work.** v1.12.10 on `dev` (2026-11-30) carries the November audit fixes plus the About updates redesign (D59): the App updates card and Build channel card show only the current and previous release, as a two-up pair, with older releases linked through `docs/CHANGELOG.md`. Deployed to Cloudflare `dev` as `e041c453`, then redeployed as `57e2ac55` after the docs commit (`c50eda8`); alias serves `/assets/index-Chji2NQl.js`. See D58 for the update policy and the audit register for remaining device measurements. Visual/device acceptance is the user's playtest.
+**Current dev work.** v1.12.12 on `dev` (2026-12-01) carries the automatic app update prompt (D61) plus, new since the `main` promotion: a Home utility makeover (compact command header + dense 2-up tool rows, usage ordering, Compress semantics preserved) and About build chips with full date + time (`Dec 1, 2026 · 3:45 PM`). Both built by a two-lane DeepSeek V4.1 Flash swarm and approved by two independent validators; lead gate green (60/60 files, 772/772 tests, smoke 9/9). Visual/device acceptance is the user's playtest.
 
 **v1.12.9 scanner review follow-up (`dev` deployment `e022d786`; production deployment `381a9cc6`).** Full-frame live-video shutter remains JPEG q0.95; cropped output uses q0.97. Review uses centered full-page mat framing, one filmstrip and explicit edit controls. Real-phone visual/detail/performance and browser-hidden physical lenses remain platform/field gates. Local frontend 802/57, review smoke 22/22 and canonical E2E 104/104 + 4 optional-corpus skips were run before promotion. Per user instruction, no post-production browser testing was run.
 
