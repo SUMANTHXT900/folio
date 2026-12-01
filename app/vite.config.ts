@@ -92,7 +92,10 @@ const isCI = process.env.CI === 'true';
  * no dot, so dotted greps miss them; that exact miss broke CI once).
  */
 const jsdomFiles = [
-  'src/**/*.tsx',
+  // All component/hook tests; every entry must be a TEST file — a bare
+  // `src/**/*.tsx` once matched 20 source files (main.tsx blew up with
+  // "missing #root element" and file count inflated 59 → 79 on CI).
+  'src/**/*.test.tsx',
   'src/pwa/updateManager.test.ts',
   'src/pwa/installPrompt.test.ts',
   'src/studio/tools/scan/useScanicProcessor.test.ts',
@@ -215,7 +218,12 @@ export default defineConfig({
     // Split environments via test.projects (environmentMatchGlobs is removed —
     // it logs a deprecation warning on vitest 3.x). Each project is
     // self-contained: the node project excludes every jsdom file, so a file
-    // can never run twice or in the wrong environment.
+    // can never run twice or in the wrong environment. NOTE: `define` is
+    // repeated literally in each project AND at root — vitest 3.2.7 silently
+    // drops a shared const reference here (StudioApp Footer went
+    // ReferenceError: __FOLIO_VERSION__ is not defined on CI), and root
+    // `define` alone is not inherited by inline projects. Do not DRY this
+    // into one object without re-running StudioApp.test.tsx unfiltered.
     projects: [
       {
         test: {
@@ -224,12 +232,20 @@ export default defineConfig({
           include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
           exclude: jsdomFiles,
         },
+        define: {
+          __FOLIO_VERSION__: JSON.stringify(version),
+          __FOLIO_BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+        },
       },
       {
         test: {
           name: 'jsdom',
           environment: 'jsdom',
           include: jsdomFiles,
+        },
+        define: {
+          __FOLIO_VERSION__: JSON.stringify(version),
+          __FOLIO_BUILD_TIME__: JSON.stringify(new Date().toISOString()),
         },
       },
     ],
