@@ -101,3 +101,157 @@ describe('safe updates', () => {
     }
   });
 });
+
+describe('manual update race fixes', () => {
+  function stubReload() {
+    const reload = vi.fn();
+    const realLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      value: { ...realLocation, reload },
+      configurable: true,
+      writable: true,
+    });
+    return {
+      reload,
+      restore: () =>
+        Object.defineProperty(window, 'location', {
+          value: realLocation,
+          configurable: true,
+          writable: true,
+        }),
+    };
+  }
+
+  function stubSwContainer() {
+    const container = new EventTarget();
+    const previous = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: Object.assign(container, {
+        register: vi.fn(),
+        controller: null,
+      }),
+    });
+    return {
+      container,
+      restore: () => {
+        if (previous) Object.defineProperty(navigator, 'serviceWorker', previous);
+        else Reflect.deleteProperty(navigator, 'serviceWorker');
+      },
+    };
+  }
+
+  it('activates an already-waiting worker immediately and reloads on controllerchange', async () => {
+    const { reload, restore: restoreLocation } = stubReload();
+    const { container, restore: restoreSw } = stubSwContainer();
+    const activateWaiting = vi.fn();
+    try {
+      const manager = createUpdateManager({
+        env: () => online,
+        autoCheckDelayMs: 0,
+        register: async () => ({
+          update: async () => {},
+          peek: () => ({ waiting: true, installing: false }),
+          activateWaiting,
+        }),
+      });
+      manager.init();
+      await Promise.resolve();
+      await manager.checkForUpdates(true);
+      expect(manager.snapshot().phase).toBe('applying');
+      expect(activateWaiting).toHaveBeenCalledOnce();
+      container.dispatchEvent(new Event('controllerchange'));
+      expect(reload).toHaveBeenCalledOnce();
+    } finally {
+      restoreLocation();
+      restoreSw();
+    }
+  });
+
+  it('waits for an installing worker, then activates it once installed', async () => {
+    const activateWaiting = vi.fn();
+    let waiting = false;
+    const manager = createUpdateManager({
+      env: () => online,
+      autoCheckDelayMs: 0,
+      register: async () => ({
+        update: async () => {},
+        peek: () => ({ waiting, installing: !waiting }),
+        awaitInstalled: async () => {
+          waiting = true;
+          return 'installed';
+        },
+        activateWaiting,
+      }),
+    });
+    manager.init();
+    await Promise.resolve();
+    await manager.checkForUpdates(true);
+    expect(manager.snapshot().phase).toBe('applying');
+    expect(activateWaiting).toHaveBeenCalledOnce();
+  });
+
+  it('surfaces a retryable error when the install goes redundant', async () => {
+    const manager = createUpdateManager({
+      env: () => online,
+      autoCheckDelayMs: 0,
+      register: async () => ({
+        update: async () => {},
+        peek: () => ({ waiting: false, installing: true }),
+        awaitInstalled: async () => 'redundant',
+      }),
+    });
+    manager.init();
+    await Promise.resolve();
+    await manager.checkForUpdates(true);
+    expect(manager.snapshot().phase).toBe('error');
+    expect(manager.snapshot().canCheck).toBe(true);
+  });
+
+  it('claims up-to-date only when no waiting or installing worker appears', async () => {
+    const activateWaiting = vi.fn();
+    const manager = createUpdateManager({
+      env: () => online,
+      autoCheckDelayMs: 0,
+      register: async () => ({
+        update: async () => {},
+        peek: () => ({ waiting: false, installing: false }),
+        activateWaiting,
+      }),
+    });
+    manager.init();
+    await Promise.resolve();
+    await manager.checkForUpdates(true);
+    expect(manager.snapshot().phase).toBe('up-to-date');
+    expect(activateWaiting).not.toHaveBeenCalled();
+  });
+
+  it('registers with updateViaCache none and posts SKIP_WAITING to the waiter', async () => {
+    const postMessage = vi.fn();
+    const register = vi.fn().mockResolvedValue({
+      waiting: { postMessage, addEventListener: vi.fn(), state: 'installed' },
+      active: { addEventListener: vi.fn(), state: 'activated' },
+      installing: null,
+      addEventListener: vi.fn(),
+      update: vi.fn().mockResolvedValue(undefined),
+    });
+    const previous = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { register, controller: null },
+    });
+    try {
+      const registrar = await defaultRegister({
+        onNeedRefresh: vi.fn(),
+        onOfflineReady: vi.fn(),
+        onRegisterError: vi.fn(),
+      });
+      expect(register).toHaveBeenCalledWith('/sw.js', { updateViaCache: 'none' });
+      registrar.activateWaiting?.();
+      expect(postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    } finally {
+      if (previous) Object.defineProperty(navigator, 'serviceWorker', previous);
+      else Reflect.deleteProperty(navigator, 'serviceWorker');
+    }
+  });
+});

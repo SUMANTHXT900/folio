@@ -52,3 +52,13 @@ for (const [directive, requiredValue] of [
   }
   console.log(`Verified CSP ${directive}`);
 }
+
+// Cookieless analytics allowlist: exactly these two Cloudflare hosts, nothing
+// broader. If either disappears from the served CSP, the beacon silently dies.
+for (const host of [
+  "https://static.cloudflareinsights.com",
+  "https://cloudflareinsights.com",
+]) {
+  if (!csp.includes(host)) throw new Error(`CSP missing analytics host ${host}`);
+  console.log(`Verified CSP analytics host ${host}`);
+}

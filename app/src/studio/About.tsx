@@ -457,7 +457,9 @@ export default function About() {
         </h2>
         <p className="mt-1.5 text-sm text-ink-500 dark:text-ink-300 leading-relaxed">
           Every tool runs on your device with a local engine — files are read in the browser and
-          never uploaded. No accounts, works offline.{' '}
+          never uploaded. No accounts, works offline. When you&apos;re online, Folio loads a
+          cookieless Cloudflare analytics script that counts visits only — no cookies, no personal
+          data, and nothing about your documents.{' '}
           <a
             href="https://github.com/SUMANTHXT900/folio"
             target="_blank"

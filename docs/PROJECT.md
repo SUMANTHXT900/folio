@@ -6,7 +6,7 @@ Folio is a local-first PDF application powered by a Rust PDF processing engine c
 
 Short form: **PDF processing is powered by Rust/WASM, while PDF.js handles rendering and previews.**
 
-The production app is a static web app (React + TypeScript + Vite) that runs entirely in the browser. There is no PDF-processing backend: documents are processed in memory on the user's device and discarded when the tab closes.
+The production app is a static web app (React + TypeScript + Vite) that runs entirely in the browser. There is no PDF-processing backend: documents are processed in memory on the user's device and discarded when the tab closes. When online, the site also loads a cookieless Cloudflare analytics script for anonymous visit counts — it never sees document data.
 
 ## The problem Folio solves
 

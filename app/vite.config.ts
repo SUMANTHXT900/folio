@@ -84,6 +84,30 @@ function precacheBudget(): Plugin {
 // development; production builds inline the asset into `dist/` instead.
 const isCI = process.env.CI === 'true';
 
+/**
+ * Test files that need a real DOM (jsdom). Everything else runs in node.
+ * All `.test.tsx` files, the two pwa harness tests, renderHook /
+ * testing-library / canvas suites, and three suites with bare-DOM globals
+ * (`window.devicePixelRatio`, bare `HTMLCanvasElement`, `spyOn(document, …)` —
+ * no dot, so dotted greps miss them; that exact miss broke CI once).
+ */
+const jsdomFiles = [
+  'src/**/*.tsx',
+  'src/pwa/updateManager.test.ts',
+  'src/pwa/installPrompt.test.ts',
+  'src/studio/tools/scan/useScanicProcessor.test.ts',
+  'src/studio/tools/useImagePages.test.ts',
+  'src/studio/hooks/usePageThumbs.test.ts',
+  'src/studio/hooks/usePdfFiles.test.ts',
+  'src/studio/services/folio.handoff.test.ts',
+  'src/studio/tools/ImagesTool.test.ts',
+  'src/rendering/PdfJsRenderEngine.test.ts',
+  'src/rendering/thumbnailEngine.test.ts',
+  'src/studio/services/folio.test.ts',
+  'src/studio/tools/imageImport.test.ts',
+  'src/studio/tools/imagePrepare.test.ts',
+];
+
 export default defineConfig({
   plugins: [    react(),
     tailwindcss(),
@@ -188,28 +212,26 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
-    // Default to node: only real-DOM files pay jsdom spin-up (~3s each).
-    // 17/58 files already carry `// @vitest-environment node`; this ratifies it.
-    environment: 'node',
-    environmentMatchGlobs: [
-      ['src/**/*.tsx', 'jsdom'],
-      ['src/pwa/updateManager.test.ts', 'jsdom'],
-      ['src/pwa/installPrompt.test.ts', 'jsdom'],
-      // renderHook / testing-library / window-document tests (still .test.ts)
-      ['src/studio/tools/scan/useScanicProcessor.test.ts', 'jsdom'],
-      ['src/studio/tools/useImagePages.test.ts', 'jsdom'],
-      ['src/studio/hooks/usePageThumbs.test.ts', 'jsdom'],
-      ['src/studio/hooks/usePdfFiles.test.ts', 'jsdom'],
-      ['src/studio/services/folio.handoff.test.ts', 'jsdom'],
-      ['src/studio/tools/ImagesTool.test.ts', 'jsdom'],
-      ['src/rendering/PdfJsRenderEngine.test.ts', 'jsdom'],
-      ['src/rendering/thumbnailEngine.test.ts', 'jsdom'],
-      // Bare-DOM globals without a dot (missed by the first audit, caught by CI #5):
-      // folio.test.ts uses window.devicePixelRatio, imageImport uses
-      // HTMLCanvasElement, imagePrepare spies on document.createElement.
-      ['src/studio/services/folio.test.ts', 'jsdom'],
-      ['src/studio/tools/imageImport.test.ts', 'jsdom'],
-      ['src/studio/tools/imagePrepare.test.ts', 'jsdom'],
+    // Split environments via test.projects (environmentMatchGlobs is removed —
+    // it logs a deprecation warning on vitest 3.x). Each project is
+    // self-contained: the node project excludes every jsdom file, so a file
+    // can never run twice or in the wrong environment.
+    projects: [
+      {
+        test: {
+          name: 'node',
+          environment: 'node',
+          include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+          exclude: jsdomFiles,
+        },
+      },
+      {
+        test: {
+          name: 'jsdom',
+          environment: 'jsdom',
+          include: jsdomFiles,
+        },
+      },
     ],
     // 1GB box: single fork worker avoids OOM (threads + parallel files blew swap).
     // GitHub Actions runs parallel across all cores; the VPS stays OOM-safe.

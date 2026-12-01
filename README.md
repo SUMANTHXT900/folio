@@ -10,13 +10,15 @@
   Your files never leave your device.
 </p>
 
+> When you're online, Folio loads a cookieless Cloudflare analytics script that counts visits only — no cookies, no personal data, and your documents never leave your device.
+
 <p align="center">
   <a href="https://folio-pdf.pages.dev/" target="_blank" rel="noopener">
     <img src="https://img.shields.io/badge/Open-folio--pdf.pages.dev-d9902d?style=for-the-badge&logo=cloudflare&logoColor=white" alt="Open Folio" />
   </a>
   <img src="https://img.shields.io/badge/version-1.12.11-d9902d?style=for-the-badge" alt="Version" />
   <img src="https://img.shields.io/badge/engine-Rust%20WASM-b7410e?style=for-the-badge" alt="Engine" />
-  <img src="https://img.shields.io/badge/privacy-100%25%20local-16a34a?style=for-the-badge" alt="Privacy" />
+  <img src="https://img.shields.io/badge/privacy-no%20uploads-16a34a?style=for-the-badge" alt="Privacy" />
 </p>
 
 ---
@@ -26,9 +28,9 @@
 Folio processes documents locally in your browser. The Progressive Web App works offline after it finishes saving its assets.
 
 - 🔒 **Private by design** — files are processed in memory and discarded when you close the tab
-- ⚡ **Fast** — no network round-trips, no waiting on a server
+- ⚡ **Fast** — your documents never take a network round-trip, no waiting on a server
 - 📴 **Offline-capable** — installable PWA, works without a connection (the WASM engine is precached)
-- 🪶 **Lightweight** — no account, no tracking, no cookies
+- 🪶 **Lightweight** — no account, no cookies; anonymous cookieless visit counts only
 
 ## Features
 
