@@ -2,6 +2,11 @@
 
 Chronological record of meaningful development events. Each entry records objective, work, findings, decisions, verification, and remaining work - not command-by-command activity. Lesson references in code comments (Lesson 0-14) belong to engine development that predates this log's detail level; they are cited where the code cites them.
 
+## 2026-12-01 - Promote v1.12.13 to production (dark-glass overhaul)
+
+- **Merge.** `git merge dev` on `main` → merge commit `0a0f6aa` (`release: promote v1.12.13 dark-glass overhaul to production`); conflicts in `docs/STATUS.md` + `docs/WORKLOG.md` resolved as union (promotion history kept on both sides). Merged tree re-verified locally before push: tsc clean, `check-release-guards` PASS v1.12.13, Vitest 60/60 files, 769/769 tests.
+- **Production run `46708401933` green.** Release guards, vendor check, prod audit, WASM build, full Rust tests, typecheck, lint, Vitest 769/769, full studio E2E 103/103. Deployed to `https://4c6d6516.folio-pdf.pages.dev`; post-deploy header check ran against the immutable deployment URL (the v1.12.12 apex-race fix) — all headers verified incl. both analytics hosts.
+
 ## 2026-12-01 - Automatic app update prompt (v1.12.12, `dev` → `main`)
 
 - **Objective.** Deploys were invisible until a manual About tap. Build the complete PWA auto-update UX on top of the hardened `updateManager`/`sw.js`: launch check, global toast, one-click apply with About redirect and stuck-worker fallback — then promote to production.
