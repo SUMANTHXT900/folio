@@ -93,11 +93,39 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.deploy }}" = "true" ]; then
             bundle_changed=true
           fi
+          # Stale-alias guard (the missed-deploy edge case): a red run
+          # deploys nothing, so a later fix that touches no bundle files
+          # would see bundle_changed=false and leave the alias serving
+          # pre-fix code indefinitely. Compare the alias against HEAD
+          # instead of trusting this commit's diff. Fail-open: any doubt
+          # deploys (a redundant deploy is cheap and self-healing).
+          alias_stale=false
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/dev" ]; then
+            LIVE_SHA="$(curl -fsS --max-time 20 "https://dev.folio-pdf.pages.dev/deploy.json?cb=${GITHUB_SHA}" | grep -o '"sha":"[0-9a-f]*"' | cut -d'"' -f4 || true)"
+            if [ -z "${LIVE_SHA:-}" ]; then
+              echo "alias has no deploy.json (or is unreachable): treating as stale"
+              alias_stale=true
+            elif ! git cat-file -e "$LIVE_SHA" 2>/dev/null; then
+              echo "alias sha $LIVE_SHA not in history: treating as stale"
+              alias_stale=true
+            elif [ "$LIVE_SHA" = "$GITHUB_SHA" ]; then
+              echo "alias already serves this commit"
+            else
+              LIVE_FILES="$(git diff --name-only "$LIVE_SHA" HEAD || true)"
+              if echo "$LIVE_FILES" | grep -Eq '^(engine/src/|engine/Cargo|wasm/|scripts/verify-vendor\.mjs|app/)'; then
+                if echo "$LIVE_FILES" | grep -Ev '\.test\.tsx?$|/e2e/|\.md$' | grep -Eq '.'; then
+                  echo "alias serves $LIVE_SHA with undeployed source changes: stale"
+                  alias_stale=true
+                fi
+              fi
+            fi
+          fi
           {
             echo "rust_changed=$rust_changed"
             echo "scanner_changed=$scanner_changed"
             echo "e2e_changed=$e2e_changed"
             echo "bundle_changed=$bundle_changed"
+            echo "alias_stale=$alias_stale"
           } >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v6
@@ -158,11 +186,15 @@ jobs:
       - run: npm test
 
       - name: Build + E2E
-        if: steps.scope.outputs.bundle_changed == 'true' || steps.scope.outputs.e2e_changed == 'true' || steps.scope.outputs.scanner_changed == 'true'
+        if: steps.scope.outputs.bundle_changed == 'true' || steps.scope.outputs.e2e_changed == 'true' || steps.scope.outputs.scanner_changed == 'true' || steps.scope.outputs.alias_stale == 'true'
         run: |
           set -euo pipefail
           # Direct Vite build — avoids running tsc twice (typecheck already ran).
           npx vite build
+          # Stamp the build with its commit so the scope step of a LATER run
+          # can tell whether the alias already serves a given source tree.
+          # Written post-build: never precached, always network-fresh.
+          printf '{"sha":"%s","branch":"dev","builtAt":"%s"}\n' "${GITHUB_SHA}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > dist/deploy.json
           # Direct binary path (no npx wrapper): kill $PREVIEW_PID must
           # terminate Vite itself, not an orphaned npx parent process.
           ./node_modules/.bin/vite preview --port 5199 --strictPort --host 127.0.0.1 &
@@ -185,7 +217,7 @@ jobs:
           trap - EXIT
 
       - name: Deploy to dev
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/dev' && steps.scope.outputs.bundle_changed == 'true') || (github.event_name == 'workflow_dispatch' && inputs.deploy)
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/dev' && (steps.scope.outputs.bundle_changed == 'true' || steps.scope.outputs.alias_stale == 'true')) || (github.event_name == 'workflow_dispatch' && inputs.deploy)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
