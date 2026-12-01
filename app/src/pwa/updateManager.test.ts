@@ -102,6 +102,157 @@ describe('safe updates', () => {
   });
 });
 
+describe('launch check and one-click apply', () => {
+  function stubLocationObject() {
+    const state = { hash: '#/', reload: vi.fn() };
+    const realLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      value: state,
+      configurable: true,
+      writable: true,
+    });
+    return {
+      state,
+      restore: () =>
+        Object.defineProperty(window, 'location', {
+          value: realLocation,
+          configurable: true,
+          writable: true,
+        }),
+    };
+  }
+
+  function stubSwContainer(controller: unknown) {
+    const container = new EventTarget() as EventTarget & { controller: unknown };
+    container.controller = controller;
+    const previous = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: container,
+    });
+    return {
+      container,
+      restore: () => {
+        if (previous) Object.defineProperty(navigator, 'serviceWorker', previous);
+        else Reflect.deleteProperty(navigator, 'serviceWorker');
+      },
+    };
+  }
+
+  function waitingRegistrar() {
+    return {
+      activateWaiting: vi.fn(),
+      unregisterStuck: vi.fn(async () => {}),
+    };
+  }
+
+  it('leaves the launch check to the host (no auto check with default options)', async () => {
+    const update = vi.fn(async () => {});
+    const manager = createUpdateManager({
+      env: () => online,
+      register: async () => ({
+        update,
+        peek: () => ({ waiting: false, installing: false }),
+      }),
+    });
+    manager.init();
+    await vi.waitFor(() => expect(update).not.toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(update).not.toHaveBeenCalled();
+    expect(manager.snapshot().phase).toBe('idle');
+  });
+
+  it('applyUpdate navigates to About, posts SKIP_WAITING, and reloads on controllerchange', async () => {
+    const { state, restore: restoreLocation } = stubLocationObject();
+    const { container, restore: restoreSw } = stubSwContainer({ active: true });
+    const reg = waitingRegistrar();
+    try {
+      const manager = createUpdateManager({
+        env: () => online,
+        register: async () => ({
+          update: async () => {},
+          peek: () => ({ waiting: true, installing: false }),
+          ...reg,
+        }),
+      });
+      manager.applyUpdate();
+      await vi.waitFor(() => expect(reg.activateWaiting).toHaveBeenCalled());
+      expect(state.hash).toBe('#/about');
+      expect(manager.snapshot().phase).toBe('applying');
+      container.dispatchEvent(new Event('controllerchange'));
+      expect(state.reload).toHaveBeenCalledTimes(1);
+      expect(reg.unregisterStuck).not.toHaveBeenCalled();
+    } finally {
+      restoreLocation();
+      restoreSw();
+    }
+  });
+
+  it('applyUpdate recovers immediately when no controller exists (hard-refresh case)', async () => {
+    const { state, restore: restoreLocation } = stubLocationObject();
+    const { restore: restoreSw } = stubSwContainer(null);
+    const reg = waitingRegistrar();
+    try {
+      const manager = createUpdateManager({
+        env: () => online,
+        register: async () => ({
+          update: async () => {},
+          peek: () => ({ waiting: true, installing: false }),
+          ...reg,
+        }),
+      });
+      manager.applyUpdate();
+      await vi.waitFor(() => expect(reg.unregisterStuck).toHaveBeenCalled());
+      expect(state.hash).toBe('#/about');
+      expect(state.reload).toHaveBeenCalledTimes(1);
+    } finally {
+      restoreLocation();
+      restoreSw();
+    }
+  });
+
+  it('applyUpdate unregisters the stuck worker when controllerchange never arrives', async () => {
+    vi.useFakeTimers();
+    const { state, restore: restoreLocation } = stubLocationObject();
+    const { restore: restoreSw } = stubSwContainer({ active: true });
+    const reg = waitingRegistrar();
+    try {
+      const manager = createUpdateManager({
+        env: () => online,
+        register: async () => ({
+          update: async () => {},
+          peek: () => ({ waiting: true, installing: false }),
+          ...reg,
+        }),
+      });
+      manager.applyUpdate();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(reg.activateWaiting).toHaveBeenCalledTimes(1);
+      expect(reg.unregisterStuck).toHaveBeenCalledTimes(1);
+      expect(state.hash).toBe('#/about');
+      expect(state.reload).toHaveBeenCalledTimes(1);
+    } finally {
+      restoreLocation();
+      restoreSw();
+      vi.useRealTimers();
+    }
+  });
+
+  it('applyUpdate without a waiting worker runs a manual check instead', async () => {
+    const update = vi.fn(async () => {});
+    const manager = createUpdateManager({
+      env: () => online,
+      register: async () => ({
+        update,
+        peek: () => ({ waiting: false, installing: false }),
+      }),
+    });
+    manager.applyUpdate();
+    await vi.waitFor(() => expect(update).toHaveBeenCalled());
+    expect(manager.snapshot().phase).toBe('up-to-date');
+  });
+});
+
 describe('manual update race fixes', () => {
   function stubReload() {
     const reload = vi.fn();

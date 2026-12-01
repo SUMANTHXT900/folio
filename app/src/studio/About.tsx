@@ -388,7 +388,7 @@ function UpdateCard() {
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => void updateManager.checkForUpdates(true)}
+          onClick={() => void updateManager.applyUpdate()}
           disabled={!state.canCheck || busy}
           className="rounded-xl bg-ink-900 dark:bg-paper-50 text-paper-50 dark:text-ink-900 px-4 py-2 min-h-[44px] text-sm font-medium shadow-sm hover:opacity-90 transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
         >

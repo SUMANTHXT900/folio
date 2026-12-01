@@ -18,6 +18,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    build: 'v1.12.12 automatic updates',
+    date: '2026-12-01',
+    notes: [
+      'Folio now tells you when an update is ready — a small prompt on any screen; one tap reloads onto the new version and opens the About notes.',
+      'No more manual checks, and it never interrupts your work or leaves you on an old version.',
+      'Privacy is unchanged: documents never leave your device. The only measurement is anonymous, cookieless visit counts when online.',
+    ],
+  },
+  {
     build: 'v1.12.11 slim About',
     date: '2026-12-01',
     notes: [

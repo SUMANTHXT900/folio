@@ -453,3 +453,11 @@ Each entry records the decision, its reason, alternatives considered where known
 - **Constraints.** `UpdateCard` (`#app-updates`), `DevChannelCard` (`#build-channel`), and the `NotesPair` two-entry contract are behaviorally unchanged — production still shows the current + previous release notes, dev hosts still link down to the build channel. `versionTreeVersion` stays exported for compatibility. `RELEASE_NOTES`/`DEV_NOTES` stay append-only.
 - **Consequences.** In-page version history is gone; `docs/CHANGELOG.md` is the only history path. The two version-tree gating tests were removed with the section; all remaining About assertions still pass.
 - **Status.** Implemented on `dev` as v1.12.11 (2026-12-01), promoted `dev` → `main` for the production deploy.
+
+## D61 — Global update toast with About redirect and stuck-worker fallback (2026-12-01)
+
+- **Decision.** StudioApp mount runs one passive update check immediately; a waiting worker surfaces a compact global toast (`role="status"`, never `alert`) on every route with Update now + session-only dismiss. One-click apply navigates to `#/about`, posts `SKIP_WAITING` behind a one-shot `controllerchange` reload, and — when no controller exists or no `controllerchange` fires within 3s (`APPLY_STUCK_TIMEOUT_MS`) — unregisters the stuck registration, drops caches, and reloads onto `#/about`.
+- **Reason.** Deploys were invisible until a manual About tap: the launch check was a 3s delayed afterthought and nothing surfaced a waiting worker outside About. A stuck worker (hard refresh, killed worker) previously stranded users on the old build with no path forward.
+- **Constraints.** Background checks never reload — only the explicit tap applies. The toast renders only in the `waiting` phase, so clean loads and E2E runs (which assert no `[role="alert"]`) are unaffected. `updateManager.init` owns registration only; the host owns the launch check, keeping manager tests deterministic.
+- **Consequences.** `sw.js` pairs with this via `cleanupOutdatedCaches()` + `clientsClaim()` on activate so superseded precaches can't serve after a swap. The About Update button and the toast share `applyUpdate()`.
+- **Status.** Implemented on `dev` as v1.12.12 (2026-12-01).

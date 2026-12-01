@@ -1,6 +1,15 @@
-# Folio — Worklog
+# Folio - Worklog
 
-Chronological record of meaningful development events. Each entry records objective, work, findings, decisions, verification, and remaining work — not command-by-command activity. Lesson references in code comments (Lesson 0–14) belong to engine development that predates this log's detail level; they are cited where the code cites them.
+Chronological record of meaningful development events. Each entry records objective, work, findings, decisions, verification, and remaining work - not command-by-command activity. Lesson references in code comments (Lesson 0-14) belong to engine development that predates this log's detail level; they are cited where the code cites them.
+
+## 2026-12-01 - Automatic app update prompt (v1.12.12, `dev`)
+
+- **Objective.** Deploys were invisible until a manual About tap. Build the complete PWA auto-update UX on top of the hardened `updateManager`/`sw.js`: launch check, global toast, one-click apply with About redirect and stuck-worker fallback.
+- **Manager.** `applyUpdate()` shared by the toast and the About button: sets `#/about`, one-shot `controllerchange` → reload, 3s watchdog (`APPLY_STUCK_TIMEOUT_MS`) → `unregisterStuck()` (unregister + drop caches) + reload; immediate recovery when `controller === null`. `init()` no longer auto-checks — the host owns the launch check, so manager tests stay deterministic. `Registrar.unregisterStuck` implemented in `defaultRegister`.
+- **UI.** StudioApp mount calls `init()` + one passive `checkForUpdates()`; new `UpdateToast` (`role="status"`, brass/paper tokens, dark-mode) renders only in `waiting` phase with Update now + session dismiss. About Update button routes through `applyUpdate()`. `sw.js` runs `cleanupOutdatedCaches()` + `clientsClaim()` on activate; manual activate listener removed.
+- **Tests.** 5 new updateManager cases, 5 new StudioApp toast cases, About button re-asserted on `applyUpdate`. Full suite 59/59 files, 762/762 tests, zero deprecation warnings.
+- **Release.** v1.12.11 → v1.12.12 (`package.json` + lockfile + README badge), `RELEASE_NOTES`/`DEV_NOTES`/`CHANGELOG.md` entries, D61 in `DECISIONS.md`. Guards PASS; production build 53 entries / 7927.77 KiB; smoke 9/9 on local preview.
+- **Remaining.** Push to `dev`; `ci-dev.yml` deploys to `dev.folio-pdf.pages.dev`. Promotion to `main` is a separate user decision.
 
 ## 2026-11-30 — Test + CI/CD rebuild: synthetic-only E2E, de-bloated Vitest, single-crate Rust tests, path-smart cache-first Actions (uncommitted)
 

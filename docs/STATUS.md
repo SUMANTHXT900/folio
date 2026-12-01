@@ -1,6 +1,6 @@
 # Folio — Status
 
-> Current development: v1.12.10 on `dev` (2026-11-30, D59 About updates redesign), Cloudflare deployment `57e2ac55` from commit `c50eda8`. Production v1.12.9 is on `main` at merge commit `2320629`, Cloudflare deployment `381a9cc6`. Post-production browser testing intentionally omitted per user instruction.
+> Current development: v1.12.12 on `dev` (2026-12-01, D61 automatic app update prompt — launch check on mount, global update toast, one-click apply with About redirect + 3s stuck-worker fallback). Production v1.12.11 is on `main` at merge commit `18d7c4a` (Cloudflare production deploy via `deploy-prod.yml`). Post-production browser testing intentionally omitted per user instruction.
 > After any verification run, update the baseline table below — never leave stale numbers here.
 
 ## Current phase
@@ -90,16 +90,16 @@ None. No blocked items.
 
 ## Current release verification (v1.12.8, `dev`, 2026-11-13)
 
-| Check | Observed result |
-| --- | --- |
-| Rust `cargo test --locked` | 433 passed; engine source unchanged |
-| WASM `npm run build:wasm` | rebuilt successfully |
-| Frontend typecheck / lint / format | passed; inherited scanner benchmark formatting corrected without behavior changes |
-| Frontend Vitest | 800 passed / 57 files |
-| Production build | passed; 53 precache entries / 7934.85 KiB, under existing alarm/cap |
-| Canonical Chromium E2E | 103/103 + 4 optional-corpus skips, both Vite dev and built preview |
-| Camera smoke / screenshots | source dimensions equal captured dimensions; 320/390/768/1280px layout checks; zero page errors |
-| Physical phone | pending: text detail, actual lenses, exposure/AF accuracy and performance |
+| Check                              | Observed result                                                                                 |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Rust `cargo test --locked`         | 433 passed; engine source unchanged                                                             |
+| WASM `npm run build:wasm`          | rebuilt successfully                                                                            |
+| Frontend typecheck / lint / format | passed; inherited scanner benchmark formatting corrected without behavior changes               |
+| Frontend Vitest                    | 800 passed / 57 files                                                                           |
+| Production build                   | passed; 53 precache entries / 7934.85 KiB, under existing alarm/cap                             |
+| Canonical Chromium E2E             | 103/103 + 4 optional-corpus skips, both Vite dev and built preview                              |
+| Camera smoke / screenshots         | source dimensions equal captured dimensions; 320/390/768/1280px layout checks; zero page errors |
+| Physical phone                     | pending: text detail, actual lenses, exposure/AF accuracy and performance                       |
 
 ## Historical validated baseline (v1.9.5 release commit, `dev`, 2026-10-04 — full suite green)
 
