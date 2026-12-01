@@ -223,7 +223,8 @@ describe('stageImagePages cancellation (staging-phase Cancel)', () => {
   });
 });
 
-describe('camera pixel gate (normalized dims feed stagedPixels)', () => {  it('counts raw handles as zero (truly unknown) but normalized camera pages as real', () => {
+describe('camera pixel gate (normalized dims feed stagedPixels)', () => {
+  it('counts raw handles as zero (truly unknown) but normalized camera pages as real', () => {
     // Raw handle path (old addFiles): dims unknown → zero-pixel fallback.
     const raw = [
       createPage({

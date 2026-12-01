@@ -35,11 +35,20 @@ export function formatIso(iso: string): string {
   if (Number.isNaN(ms)) {
     return iso;
   }
-  return new Date(ms).toLocaleString(undefined, {
+  const date = new Date(ms);
+  // Date and time are formatted separately so the stamp reads as one chip
+  // ("Dec 1, 2026 · 3:45 PM") instead of the locale's full date-time string.
+  const dateText = date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+  const timeText = date.toLocaleString(undefined, {
     hour: 'numeric',
     minute: '2-digit',
     hour12: true,
   });
+  return `${dateText} · ${timeText}`;
 }
 
 /** min / mean / median / max over engine durations. */

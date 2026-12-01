@@ -419,7 +419,7 @@ describe('ContinueCard contract (polish lane)', () => {
     expect((screen.getByLabelText('File name') as HTMLInputElement).value).toBe('a-b-merged.pdf');
   });
 
-  it('still chains other producers exactly (no over-stripping)', () => {
+  it('does not stack its own stamp when continuing from the same producer', () => {
     render(
       <ContinueCard
         outputs={[makeOutput({ name: '' })]}
@@ -429,8 +429,21 @@ describe('ContinueCard contract (polish lane)', () => {
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: /^download$/i }));
+    expect((screen.getByLabelText('File name') as HTMLInputElement).value).toBe('doc-rotated.pdf');
+  });
+
+  it('still chains other producers exactly (no over-stripping)', () => {
+    render(
+      <ContinueCard
+        outputs={[makeOutput({ name: '' })]}
+        sourceName="doc-merged.pdf"
+        producedBy="rotate"
+        onBackToEdit={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^download$/i }));
     expect((screen.getByLabelText('File name') as HTMLInputElement).value).toBe(
-      'doc-rotated-rotated.pdf',
+      'doc-merged-rotated.pdf',
     );
   });
 });
@@ -550,7 +563,7 @@ describe('ContinueCard download rows (stable keys + resync)', () => {
     );
     const heading = screen.getByRole('heading', { name: /what's next/i });
     expect(heading.className).toMatch(/focus-visible:ring-2/);
-    expect(heading.className).toMatch(/ring-brass-400\/40/);
+    expect(heading.className).toMatch(/ring-cyan-300\/60/);
     expect(heading.className).not.toMatch(/focus:outline-none/);
   });
 });

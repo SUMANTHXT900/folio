@@ -3,6 +3,27 @@ import { installPrompt, usePwaInstall } from '../pwa/usePwaInstall';
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
+function InstallIcon({ className = '' }: { className?: string }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      className={className}
+    >
+      <path d="M12 3v11" />
+      <path d="m7.5 9.5 4.5 4.5 4.5-4.5" />
+      <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+    </svg>
+  );
+}
+
 /**
  * Install app — the one explicit home-screen entry point (PWA installability).
  *
@@ -20,36 +41,63 @@ export default function InstallCard() {
   return (
     <motion.section
       id="install-app"
-      initial={{ opacity: 0, y: 12 }}
+      initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, ease }}
       aria-label="Install app"
-      className="mb-6 rounded-2xl border border-paper-300/70 dark:border-ink-700 bg-paper-50/85 dark:bg-ink-800/60 p-5 shadow-soft scroll-mt-24"
+      className="relative mb-5 scroll-mt-24 overflow-hidden rounded-3xl border border-white/12 bg-white/[0.06] p-5 shadow-[0_8px_32px_-12px_rgba(0,0,0,0.55)] backdrop-blur-2xl sm:p-6"
     >
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-start gap-3">
+        <span
+          aria-hidden
+          className={
+            'mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ' +
+            (state.installed
+              ? 'border-cyan-300/30 bg-cyan-400/10 text-cyan-200'
+              : 'border-white/12 bg-white/[0.05] text-white/60')
+          }
+        >
+          {state.installed ? (
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+          ) : (
+            <InstallIcon />
+          )}
+        </span>
         <div className="min-w-0 flex-1">
-          <h2 className="font-display text-base font-semibold tracking-tight text-ink-900 dark:text-paper-100">
+          <h2 className="font-display text-base font-semibold tracking-tight text-white">
             Install app
           </h2>
           {state.installed ? (
-            <p className="mt-0.5 text-sm text-ink-500 dark:text-ink-300" role="status">
+            <p className="mt-1 text-sm leading-relaxed text-white/60" role="status">
               Installed — Folio opens from your home screen and works fully offline.
             </p>
           ) : state.canPrompt ? (
-            <p className="mt-0.5 text-sm text-ink-500 dark:text-ink-300" role="status">
-              Add Folio to your home screen for one-tap offline PDFs.
+            <p className="mt-1 text-sm leading-relaxed text-white/60" role="status">
+              Add Folio to your home screen so it opens like an app, offline, without the browser.
             </p>
           ) : state.platform === 'ios' ? (
-            <p className="mt-0.5 text-sm text-ink-500 dark:text-ink-300" role="status">
+            <p className="mt-1 text-sm leading-relaxed text-white/60" role="status">
               iPhones install from Safari, not from a button here.
             </p>
           ) : (
-            <p className="mt-0.5 text-sm text-ink-500 dark:text-ink-300" role="status">
+            <p className="mt-1 text-sm leading-relaxed text-white/60" role="status">
               This browser can install Folio from its own menu.
             </p>
           )}
           {state.outcome === 'accepted' && (
-            <p className="mt-1 font-mono text-xs text-ink-500 dark:text-ink-300">
+            <p className="mt-1 font-mono text-xs text-cyan-200/80">
               Added — look for Folio on your home screen.
             </p>
           )}
@@ -58,31 +106,36 @@ export default function InstallCard() {
             // beforeinstallprompt on the first prompt() and never re-fires
             // it in the same visit, so there is no in-place retry here —
             // the browser menu path below is the honest fallback.
-            <p className="mt-1 font-mono text-xs text-ink-500 dark:text-ink-300">
+            <p className="mt-1 font-mono text-xs text-white/50">
               Install prompt dismissed — install anytime from your browser menu.
             </p>
           )}
         </div>
         {!state.installed && state.canPrompt && (
-          <button
+          <motion.button
             type="button"
             onClick={() => void installPrompt.promptInstall()}
             disabled={busy}
-            className="rounded-xl bg-ink-900 dark:bg-paper-50 text-paper-50 dark:text-ink-900 px-4 py-2 min-h-[44px] text-sm font-medium shadow-sm hover:opacity-90 transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+            whileHover={busy ? undefined : { y: -1 }}
+            whileTap={busy ? undefined : { scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+            className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-cyan-300 px-5 text-sm font-semibold text-ink-950 shadow-[0_2px_8px_rgba(0,0,0,0.35)] transition-colors hover:bg-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
           >
+            <InstallIcon />
             {busy ? 'Installing…' : 'Install app'}
-          </button>
+          </motion.button>
         )}
       </div>
+
       {!state.installed && !state.canPrompt && state.platform === 'ios' && (
-        <ol className="mt-3 space-y-1.5 text-sm text-ink-500 dark:text-ink-300 list-decimal list-inside">
+        <ol className="mt-4 list-decimal space-y-2 rounded-2xl border border-white/10 bg-black/20 py-3.5 pl-9 pr-4 text-sm leading-relaxed text-white/60 marker:font-mono marker:text-xs marker:text-cyan-300/70">
           <li>Tap the Share button in Safari&apos;s toolbar.</li>
           <li>Tap Add to Home Screen, then Add.</li>
           <li>Open Folio from your home screen — it works fully offline.</li>
         </ol>
       )}
       {!state.installed && !state.canPrompt && state.platform !== 'ios' && (
-        <p className="mt-3 text-sm text-ink-500 dark:text-ink-300">
+        <p className="mt-4 rounded-2xl border border-white/10 bg-black/20 px-4 py-3 text-sm leading-relaxed text-white/55">
           Open your browser menu and choose Install, Install app, or Add to Home Screen.
         </p>
       )}

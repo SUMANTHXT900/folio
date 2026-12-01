@@ -1,4 +1,5 @@
-import { ToolHeading, DropZone, FileChip, Button, Card } from '../components/ui';
+import { motion } from 'framer-motion';
+import { ToolHeading, DropZone, FileChip } from '../components/ui';
 import { usePdfFiles } from '../hooks/usePdfFiles';
 
 const LEVELS = [
@@ -9,6 +10,14 @@ const LEVELS = [
     hint: 'Not available yet.',
   },
 ] as const;
+
+/* One glass surface for every panel in this tool. Hairline border + a single
+   soft shadow; no paper/ink surfaces and no accent fill — Compress is
+   reserved, so it must never look actionable. */
+const PANEL =
+  'relative overflow-hidden rounded-2xl border border-white/[0.12] bg-white/[0.06] backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.32)]';
+
+const SECTION_LABEL = 'text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55';
 
 /**
  * Compress tool (Phase 2 placeholder — §37).
@@ -42,7 +51,7 @@ export default function CompressTool() {
       )}
 
       {file && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           <FileChip
             name={file.name}
             size={file.sizeBytes}
@@ -51,17 +60,60 @@ export default function CompressTool() {
             }}
           />
 
-          <Card>
-            <p
-              id="compress-level-heading"
-              className="text-sm font-medium text-ink-700 dark:text-paper-100 mb-1"
-            >
-              Compression level
-            </p>
+          {/* Reserved notice: says what this screen is and why nothing moves.
+              No accent, no hover — a disabled surface should never invite a tap. */}
+          <motion.section
+            aria-labelledby="compress-reserved-heading"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 34 }}
+            className={`${PANEL} p-4 sm:p-5`}
+          >
+            <div className="flex items-start gap-3">
+              <span
+                aria-hidden
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] text-white/55"
+              >
+                <LockIcon />
+              </span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2
+                    id="compress-reserved-heading"
+                    className="text-sm font-semibold text-white/85"
+                  >
+                    Nothing to run yet
+                  </h2>
+                  <span className="inline-flex items-center rounded-full border border-white/10 bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-white/55">
+                    Soon
+                  </span>
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-white/55">
+                  Compress is reserved for a future update. This screen shows the planned controls
+                  only — no file is being shrunk and no bytes are being written.
+                </p>
+              </div>
+            </div>
+          </motion.section>
+
+          <motion.section
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.06 }}
+            className={`${PANEL} p-4 sm:p-5`}
+          >
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <p id="compress-level-heading" className={SECTION_LABEL}>
+                Compression level
+              </p>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-white/55">
+                <LockIcon size={10} /> Locked
+              </span>
+            </div>
             {/* Levels are preview-only while Compress is reserved: every
                 option is disabled with its reason, so picking one can never
                 pretend to change the (non-existent) output. */}
-            <p id="compress-level-note" className="text-xs text-ink-500 dark:text-ink-300 mb-3">
+            <p id="compress-level-note" className="mb-3 text-xs leading-relaxed text-white/55">
               Not available yet — these options do nothing until Compress ships.
             </p>
             <div
@@ -78,31 +130,61 @@ export default function CompressTool() {
                   disabled
                   title="Not available yet — selection does nothing"
                   aria-describedby="compress-level-note"
-                  className="flex items-center justify-between rounded-xl border px-4 py-3 text-left border-paper-300 dark:border-ink-700 opacity-60 cursor-not-allowed"
+                  className="flex min-h-[56px] w-full cursor-not-allowed items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left opacity-60"
                 >
-                  <span>
-                    <span className="block text-sm font-medium text-ink-900 dark:text-paper-100">
-                      {lv.label}
-                    </span>
-                    <span className="block text-xs text-ink-400 dark:text-ink-300">{lv.hint}</span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-white/80">{lv.label}</span>
+                    <span className="block text-xs text-white/55">{lv.hint}</span>
                   </span>
-                  <span className="w-4 h-4 rounded-full border border-paper-300 dark:border-ink-600" />
+                  <span
+                    aria-hidden
+                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/20"
+                  />
                 </button>
               ))}
             </div>
-          </Card>
+          </motion.section>
 
-          <Button disabled className="w-full" onClick={() => undefined}>
-            Compress
-          </Button>
-          <Card>
-            <p className="text-sm text-ink-500 dark:text-ink-300">
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.12 }}
+            className="space-y-2"
+          >
+            <button
+              type="button"
+              disabled
+              className="flex min-h-[44px] w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-dashed border-white/15 bg-white/[0.03] px-5 py-2.5 text-sm font-medium text-white/35"
+            >
+              <LockIcon size={14} />
+              Compress
+            </button>
+            <p className="text-center text-xs text-white/55">
               Not available yet. This action stays disabled rather than pretending to work.
             </p>
-          </Card>
+          </motion.div>
         </div>
       )}
     </div>
+  );
+}
+
+function LockIcon({ size = 15 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+    </svg>
   );
 }
 

@@ -65,7 +65,7 @@ describe('ErrorBlock stale-chunk recovery', () => {
     expect(screen.queryByRole('button', { name: 'Reload app' })).toBeNull();
   });
 
-  it('renders as a bordered card with darker red, keeping message and code', () => {
+  it('renders as a bordered card with error red, keeping message and code', () => {
     const error = Object.assign(new Error('Those page numbers are not valid'), {
       code: 'PAGE_OUT_OF_RANGE',
     });
@@ -73,7 +73,7 @@ describe('ErrorBlock stale-chunk recovery', () => {
     const alert = screen.getByRole('alert');
     expect(alert.className).toMatch(/rounded-xl/);
     expect(alert.className).toMatch(/border/);
-    expect(screen.getByText('Those page numbers are not valid').className).toMatch(/red-700/);
+    expect(screen.getByText('Those page numbers are not valid').className).toMatch(/red-200/);
     expect(screen.getByText('PAGE_OUT_OF_RANGE')).toBeTruthy();
     expect(container.innerHTML).toContain('Those page numbers are not valid');
   });
@@ -84,7 +84,7 @@ describe('Progress determinate fill', () => {
     const { container } = render(<Progress value={40} label="Working…" />);
     expect(screen.getByText('40%')).toBeTruthy();
     // One gradient layer only — the old always-full outer layer is gone.
-    expect(container.querySelectorAll('.from-brass-500')).toHaveLength(1);
+    expect(container.querySelectorAll('.from-cyan-400')).toHaveLength(1);
   });
 });
 

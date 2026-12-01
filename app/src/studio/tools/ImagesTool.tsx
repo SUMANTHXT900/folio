@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ToolHeading, Button, Card, Progress, ErrorBlock } from '../components/ui';
+import { ToolHeading, Button, Progress, ErrorBlock, formatBytes } from '../components/ui';
 import { ContinueCard } from '../components/ContinueCard';
 import { smartOutputName } from '../components/downloadNaming';
 import {
@@ -35,6 +35,12 @@ const ICON = (
 );
 
 const ACCEPT = 'image/jpeg,image/png,.jpg,.jpeg,.png';
+
+/* Dark glass surface, hairline border, one soft shadow. */
+const PANEL =
+  'relative overflow-hidden rounded-2xl border border-white/[0.12] bg-white/[0.06] backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.32)]';
+
+const SECTION_LABEL = 'text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55';
 
 /**
  * Build-loop staging: prepares pages SEQUENTIALLY in collection order
@@ -478,12 +484,15 @@ export default function ImagesTool() {
     setDone(null);
   };
 
+  const totalBytes = pages.reduce((sum, page) => sum + page.size, 0);
+  const cameraCount = pages.filter((p) => p.source === 'camera').length;
+
   return (
     <div className="py-6">
       <ToolHeading
         icon={ICON}
         name="Images to PDF"
-        desc="Assemble pages from image files, arrange them in order, then build one PDF."
+        desc="Add images in any order, arrange the pages, then build one PDF."
       />
 
       {pages.length === 0 ? (
@@ -492,16 +501,31 @@ export default function ImagesTool() {
           {error !== null && <ErrorBlock error={error} />}
         </div>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-4">
           <fieldset disabled={working}>
-            <Card>
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <p className="min-w-0 flex-1 truncate text-sm font-medium text-ink-700 dark:text-paper-100">
-                  {pages.length} page{pages.length === 1 ? '' : 's'} · top-to-bottom is PDF order
-                </p>
+            <motion.section
+              aria-labelledby="images-pages-heading"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 34 }}
+              className={`${PANEL} p-3 sm:p-4`}
+            >
+              <div className="mb-3 flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+                <div className="min-w-0 flex-1">
+                  <h2 id="images-pages-heading" className="text-sm font-semibold text-white/90">
+                    {pages.length} page{pages.length === 1 ? '' : 's'}
+                    <span className="ml-2 font-mono text-[11px] font-normal text-white/55">
+                      {formatBytes(totalBytes)}
+                    </span>
+                  </h2>
+                  <p className="mt-0.5 text-[11px] text-white/55">
+                    Top to bottom is PDF order. Drag the handle, or use the arrows.
+                    {cameraCount > 0 ? ` ${cameraCount} from the camera.` : ''}
+                  </p>
+                </div>
                 <button
                   onClick={clear}
-                  className="shrink-0 whitespace-nowrap rounded-lg px-2 py-1 text-xs text-ink-400 transition-colors hover:bg-red-50 hover:text-red-500 dark:text-ink-300 dark:hover:bg-red-950/30"
+                  className="shrink-0 whitespace-nowrap rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-white/55 transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-300"
                 >
                   Clear all
                 </button>
@@ -515,7 +539,7 @@ export default function ImagesTool() {
                 onRemove={remove}
                 onRotate={rotate}
               />
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="mt-3 flex flex-wrap items-center gap-2">
                 <input
                   ref={moreInputRef}
                   type="file"
@@ -527,11 +551,6 @@ export default function ImagesTool() {
                     e.target.value = '';
                   }}
                 />
-                {importing !== null && (
-                  <p role="status" className="text-xs text-ink-400 dark:text-ink-300">
-                    {importing}
-                  </p>
-                )}
                 <Button variant="ghost" onClick={() => moreInputRef.current?.click()}>
                   Add images
                 </Button>
@@ -539,46 +558,93 @@ export default function ImagesTool() {
                   type="button"
                   data-scan-open
                   onClick={() => setScannerOpen(true)}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-paper-300 px-5 py-2.5 text-sm font-medium text-ink-700 transition-colors hover:bg-paper-200 hover:border-brass-400/30 dark:border-ink-700 dark:text-paper-100 dark:hover:bg-ink-800"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-white/15 px-5 py-2.5 text-sm font-medium text-white/80 transition-colors hover:border-cyan-300/40 hover:bg-white/10"
                 >
+                  <CameraIcon />
                   Scan
                 </button>
+                {importing !== null && (
+                  <p role="status" className="text-xs text-white/55">
+                    {importing}
+                  </p>
+                )}
               </div>
-              <p className="mb-3 mt-4 text-sm font-medium text-ink-700 dark:text-paper-100">
-                Page size policy
-              </p>
-              <div className="flex gap-4 text-sm" role="radiogroup" aria-label="Page size policy">
-                <label className="flex min-h-[44px] items-center gap-1.5">
-                  <input
-                    type="radio"
-                    name="studio-images-page-size"
-                    checked={pageSize === 'fit'}
-                    onChange={() => setPageSize('fit')}
-                  />
-                  Fit image (page = image size)
-                </label>
-                <label className="flex min-h-[44px] items-center gap-1.5">
-                  <input
-                    type="radio"
-                    name="studio-images-page-size"
-                    checked={pageSize === 'standard'}
-                    onChange={() => setPageSize('standard')}
-                  />
-                  A4 (fit inside, centered)
-                </label>
+            </motion.section>
+
+            <motion.section
+              aria-labelledby="images-page-size-heading"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.06 }}
+              className={`${PANEL} mt-4 p-3 sm:p-4`}
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <h2 id="images-page-size-heading" className={SECTION_LABEL}>
+                    Page size
+                  </h2>
+                  <p className="mt-0.5 text-[11px] text-white/55">
+                    How each image sits on its page.
+                  </p>
+                </div>
+                <div
+                  className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+                  role="radiogroup"
+                  aria-label="Page size policy"
+                >
+                  <label className="flex cursor-pointer">
+                    <input
+                      type="radio"
+                      name="studio-images-page-size"
+                      checked={pageSize === 'fit'}
+                      onChange={() => setPageSize('fit')}
+                      className="peer sr-only"
+                    />
+                    <span className="flex min-h-[44px] w-full flex-col justify-center rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-sm text-white/60 transition-colors peer-checked:border-cyan-300/50 peer-checked:bg-cyan-400/[0.12] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-300/60 peer-hover:border-white/20 sm:min-w-[168px]">
+                      <span className="font-medium">Fit image</span>
+                      <span className="text-[10px] leading-tight text-white/60">
+                        page matches the image
+                      </span>
+                    </span>
+                  </label>
+                  <label className="flex cursor-pointer">
+                    <input
+                      type="radio"
+                      name="studio-images-page-size"
+                      checked={pageSize === 'standard'}
+                      onChange={() => setPageSize('standard')}
+                      className="peer sr-only"
+                    />
+                    <span className="flex min-h-[44px] w-full flex-col justify-center rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-sm text-white/60 transition-colors peer-checked:border-cyan-300/50 peer-checked:bg-cyan-400/[0.12] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-300/60 peer-hover:border-white/20 sm:min-w-[168px]">
+                      <span className="font-medium">A4</span>
+                      <span className="text-[10px] leading-tight text-white/60">
+                        fit inside, centered
+                      </span>
+                    </span>
+                  </label>
+                </div>
               </div>
-            </Card>
+            </motion.section>
           </fieldset>
 
           {!done && pages.length > 0 && (
-            <div className="flex items-center gap-3">
-              <Button onClick={onBuild} disabled={working || importing !== null} className="w-full">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Button
+                onClick={onBuild}
+                disabled={working || importing !== null}
+                className="w-full sm:w-auto sm:min-w-64"
+              >
                 {working
                   ? 'Building…'
                   : `Build PDF · ${pages.length} image${pages.length === 1 ? '' : 's'}`}
               </Button>
               {working && (
-                <Button variant="ghost" onClick={onCancel} disabled={cancelling}>
+                <Button
+                  variant="ghost"
+                  onClick={onCancel}
+                  disabled={cancelling}
+                  className="w-full sm:w-auto"
+                >
                   Cancel
                 </Button>
               )}
@@ -617,7 +683,24 @@ export default function ImagesTool() {
   );
 }
 
-const ease = [0.22, 1, 0.36, 1] as const;
+function CameraIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+      <circle cx="12" cy="13" r="4" />
+    </svg>
+  );
+}
 
 /**
  * Upload entry card: the whole card is a drop target (drag-over
@@ -636,26 +719,31 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
         onClick={() => inputRef.current?.click()}
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease, delay: 0.08 }}
-        whileHover={{ y: -3 }}
-        whileTap={{ scale: 0.97 }}
+        transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.06 }}
+        whileHover={{ y: -4 }}
+        whileTap={{ scale: 0.985 }}
         onDragOver={(e) => {
           e.preventDefault();
           setOver(true);
         }}
-        className={`group relative flex flex-1 flex-col items-center gap-2.5 overflow-hidden rounded-2xl border-2 border-dashed px-4 py-7 text-center transition-colors sm:py-9 ${
+        className={`group relative flex flex-1 items-center gap-3.5 overflow-hidden rounded-2xl border border-dashed px-4 py-4 text-left transition-colors sm:flex-col sm:items-center sm:gap-3 sm:py-7 sm:text-center ${
           over
-            ? 'border-brass-400 bg-brass-400/[0.1] shadow-[0_0_0_5px_color-mix(in_srgb,var(--color-brass-400)_16%,transparent)]'
-            : 'border-brass-500/35 hover:border-brass-400/60 hover:bg-brass-400/[0.04] dark:border-brass-400/25'
+            ? 'border-cyan-300/60 bg-cyan-400/[0.08]'
+            : 'border-white/15 bg-white/[0.04] hover:border-cyan-300/40 hover:bg-white/[0.07]'
         }`}
       >
+        {/* sheen sweep on hover — same language as every drop surface */}
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 -translate-x-[140%] -skew-x-12 bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 transition-all duration-700 ease-out group-hover:translate-x-[140%] group-hover:opacity-100"
+        />
         <motion.span
-          animate={over ? { scale: 1.1, rotate: -4 } : { scale: 1, rotate: 0 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 17 }}
-          className={`flex items-center justify-center rounded-2xl p-3 shadow-sm ring-1 transition-colors ${
+          animate={over ? { scale: 1.08, rotate: -4 } : { scale: 1, rotate: 0 }}
+          transition={{ type: 'spring', stiffness: 400, damping: 24 }}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border transition-colors sm:h-12 sm:w-12 ${
             over
-              ? 'bg-brass-400 text-white ring-brass-400/40'
-              : 'bg-ink-900 text-paper-50 ring-black/5 group-hover:bg-brass-500 dark:bg-paper-100 dark:text-ink-900 dark:ring-white/10'
+              ? 'border-cyan-300/50 bg-cyan-400/20 text-cyan-100'
+              : 'border-white/15 bg-white/[0.07] text-white/80 group-hover:border-cyan-300/30 group-hover:text-cyan-200'
           }`}
           aria-hidden
         >
@@ -675,10 +763,10 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
           </svg>
         </motion.span>
         <span>
-          <span className="block font-display text-base font-semibold text-ink-900 dark:text-paper-100">
+          <span className="block font-display text-base font-semibold text-white">
             Upload images
           </span>
-          <span className="mt-1 block text-xs text-ink-500 dark:text-ink-300">
+          <span className="mt-1 block text-[11px] text-white/55">
             Gallery, screenshots, downloads
           </span>
         </span>
@@ -688,7 +776,7 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              className="text-[11px] font-semibold uppercase tracking-wider text-brass-600 dark:text-brass-300"
+              className="hidden text-[10px] font-semibold uppercase tracking-[0.14em] text-cyan-200 sm:inline-block"
             >
               release to add
             </motion.span>
@@ -701,37 +789,27 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
         onClick={onScan}
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease, delay: 0.14 }}
-        whileHover={{ y: -3 }}
-        whileTap={{ scale: 0.97 }}
-        className="group relative flex flex-1 flex-col items-center gap-2.5 overflow-hidden rounded-2xl border-2 border-dashed border-brass-500/35 px-4 py-7 text-center transition-colors hover:border-brass-400/60 hover:bg-brass-400/[0.04] sm:py-9 dark:border-brass-400/25"
+        transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.12 }}
+        whileHover={{ y: -4 }}
+        whileTap={{ scale: 0.985 }}
+        className="group relative flex flex-1 items-center gap-3.5 overflow-hidden rounded-2xl border border-dashed border-white/15 bg-white/[0.04] px-4 py-4 text-left transition-colors hover:border-cyan-300/40 hover:bg-white/[0.07] sm:flex-col sm:items-center sm:gap-3 sm:py-7 sm:text-center"
       >
-        <motion.span
-          transition={{ type: 'spring', stiffness: 400, damping: 17 }}
-          className="flex items-center justify-center rounded-2xl bg-ink-900 p-3 text-paper-50 shadow-sm ring-1 ring-black/5 transition-colors group-hover:bg-brass-500 dark:bg-paper-100 dark:text-ink-900 dark:ring-white/10"
+        {/* sheen sweep on hover — same language as every drop surface */}
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 -translate-x-[140%] -skew-x-12 bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 transition-all duration-700 ease-out group-hover:translate-x-[140%] group-hover:opacity-100"
+        />
+        <span
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.07] text-white/80 transition-colors group-hover:border-cyan-300/30 group-hover:text-cyan-200 sm:h-12 sm:w-12"
           aria-hidden
         >
-          <svg
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-            <circle cx="12" cy="13" r="4" />
-          </svg>
-        </motion.span>
+          <CameraIconLarge />
+        </span>
         <span>
-          <span className="block font-display text-base font-semibold text-ink-900 dark:text-paper-100">
+          <span className="block font-display text-base font-semibold text-white">
             Scan document
           </span>
-          <span className="mt-1 block text-xs text-ink-500 dark:text-ink-300">
-            Camera capture, auto-cropped
-          </span>
+          <span className="mt-1 block text-[11px] text-white/55">Camera capture, auto-cropped</span>
         </span>
       </motion.button>
     </>
@@ -741,7 +819,7 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, ease }}
+      transition={{ type: 'spring', stiffness: 320, damping: 34 }}
       onDragOver={(e) => {
         e.preventDefault();
         setOver(true);
@@ -753,15 +831,15 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
         const files = Array.from(e.dataTransfer.files);
         if (files.length) onFiles(files);
       }}
-      className="relative overflow-hidden rounded-2xl border border-paper-300/70 bg-paper-50/85 p-4 shadow-soft sm:p-5 dark:border-ink-700 dark:bg-ink-800/60"
+      className={`${PANEL} p-4 sm:p-5`}
     >
       {/* subtle grid */}
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-[0.05] dark:opacity-[0.07]"
+        className="pointer-events-none absolute inset-0 opacity-[0.06]"
         style={{
           backgroundImage:
-            'radial-gradient(circle at 1px 1px, var(--color-brass-500) 1px, transparent 0)',
+            'radial-gradient(circle at 1px 1px, rgba(255,255,255,0.55) 1px, transparent 0)',
           backgroundSize: '20px 20px',
         }}
       />
@@ -776,17 +854,45 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
           e.target.value = '';
         }}
       />
-      <p className="relative mb-3 text-center font-display text-lg font-semibold tracking-tight text-ink-900 dark:text-paper-100">
-        Add pages
-      </p>
+      <div className="relative mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <h2 className="font-display text-lg font-semibold tracking-tight text-white">
+            Add pages
+          </h2>
+          <p className="mt-0.5 text-[11px] text-white/55">
+            Each image becomes one page, in the order you add it.
+          </p>
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-medium text-white/55">
+          JPEG · PNG
+        </span>
+      </div>
       <div className="relative flex flex-col gap-3 sm:flex-row">{tiles}</div>
-      <p className="relative mt-3 text-center text-[11px] text-ink-400 dark:text-ink-300">
-        100% on-device — files never leave your browser.
-      </p>
-      {/* AGENT11 copy (literal, short): bulk-import pacing hint. */}
-      <p className="relative mt-1 text-center text-[11px] text-ink-400 dark:text-ink-300">
-        Photos decode one at a time, so large batches take a moment.
-      </p>
+      <div className="relative mt-3 space-y-0.5 text-center">
+        <p className="text-[11px] text-white/55">Files stay on your device.</p>
+        {/* AGENT11 copy (literal, short): bulk-import pacing hint. */}
+        <p className="text-[11px] text-white/55">
+          Photos decode one at a time, so large batches take a moment.
+        </p>
+      </div>
     </motion.div>
+  );
+}
+
+function CameraIconLarge() {
+  return (
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+      <circle cx="12" cy="13" r="4" />
+    </svg>
   );
 }

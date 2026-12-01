@@ -41,6 +41,12 @@
 html {
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
+  /* Single dark identity: StudioApp adds `.dark` on mount, one frame after
+     the first paint. A dark canvas keeps that first frame black instead of
+     flashing the light paper base, and `color-scheme` keeps native controls
+     (inputs, scrollbars) dark too. */
+  background-color: #000;
+  color-scheme: dark;
 }
 
 body {
@@ -62,16 +68,16 @@ body {
 }
 
 .dark body {
-  @apply bg-ink-950 text-paper-100;
+  @apply bg-black text-white;
   background-image:
     radial-gradient(
       60rem 60rem at 85% -10%,
-      color-mix(in srgb, var(--color-brass-500) 12%, transparent),
+      color-mix(in srgb, #22d3ee 9%, transparent),
       transparent 60%
     ),
     radial-gradient(
       50rem 50rem at -10% 110%,
-      color-mix(in srgb, var(--color-forest-600) 12%, transparent),
+      color-mix(in srgb, #ffffff 4%, transparent),
       transparent 55%
     );
 }
@@ -181,7 +187,7 @@ body::before {
 }
 
 ::selection {
-  background-color: color-mix(in srgb, var(--color-brass-400) 40%, transparent);
+  background-color: color-mix(in srgb, #22d3ee 45%, transparent);
 }
 
 ::-webkit-scrollbar {
@@ -192,7 +198,7 @@ body::before {
   @apply bg-paper-300 rounded-full;
 }
 .dark ::-webkit-scrollbar-thumb {
-  @apply bg-ink-700;
+  @apply bg-white/20;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
@@ -205,7 +211,7 @@ body::before {
 
 /* Focus ring polish */
 :focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--color-brass-400) 60%, transparent);
+  outline: 2px solid color-mix(in srgb, #22d3ee 60%, transparent);
   outline-offset: 2px;
 }
 

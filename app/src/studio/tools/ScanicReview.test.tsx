@@ -62,7 +62,7 @@ function mockAdjustRect(container: HTMLElement) {
 }
 
 describe('ScanicReview', () => {
-    it('shows ONLY the warped canvas in the single-canvas result view', () => {
+  it('shows ONLY the warped canvas in the single-canvas result view', () => {
     const { container, rerender } = render(<ScanicReview {...baseProps()} />);
     const result = container.querySelector('[data-crop-result]');
     expect(result).not.toBeNull();
@@ -319,7 +319,7 @@ describe('ScanicReview', () => {
     expect(screen.getByText('Processing auto-crop…')).toBeTruthy();
   });
 
-      it('Apply emits the dragged corner quad', () => {
+  it('Apply emits the dragged corner quad', () => {
     const props = baseProps();
     const { container } = render(<ScanicReview {...props} />);
     enterAdjust();
@@ -375,7 +375,7 @@ describe('ScanicReview', () => {
     expect(props.onDiscard).toHaveBeenCalledTimes(1);
   });
 
-        it('maps pointer drag through the same content rect (letterboxed frame)', () => {
+  it('maps pointer drag through the same content rect (letterboxed frame)', () => {
     const { container } = render(
       <ScanicReview {...baseProps({ imageWidth: 100, imageHeight: 100 })} />,
     );
@@ -402,15 +402,14 @@ describe('ScanicReview', () => {
       '20,20 90,10 90,90 10,90',
     );
   });
-
-  });
+});
 
 describe('ScanicReview handles + loupe', () => {
-  it('handles use thin dotted brass-ring small circles with a center micro-dot (44px hit preserved)', () => {
+  it('handles use thin dotted cyan-ring small circles with a center micro-dot (44px hit preserved)', () => {
     const { container } = render(<ScanicReview {...baseProps()} />);
     enterAdjust();
     mockAdjustRect(container);
-    // Single-line outline: thin dotted 1.5–2px brass.
+    // Single-line outline: thin dotted 1.5–2px cyan.
     const outline = container.querySelector(
       '[data-crop-adjust] polygon',
     ) as unknown as SVGPolygonElement | null;
@@ -433,7 +432,7 @@ describe('ScanicReview handles + loupe', () => {
       // Thin solid small-circle ring (never dotted, never square).
       expect(visual!.className).not.toMatch('border-dotted');
       expect(visual!.className).toMatch('border-solid');
-      expect(visual!.className).toMatch('border-brass-400');
+      expect(visual!.className).toMatch('border-cyan-300');
       expect(visual!.className).toMatch('rounded-full');
       const size = parseFloat(visual!.style.width);
       expect(size).toBeLessThanOrEqual(16);
@@ -441,7 +440,7 @@ describe('ScanicReview handles + loupe', () => {
       // 2–3px center micro-dot.
       const dot = visual!.querySelector('span') as HTMLElement | null;
       expect(dot).not.toBeNull();
-      expect(dot!.className).toMatch('bg-brass-400');
+      expect(dot!.className).toMatch('bg-cyan-300');
       const dotSize = parseFloat(dot!.style.width);
       expect(dotSize).toBeGreaterThanOrEqual(2);
       expect(dotSize).toBeLessThanOrEqual(3);
@@ -455,7 +454,7 @@ describe('ScanicReview handles + loupe', () => {
       expect(visual).not.toBeNull();
       expect(visual!.className).not.toMatch('border-dotted');
       expect(visual!.className).toMatch('border-solid');
-      expect(visual!.className).toMatch('border-brass-400');
+      expect(visual!.className).toMatch('border-cyan-300');
       expect(visual!.className).toMatch('rounded-full');
       const size = parseFloat(visual!.style.width);
       expect(size).toBeLessThanOrEqual(16);
@@ -473,7 +472,7 @@ describe('ScanicReview handles + loupe', () => {
     const loupe = container.querySelector('[data-loupe]');
     expect(loupe).not.toBeNull();
     expect(loupe?.querySelector('[data-loupe-crosshair]')).not.toBeNull();
-    // Compact ~96px circular brass-ring lens.
+    // Compact ~96px circular cyan-ring lens.
     expect((loupe as HTMLElement).style.width).toBe('96px');
     expect((loupe as HTMLElement).style.height).toBe('96px');
     expect((loupe as HTMLElement).className).toMatch('rounded-full');
@@ -481,7 +480,7 @@ describe('ScanicReview handles + loupe', () => {
     expect(container.querySelector('[data-loupe]')).toBeNull();
   });
 
-      it('loupe degrades gracefully when canvas 2d is absent', () => {
+  it('loupe degrades gracefully when canvas 2d is absent', () => {
     const proto = HTMLCanvasElement.prototype as unknown as Record<string, unknown>;
     const original = proto['getContext'];
     proto['getContext'] = () => null;

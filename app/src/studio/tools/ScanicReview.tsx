@@ -389,7 +389,7 @@ export default function ScanicReview({
       ? containContentRect(renderBox.w, renderBox.h, safeW, safeH)
       : null;
   const contentMin = contentRect !== null ? Math.min(contentRect.width, contentRect.height) : 0;
-  // Small-circle visuals (14–16px): thin solid brass rings with a 2–3px
+  // Small-circle visuals (14-16px): thin solid cyan rings with a 2-3px
   // center micro-dot. The 44px invisible hit target lives on the button.
   const handleVisual = Math.min(16, Math.max(14, contentMin * 0.07));
   const handleDot = 3;
@@ -773,11 +773,11 @@ export default function ScanicReview({
           : ''}
       </span>
       <div className="flex items-center gap-2">
-        <p className="flex-1 text-sm font-medium text-ink-700 dark:text-paper-100">{pageLabel}</p>
+        <p className="flex-1 text-sm font-medium text-white/80 dark:text-white">{pageLabel}</p>
         <p
           data-review-progress
           aria-label={progressLabel}
-          className="text-xs tabular-nums text-ink-400 dark:text-ink-300"
+          className="text-xs tabular-nums text-white/60 dark:text-white/60"
         >
           {progressLabel}
         </p>
@@ -848,7 +848,7 @@ export default function ScanicReview({
                     data-crop-handle={key}
                     aria-label={`${CORNER_LABEL[corner]}, ${pctX} percent across, ${pctY} percent down. Use arrow keys to move.`}
                     style={handlePosStyle(point.x, point.y)}
-                    className="absolute inline-flex h-11 w-11 min-h-[44px] min-w-[44px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-transparent text-ink-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+                    className="absolute inline-flex h-11 w-11 min-h-[44px] min-w-[44px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-transparent text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
                     onPointerDown={(e) => {
                       e.preventDefault();
                       dragKeyRef.current = key;
@@ -908,12 +908,12 @@ export default function ScanicReview({
                   >
                     <span
                       aria-hidden
-                      className="inline-flex items-center justify-center rounded-full border border-solid border-brass-400 bg-paper-50/25 shadow-soft"
+                      className="inline-flex items-center justify-center rounded-full border border-solid border-cyan-300/60 bg-white/[0.06] shadow-soft"
                       style={{ width: handleVisual, height: handleVisual }}
                     >
                       <span
                         aria-hidden
-                        className="rounded-full bg-brass-400"
+                        className="rounded-full bg-cyan-300"
                         style={{ width: handleDot, height: handleDot }}
                       />
                     </span>
@@ -932,7 +932,7 @@ export default function ScanicReview({
                     data-crop-handle-mid={edge}
                     aria-label={`${MID_LABEL[edge]}, ${pctX} percent across, ${pctY} percent down. Use arrow keys to move.`}
                     style={handlePosStyle(mid.x, mid.y)}
-                    className="absolute inline-flex h-11 w-11 min-h-[44px] min-w-[44px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md bg-transparent text-ink-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+                    className="absolute inline-flex h-11 w-11 min-h-[44px] min-w-[44px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md bg-transparent text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
                     onPointerDown={(e) => {
                       e.preventDefault();
                       if (draft === null) return;
@@ -1000,12 +1000,12 @@ export default function ScanicReview({
                   >
                     <span
                       aria-hidden
-                      className="inline-flex items-center justify-center rounded-full border border-solid border-brass-400 bg-paper-50/25 shadow-soft"
+                      className="inline-flex items-center justify-center rounded-full border border-solid border-cyan-300/60 bg-white/[0.06] shadow-soft"
                       style={{ width: handleVisual, height: handleVisual }}
                     >
                       <span
                         aria-hidden
-                        className="rounded-full bg-brass-400"
+                        className="rounded-full bg-cyan-300"
                         style={{ width: handleDot, height: handleDot }}
                       />
                     </span>
@@ -1018,7 +1018,7 @@ export default function ScanicReview({
             <div
               data-loupe
               aria-hidden="true"
-              className="pointer-events-none absolute z-10 overflow-hidden rounded-full border-2 border-brass-400 bg-ink-950 shadow-soft"
+              className="pointer-events-none absolute z-10 overflow-hidden rounded-full border-2 border-cyan-300/60 bg-ink-950 shadow-soft"
               style={{
                 left: loupeBox.left,
                 top: loupeBox.top,
@@ -1033,9 +1033,9 @@ export default function ScanicReview({
                 className="block h-full w-full rounded-full"
               />
               <div data-loupe-crosshair className="pointer-events-none absolute inset-0">
-                <div className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-brass-400/90" />
-                <div className="absolute left-0 top-1/2 h-px w-full -translate-y-1/2 bg-brass-400/90" />
-                <div className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brass-400" />
+                <div className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-cyan-300/90" />
+                <div className="absolute left-0 top-1/2 h-px w-full -translate-y-1/2 bg-cyan-300/90" />
+                <div className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-300" />
               </div>
             </div>
           )}
@@ -1123,7 +1123,7 @@ export default function ScanicReview({
                 ? 'status'
                 : undefined
             }
-            className="text-xs font-medium text-ink-500 dark:text-ink-300"
+            className="text-xs font-medium text-white/60 dark:text-white/60"
           >
             {detecting
               ? 'Detecting crop…'
@@ -1136,10 +1136,10 @@ export default function ScanicReview({
                     : 'Processing auto-crop…'}
           </p>
         )}
-      {note !== null && <p className="text-xs text-ink-400 dark:text-ink-300">{note}</p>}
+      {note !== null && <p className="text-xs text-white/60 dark:text-white/60">{note}</p>}
 
       {adjusting && (
-        <p className="text-xs text-ink-400 dark:text-ink-300">
+        <p className="text-xs text-white/60 dark:text-white/60">
           Drag a handle or focus one and use the arrow keys (Shift for larger steps). Escape
           cancels.
         </p>
@@ -1151,7 +1151,7 @@ export default function ScanicReview({
             type="button"
             onClick={applyDraft}
             disabled={degenerateDims}
-            className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-ink-900 px-5 py-2.5 text-sm font-medium text-paper-50 transition-colors hover:bg-ink-800 disabled:opacity-40 dark:bg-paper-50 dark:text-ink-900 dark:hover:bg-paper-200"
+            className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-white/[0.08] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-white/[0.06] disabled:opacity-40 dark:bg-white dark:text-ink-950 dark:hover:bg-white/10"
           >
             Apply
           </button>
@@ -1162,7 +1162,7 @@ export default function ScanicReview({
               type="button"
               onClick={applyDraft}
               disabled={degenerateDims}
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl bg-ink-900 px-5 py-2.5 text-sm font-medium text-paper-50 transition-colors hover:bg-ink-800 disabled:opacity-40 dark:bg-paper-50 dark:text-ink-900 dark:hover:bg-paper-200"
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl bg-white/[0.08] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-white/[0.06] disabled:opacity-40 dark:bg-white dark:text-ink-950 dark:hover:bg-white/10"
             >
               Apply
             </button>
@@ -1184,7 +1184,7 @@ export default function ScanicReview({
                 cancelAdjust();
                 onNextPage?.();
               }}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-paper-300 px-4 py-2.5 text-sm font-medium text-ink-700 transition-colors hover:bg-paper-200 dark:border-ink-700 dark:text-paper-100 dark:hover:bg-ink-700"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-white/15 px-4 py-2.5 text-sm font-medium text-white/80 transition-colors hover:bg-white/10 dark:border-white/10 dark:text-white dark:hover:bg-white/10"
             >
               Next page
             </button>
@@ -1194,7 +1194,7 @@ export default function ScanicReview({
           <button
             type="button"
             onClick={cancelAdjust}
-            className="min-h-[44px] w-full text-sm font-medium text-ink-700 dark:text-paper-100"
+            className="min-h-[44px] w-full text-sm font-medium text-white/80 dark:text-white"
           >
             Cancel
           </button>
@@ -1210,7 +1210,7 @@ export default function ScanicReview({
               aria-label="Adjust corners"
               disabled={verdictDisabled || degenerateDims}
               onClick={enterAdjust}
-              className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] items-center justify-center rounded-xl border border-paper-300 text-ink-700 transition-colors hover:bg-paper-200 disabled:opacity-40 dark:border-ink-700 dark:text-paper-100 dark:hover:bg-ink-700"
+              className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white/80 transition-colors hover:border-cyan-300/40 hover:bg-white/10 disabled:opacity-40 dark:border-white/10 dark:text-white dark:hover:bg-white/10"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -1220,7 +1220,7 @@ export default function ScanicReview({
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 aria-hidden="true"
-                className="h-5 w-5"
+                className="h-5 w-5 transition-colors group-hover:text-cyan-200"
               >
                 <path d="M6 2v14a2 2 0 0 0 2 2h14" />
                 <path d="M2 6h14a2 2 0 0 1 2 2v14" />
@@ -1238,7 +1238,7 @@ export default function ScanicReview({
               onClick={() => {
                 if (corners !== null) setDraft(cloneCorners(corners));
               }}
-              className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] items-center justify-center rounded-xl border border-paper-300 text-ink-700 transition-colors hover:bg-paper-200 disabled:cursor-not-allowed disabled:opacity-40 dark:border-ink-700 dark:text-paper-100 dark:hover:bg-ink-700"
+              className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white/80 transition-colors hover:border-cyan-300/40 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:text-white dark:hover:bg-white/10"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -1248,7 +1248,7 @@ export default function ScanicReview({
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 aria-hidden="true"
-                className="h-5 w-5"
+                className="h-5 w-5 transition-colors group-hover:text-cyan-200"
               >
                 <path d="M3 12a9 9 0 1 0 2.64-6.36" />
                 <path d="M3 3v6h6" />
@@ -1262,7 +1262,7 @@ export default function ScanicReview({
             data-redetect
             disabled={redetecting || adjusting}
             onClick={redetect}
-            className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] items-center justify-center rounded-xl border border-paper-300 text-ink-700 transition-colors hover:bg-paper-200 disabled:cursor-wait disabled:opacity-40 dark:border-ink-700 dark:text-paper-100 dark:hover:bg-ink-700"
+            className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white/80 transition-colors hover:border-cyan-300/40 hover:bg-white/10 disabled:cursor-wait disabled:opacity-40 dark:border-white/10 dark:text-white dark:hover:bg-white/10"
           >
             <svg
               viewBox="0 0 24 24"
@@ -1272,7 +1272,7 @@ export default function ScanicReview({
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden="true"
-              className="h-5 w-5"
+              className="h-5 w-5 transition-colors group-hover:text-cyan-200"
             >
               <path d="M21 12a9 9 0 1 1-2.64-6.36" />
               <path d="M21 3v6h-6" />
@@ -1284,7 +1284,7 @@ export default function ScanicReview({
             aria-label={verdict === 'original' ? 'Use auto-crop' : 'Use original'}
             disabled={verdictDisabled || adjusting}
             onClick={chooseOriginal}
-            className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] items-center justify-center rounded-xl border border-paper-300 text-ink-700 transition-colors hover:bg-paper-200 disabled:opacity-40 dark:border-ink-700 dark:text-paper-100 dark:hover:bg-ink-700"
+            className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white/80 transition-colors hover:border-cyan-300/40 hover:bg-white/10 disabled:opacity-40 dark:border-white/10 dark:text-white dark:hover:bg-white/10"
           >
             <svg
               viewBox="0 0 24 24"
@@ -1294,7 +1294,7 @@ export default function ScanicReview({
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden="true"
-              className="h-5 w-5"
+              className="h-5 w-5 transition-colors group-hover:text-cyan-200"
             >
               <rect x="3" y="3" width="18" height="18" rx="2" />
               <circle cx="9" cy="9" r="2" />

@@ -17,6 +17,15 @@ export interface DevNote {
 
 export const DEV_NOTES: DevNote[] = [
   {
+    build: 'v1.12.13 dark-glass overhaul',
+    date: '2026-12-01',
+    notes: [
+      'Single dark identity app-wide: theme toggle removed; shared glass primitives in components/ui.tsx restyled once and consumed by all 7 tools, About, and install/completion flows.',
+      'Scanner rethemed to the same system (opaque takeover, glass More sheet, cyan accents); full scan suite green.',
+      'PWA manifest refresh: cyan-bars icon set (192/512/maskable/apple-touch), fresh manifest screenshots at declared sizes, theme/background corrected to #000000.',
+    ],
+  },
+  {
     build: 'v1.12.12 automatic updates',
     date: '2026-12-01',
     notes: [
