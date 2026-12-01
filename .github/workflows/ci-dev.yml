@@ -9,6 +9,7 @@ on:
       - 'wasm/**'
       - 'scripts/**'
       - '.github/workflows/ci-dev.yml'
+      - '.github/workflows/deploy-prod.yml'
       - '!**/*.md'
       - '!docs/**'
   pull_request:
@@ -19,6 +20,7 @@ on:
       - 'wasm/**'
       - 'scripts/**'
       - '.github/workflows/ci-dev.yml'
+      - '.github/workflows/deploy-prod.yml'
       - '!**/*.md'
       - '!docs/**'
   workflow_dispatch:
