@@ -18,6 +18,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    build: 'v1.12.13 dark interface',
+    date: '2026-12-01',
+    notes: [
+      'Every screen now shares one dark glass look with cyan highlights — the old light theme is gone.',
+      'The install and home-screen icon matches the Folio logo in the app, with fresh preview images.',
+    ],
+  },
+  {
     build: 'v1.12.12 automatic updates',
     date: '2026-12-01',
     notes: [

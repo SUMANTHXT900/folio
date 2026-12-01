@@ -2,6 +2,14 @@
 
 Versions and dates below are verified against git history (`git log --format='%h %ad %s'`) and the About-page version tree. Where the About page and git disagree, both are noted honestly. The v1.2.x-v1.6.0 commits share one squash date (2026-08-23); that is how the history is recorded, not an error.
 
+## v1.12.13 - Dark-glass UI overhaul + PWA icon refresh (`dev`, 2026-12-01)
+
+- Single dark identity app-wide (theme toggle removed): aurora backdrop on every route, one set of glass primitives in `components/ui.tsx` consumed by all 7 tools, About, and install/completion flows; cyan accents replace brass/paper everywhere; mobile density + white/60+ contrast sweep.
+- Scanner rethemed to the same system (opaque takeover, glass More sheet, opaque confirm dialog, cyan accents); one scan test updated from the brass ring to cyan.
+- PWA manifest refresh: icon set rebuilt from the header mark (white tile, cyan bars; 192/512/maskable-512 `any`, solid 180px apple-touch), screenshots recaptured at manifest sizes (752x1266 x2 incl. a real 2-file merge state, 1922x1200), `theme_color`/`background_color` `#faf7f2` → `#000000`.
+- Version bump: `app/package.json` + lockfile 1.12.12 → 1.12.13, README badge aligned. `RELEASE_NOTES`/`DEV_NOTES` each gain a v1.12.13 entry (append-only, nothing rewritten).
+- Verification on the working tree: `tsc --noEmit`, eslint clean; full Vitest 60/60 files, 769/769 tests; `vite build` green (53 precache entries); smoke E2E 9/9; canonical Chromium E2E 103/103; Rust 423 pass, 0 fail; `npm audit --omit=dev --audit-level=high` 0 vulnerabilities; `check-release-guards` PASS v1.12.13. `format:check` fails on 4 files that already fail on HEAD (CI does not gate on format) — left untouched, recorded here.
+
 ## v1.12.12 - Automatic app update prompt (`dev`, 2026-12-01)
 
 - StudioApp mount runs an immediate passive update check, so a fresh deploy is detected on first paint; a waiting worker surfaces a compact global UpdateToast on every route (session-only dismiss, never a forced reload).

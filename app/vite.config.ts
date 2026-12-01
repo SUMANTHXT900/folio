@@ -137,8 +137,8 @@ export default defineConfig({
         short_name: 'Folio',
         description:
           'Merge, split, rearrange, rotate PDFs and edit metadata - 100% in your browser, fully offline. Your files never leave your device.',
-        theme_color: '#faf7f2',
-        background_color: '#faf7f2',
+        theme_color: '#000000',
+        background_color: '#000000',
         display: 'standalone',
         start_url: '/',
         scope: '/',

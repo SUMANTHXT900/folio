@@ -1,6 +1,6 @@
 # Folio — Status
 
-> Current development: v1.12.12 on `dev` (2026-12-01, D61 automatic app update prompt — launch check on mount, global update toast, one-click apply with About redirect + 3s stuck-worker fallback; plus Home utility makeover and About build date `Dec 1, 2026 · time`, swarm-built on DeepSeek V4.1 Flash and dual-validated). Production v1.12.11 is on `main` at merge commit `18d7c4a` (Cloudflare production deploy via `deploy-prod.yml`). Post-production browser testing intentionally omitted per user instruction.
+> Current development: v1.12.13 on `dev` (2026-12-01): D61 automatic app update prompt plus the full dark-glass UI overhaul (cyan accents, all routes, dual-validated, lead-verified 60/60 suites green) and PWA icon refresh. Production v1.12.11 is on `main` at merge commit `18d7c4a` (Cloudflare production deploy via `deploy-prod.yml`). Post-production browser testing intentionally omitted per user instruction.
 > After any verification run, update the baseline table below — never leave stale numbers here.
 
 ## Current phase

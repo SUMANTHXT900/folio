@@ -19,10 +19,10 @@ export default function FinderControls(props: Props) {
   const { zoomRange, exposureRange, focus, disabled } = props;
   if (!zoomRange && !exposureRange && !focus) return null;
   const button =
-    'min-h-[44px] min-w-[44px] rounded-full px-3 text-xs font-medium disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass-400';
+    'min-h-[44px] min-w-[44px] rounded-full px-3 text-xs font-medium disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300';
   const range = panel === 'zoom' ? zoomRange : panel === 'exposure' ? exposureRange : undefined;
   return (
-    <div data-camera-controls className="mx-auto w-full max-w-sm text-paper-50">
+    <div data-camera-controls className="mx-auto w-full max-w-sm text-white">
       {range && (
         <div className="mb-2 flex min-h-[44px] items-center gap-3 rounded-xl bg-ink-950/90 px-3">
           <span className="text-xs">{panel === 'zoom' ? 'Wide' : '−'}</span>
@@ -34,7 +34,7 @@ export default function FinderControls(props: Props) {
             step={range.step}
             value={panel === 'zoom' ? props.zoom : props.exposure}
             disabled={disabled}
-            className="h-11 min-w-0 flex-1 accent-brass-400"
+            className="h-11 min-w-0 flex-1 accent-cyan-300"
             onChange={(event) =>
               (panel === 'zoom' ? props.onZoom : props.onExposure)(Number(event.target.value))
             }
@@ -42,7 +42,7 @@ export default function FinderControls(props: Props) {
           <span className="text-xs">{panel === 'zoom' ? 'Near' : '+'}</span>
         </div>
       )}
-      <div className="mx-auto flex w-fit items-center justify-center rounded-full border border-paper-50/20 bg-ink-950/90 p-0.5">
+      <div className="mx-auto flex w-fit items-center justify-center rounded-full border border-white/20 bg-ink-950/90 p-0.5">
         {zoomRange && (
           <>
             <button

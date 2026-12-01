@@ -19,11 +19,57 @@
  * row per part plus a Download-all button.
  */
 import { useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import { sanitizeFileName } from './downloadNaming';
 import { studioShare } from '../services/folio';
 import { DoneBanner } from './ui';
 
 const CUSTOM_PLACEHOLDER = 'my-document';
+
+/** Press feedback for anchors (transform-only, never a layout change). */
+const PRESS = 'transition-[transform,background-color] duration-150 active:scale-[0.97]';
+
+function DownloadIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" x2="12" y1="15" y2="3" />
+    </svg>
+  );
+}
+
+function ShareIcon() {
+  return (
+    <svg
+      width="13"
+      height="13"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <line x1="8.59" x2="15.42" y1="13.51" y2="17.49" />
+      <line x1="15.41" x2="8.59" y1="6.51" y2="10.49" />
+    </svg>
+  );
+}
 
 function useObjectUrl(blob: Blob): string | undefined {
   const [url, setUrl] = useState<string | undefined>(undefined);
@@ -44,34 +90,47 @@ function ModeToggle({
   mode: 'smart' | 'custom';
   onChange: (mode: 'smart' | 'custom') => void;
 }) {
-  const btn = (value: 'smart' | 'custom', label: string) => (
-    <button
-      key={value}
-      type="button"
-      aria-label={`${label} name`}
-      aria-pressed={mode === value}
-      onClick={() => onChange(value)}
-      className={
-        'rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors min-h-[44px] ' +
-        (mode === value
-          ? 'bg-brass-400 text-ink-900 shadow-sm'
-          : 'text-ink-500 dark:text-ink-300 hover:bg-brass-400/15')
-      }
-    >
-      {label}
-    </button>
-  );
+  const btn = (value: 'smart' | 'custom', label: string) => {
+    const active = mode === value;
+    return (
+      <motion.button
+        key={value}
+        type="button"
+        aria-label={`${label} name`}
+        aria-pressed={active}
+        onClick={() => onChange(value)}
+        whileTap={{ scale: 0.95 }}
+        transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+        className={
+          'rounded-lg px-3 min-h-[44px] text-xs font-semibold transition-colors ' +
+          (active
+            ? 'border border-cyan-300/25 bg-cyan-300/15 text-cyan-200'
+            : 'border border-transparent text-white/55 hover:bg-white/[0.06] hover:text-white/80')
+        }
+      >
+        {label}
+      </motion.button>
+    );
+  };
   return (
     <div
       role="group"
       aria-label="Naming mode"
-      className="inline-flex items-center gap-1 rounded-xl border border-paper-300 dark:border-ink-700 bg-paper-100 dark:bg-ink-900 p-1"
+      className="inline-flex items-center gap-0.5 rounded-xl border border-white/10 bg-black/25 p-0.5"
     >
       {btn('smart', 'Smart')}
       {btn('custom', 'Custom')}
     </div>
   );
 }
+
+/** Shared glass chrome for the naming panel (single and multi). */
+const PANEL = 'mt-5 rounded-2xl border border-white/12 bg-white/[0.05] p-4 backdrop-blur-xl';
+
+const FIELD =
+  'w-full rounded-xl border border-white/10 bg-black/25 px-3 py-2.5 font-mono text-sm text-white ' +
+  'placeholder:text-white/60 transition-colors min-h-[44px] hover:border-white/20 ' +
+  'focus:border-cyan-300/50 focus:outline-none focus:ring-2 focus:ring-cyan-300/15';
 
 export function DownloadCard({
   blob,
@@ -112,9 +171,9 @@ export function DownloadCard({
   }
 
   return (
-    <div className="mt-5 rounded-xl border border-brass-400/40 bg-brass-400/[0.07] px-4 py-3.5">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-semibold text-ink-700 dark:text-paper-100">{title}</p>
+    <div className={PANEL}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-white">{title}</p>
         <ModeToggle
           mode={card.mode}
           onChange={(next) => {
@@ -126,7 +185,7 @@ export function DownloadCard({
           }}
         />
       </div>
-      <p className="mt-1 text-xs text-ink-400 dark:text-ink-300">
+      <p className="mt-1.5 text-xs leading-relaxed text-white/50">
         {card.mode === 'smart'
           ? 'Based on your file names — tweak it or switch to Custom.'
           : 'Your own name — “.pdf” is added automatically.'}
@@ -140,10 +199,10 @@ export function DownloadCard({
         maxLength={120}
         autoComplete="off"
         spellCheck={false}
-        className="mt-2.5 w-full rounded-lg border border-paper-300 dark:border-ink-700 bg-paper-50 dark:bg-ink-900 px-3 py-2.5 font-mono text-sm text-ink-700 dark:text-paper-100 placeholder:text-ink-400/60 focus:outline-none focus:border-brass-400 min-h-[44px]"
+        className={`mt-2.5 ${FIELD}`}
       />
-      <p className="mt-1.5 truncate font-mono text-[11px] text-ink-400 dark:text-ink-300">
-        Saves as: <span className="font-semibold">{finalName}</span>
+      <p className="mt-1.5 truncate font-mono text-[11px] text-white/60">
+        Saves as: <span className="font-semibold text-white/70">{finalName}</span>
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {url && (
@@ -152,37 +211,26 @@ export function DownloadCard({
             download={finalName}
             aria-label="Download PDF"
             onClick={() => setCard((prev) => ({ ...prev, downloaded: true }))}
-            className="inline-flex items-center gap-2 rounded-lg bg-forest-600 hover:bg-forest-500 text-white px-4 py-2.5 text-sm font-semibold shadow-sm transition-colors min-h-[44px]"
+            className={`inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-4 py-2.5 text-sm font-semibold text-ink-950 shadow-[0_2px_8px_rgba(0,0,0,0.35)] hover:bg-cyan-200 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black ${PRESS}`}
           >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden
-            >
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" x2="12" y1="15" y2="3" />
-            </svg>
+            <DownloadIcon />
             Download
           </a>
         )}
         {shareable && (
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
             onClick={async () => {
               const r = await studioShare(blob, finalName);
               if (r === 'shared') setCard((prev) => ({ ...prev, shared: true }));
             }}
-            className="inline-flex items-center gap-2 rounded-lg border border-forest-500/40 text-forest-600 dark:text-forest-300 px-4 py-2.5 text-sm font-medium hover:bg-forest-500/[0.08] transition-colors min-h-[44px]"
+            className="inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-sm font-medium text-white/70 transition-colors hover:border-cyan-300/40 hover:bg-white/[0.06] hover:text-white min-h-[44px]"
           >
-            {card.shared ? 'Shared ✓' : 'Share…'}
-          </button>
+            <ShareIcon />
+            {card.shared ? 'Shared' : 'Share…'}
+          </motion.button>
         )}
       </div>
     </div>
@@ -220,7 +268,7 @@ function PartRow({
     part.suggestedName,
   );
   return (
-    <div className="rounded-lg border border-paper-300 dark:border-ink-700 bg-paper-50 dark:bg-ink-900/60 px-3 py-2.5">
+    <div className="rounded-xl border border-white/10 bg-black/20 px-3 py-2.5 transition-colors hover:border-white/20">
       <div className="flex items-center gap-2">
         <input
           type="text"
@@ -230,7 +278,7 @@ function PartRow({
           maxLength={120}
           autoComplete="off"
           spellCheck={false}
-          className="min-w-0 flex-1 rounded-md border border-paper-300 dark:border-ink-700 bg-paper-100 dark:bg-ink-900 px-2.5 py-2 font-mono text-[13px] text-ink-700 dark:text-paper-100 focus:outline-none focus:border-brass-400 min-h-[44px]"
+          className={`min-w-0 flex-1 rounded-lg border border-white/10 bg-black/25 px-2.5 py-2 font-mono text-[13px] text-white placeholder:text-white/40 transition-colors min-h-[44px] focus:border-cyan-300/50 focus:outline-none focus:ring-2 focus:ring-cyan-300/15`}
         />
         {url && (
           <a
@@ -239,15 +287,16 @@ function PartRow({
             download={finalName}
             aria-label={`Download part ${index + 1}`}
             data-download-part={index}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-forest-600 hover:bg-forest-500 text-white px-3 py-2 text-[13px] font-semibold transition-colors min-h-[44px]"
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-cyan-300/35 bg-cyan-400/[0.08] px-3 py-2 text-[13px] font-semibold text-cyan-200 transition-[transform,background-color] duration-150 hover:bg-cyan-400/[0.16] active:scale-[0.97] min-h-[44px]`}
           >
+            <DownloadIcon />
             Save
           </a>
         )}
       </div>
       <div className="mt-1 flex items-center justify-between gap-2">
-        <p className="truncate font-mono text-[11px] text-ink-400 dark:text-ink-300">
-          Saves as: <span className="font-semibold">{finalName}</span>
+        <p className="truncate font-mono text-[11px] text-white/60">
+          Saves as: <span className="font-semibold text-white/70">{finalName}</span>
         </p>
         {shareable && <PartShare blob={part.blob} finalName={finalName} index={index} />}
       </div>
@@ -265,9 +314,9 @@ function PartShare({ blob, finalName, index }: { blob: Blob; finalName: string; 
         const r = await studioShare(blob, finalName);
         if (r === 'shared') setShared(true);
       }}
-      className="shrink-0 inline-flex items-center text-xs font-medium text-forest-600 dark:text-forest-300 hover:underline min-h-[44px] px-1"
+      className="inline-flex shrink-0 items-center gap-1 px-1 text-xs font-medium text-cyan-200/80 transition-colors hover:text-cyan-100 min-h-[44px]"
     >
-      {shared ? 'Shared ✓' : 'Share…'}
+      {shared ? 'Shared' : 'Share…'}
     </button>
   );
 }
@@ -312,20 +361,23 @@ export function MultiDownloadCard({
   };
 
   return (
-    <div className="mt-5 rounded-xl border border-brass-400/40 bg-brass-400/[0.07] px-4 py-3.5">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-semibold text-ink-700 dark:text-paper-100">{title}</p>
-        <button
+    <div className={PANEL}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-white">{title}</p>
+        <motion.button
           type="button"
           onClick={() => void downloadAll()}
           aria-label="Download all parts"
-          className="inline-flex items-center gap-2 rounded-lg bg-forest-600 hover:bg-forest-500 text-white px-4 py-2 text-sm font-semibold shadow-sm transition-colors min-h-[44px]"
+          whileTap={{ scale: 0.97 }}
+          transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+          className="inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-4 py-2 text-sm font-semibold text-ink-950 shadow-[0_2px_8px_rgba(0,0,0,0.35)] transition-colors hover:bg-cyan-200 min-h-[44px]"
         >
+          <DownloadIcon />
           Download all ({parts.length})
-        </button>
+        </motion.button>
       </div>
-      <p className="mt-1 text-xs text-ink-400 dark:text-ink-300">
-        Smart names from your file and page ranges — edit any row before saving.
+      <p className="mt-1.5 text-xs leading-relaxed text-white/50">
+        Names come from your file and page ranges — edit any row before saving.
       </p>
       <div className="mt-2.5 space-y-2">
         {parts.map((part, i) => (
@@ -341,7 +393,7 @@ export function MultiDownloadCard({
         ))}
       </div>
       {started && (
-        <p className="mt-2 text-xs text-forest-600 dark:text-forest-300" role="status">
+        <p className="mt-2 text-xs leading-relaxed text-cyan-200/80" role="status">
           {startedCount >= parts.length
             ? `Downloads started for all ${parts.length} parts — check your downloads shelf; tap any row’s Save again if one didn’t come through.`
             : `Started ${startedCount} of ${parts.length} downloads — tap any row’s Save again for the rest.`}

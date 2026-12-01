@@ -124,6 +124,23 @@ const SMART_KIND: Record<string, SmartNameKind> = {
   images: 'images',
 };
 
+/**
+ * Each smart-name kind stamps exactly once. Continuing from a file that
+ * already carries THIS producer's stamp is idempotent (`x-rearranged.pdf`
+ * stays `x-rearranged.pdf`, never `x-rearranged-rearranged.pdf`) — the same
+ * rule merge always had. Other producers' stamps still chain exactly
+ * (`report-merged-rearranged.pdf` stays correct). Images derives names from
+ * inputs with no fixed stamp, and the single-input path is already
+ * idempotent, so there is nothing to strip for it.
+ */
+const KIND_OWN_SUFFIX: Record<SmartNameKind, string | null> = {
+  merge: '-merged',
+  rearrange: '-rearranged',
+  rotate: '-rotated',
+  metadata: '-metadata',
+  images: null,
+};
+
 const EASE: [number, number, number, number] = CONTINUE_EASE;
 
 /** Step-transition builder (pure, unit-tested): G tokens exact, reduced-motion collapses to a 0.01 crossfade. */
@@ -173,18 +190,13 @@ function summaryLines(
 function singleSuggestion(producedBy: string, sourceName: string, outputName: string): string {
   const kind = SMART_KIND[producedBy];
   if (kind !== undefined) {
-    if (kind === 'merge') {
-      // Idempotent merge naming: continuing from `a-b-merged.pdf` must
-      // yield `a-b-merged.pdf`, never `a-b-merged-merged.pdf` — strip our
-      // own suffix before the smart-name policy re-applies it. Other
-      // producers' suffixes chain exactly (`report-merged-rearranged.pdf`
-      // is correct), matching the rearrange-exact + images-idempotent
-      // reference behaviors.
-      const base = stripPdfExt(sourceName.trim());
-      const unstamped = base.replace(/-merged$/i, '');
-      return smartOutputName(kind, [unstamped === '' ? sourceName : unstamped]);
-    }
-    return smartOutputName(kind, [sourceName]);
+    // Strip this producer's own stamp before the smart-name policy
+    // re-applies it — idempotent restamps, exact cross-producer chains
+    // (see KIND_OWN_SUFFIX). Other producers' suffixes are never touched.
+    const base = stripPdfExt(sourceName.trim());
+    const own = KIND_OWN_SUFFIX[kind];
+    const unstamped = own !== null ? base.replace(new RegExp(`${own}$`, 'i'), '') : base;
+    return smartOutputName(kind, [unstamped === '' ? sourceName : unstamped]);
   }
   const raw = outputName.trim() !== '' ? outputName : sourceName;
   return sanitizeFileName(raw, sourceName);
@@ -300,11 +312,11 @@ export function ContinueCard({
         <h2
           ref={headingRef}
           tabIndex={-1}
-          className="font-display text-lg font-semibold tracking-tight text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-1 focus-visible:ring-offset-paper-100 dark:text-paper-100 dark:focus-visible:ring-offset-ink-950"
+          className="inline-block font-display text-lg font-semibold tracking-tight text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-1 focus-visible:ring-offset-black"
         >
           No output to continue with
         </h2>
-        <p className="mt-1 text-sm text-ink-500 dark:text-ink-300">
+        <p className="mt-1 text-sm text-white/60">
           The operation finished without producing a file.
         </p>
         <div className="mt-4">
@@ -380,27 +392,24 @@ export function ContinueCard({
   });
   const rowInitial = reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 };
   const toggleBase =
-    'inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-medium transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-1 focus-visible:ring-offset-paper-100 dark:focus-visible:ring-offset-ink-950';
-  const toggleActive = 'bg-ink-900 text-paper-50 shadow-sm dark:bg-paper-50 dark:text-ink-900';
+    'inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 min-h-[44px] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-1 focus-visible:ring-offset-black';
+  const toggleActive = 'border border-cyan-300/40 bg-cyan-400/[0.14] text-cyan-100';
   const toggleIdle =
-    'border border-paper-300 text-ink-700 hover:bg-paper-200 hover:border-brass-400/30 dark:border-ink-700 dark:text-paper-100 dark:hover:bg-ink-800';
-  // Brass focus rings for every picker control (same pair as the toggles).
+    'border border-white/15 bg-white/[0.04] text-white/70 hover:border-white/25 hover:bg-white/[0.08] hover:text-white';
+  // Cyan focus rings for every picker control (same pair as the toggles).
   const pickerRing =
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-1 focus-visible:ring-offset-paper-100 dark:focus-visible:ring-offset-ink-950';
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-1 focus-visible:ring-offset-black';
 
   return (
     <Card className="mt-5">
       <h2
         ref={headingRef}
         tabIndex={-1}
-        className="font-display text-lg font-semibold tracking-tight text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-1 focus-visible:ring-offset-paper-100 dark:text-paper-100 dark:focus-visible:ring-offset-ink-950"
+        className="inline-block font-display text-lg font-semibold tracking-tight text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-1 focus-visible:ring-offset-black"
       >
         Done — what&apos;s next?
       </h2>
-      <p
-        className="mt-1 min-w-0 truncate text-sm text-ink-500 dark:text-ink-300"
-        title={sourceName}
-      >
+      <p className="mt-1 min-w-0 truncate text-sm text-white/60" title={sourceName}>
         {producer} from {sourceName} — use it in another tool or download it.
       </p>
       <ResultMeta lines={meta} />
@@ -471,15 +480,13 @@ export function ContinueCard({
           >
             {isMulti && (
               <div className="mt-4">
-                <h3 className="text-sm font-semibold text-ink-700 dark:text-paper-100">
-                  Which files continue?
-                </h3>
+                <h3 className="text-sm font-semibold text-white">Which files continue?</h3>
                 <button
                   type="button"
                   aria-pressed={subset.length === outputs.length}
                   disabled={adopting !== null}
                   onClick={() => setPicked(null)}
-                  className={`mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-brass-400/40 bg-brass-400/[0.07] px-4 py-2.5 text-sm font-medium text-ink-700 transition-colors hover:bg-brass-400/[0.12] disabled:opacity-40 dark:text-paper-100 ${pickerRing}`}
+                  className={`mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-cyan-300/30 bg-cyan-400/[0.08] px-4 py-2.5 text-sm font-medium text-cyan-100 transition-colors hover:bg-cyan-400/[0.14] disabled:opacity-40 ${pickerRing}`}
                 >
                   Continue with all {outputs.length} as merge inputs
                 </button>
@@ -492,13 +499,13 @@ export function ContinueCard({
                         initial={rowInitial}
                         animate={{ opacity: 1, y: 0 }}
                         transition={rowTransition(i)}
-                        className="flex min-w-0 flex-col items-stretch gap-2 rounded-xl border border-paper-300/70 bg-paper-100 px-3 py-2.5 sm:flex-row sm:flex-wrap sm:items-center dark:border-ink-700 dark:bg-ink-900/60"
+                        className="flex min-w-0 flex-col items-stretch gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 transition-colors hover:border-white/20 sm:flex-row sm:flex-wrap sm:items-center"
                       >
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium text-ink-900 dark:text-paper-100">
+                          <span className="block truncate text-sm font-medium text-white">
                             {partLabel(out, i)}
                           </span>
-                          <span className="block text-xs tabular-nums text-ink-400 dark:text-ink-300">
+                          <span className="block text-xs tabular-nums text-white/50">
                             {out.pageCount !== null && out.pageCount !== undefined
                               ? `${out.pageCount} pages · `
                               : ''}
@@ -513,8 +520,8 @@ export function ContinueCard({
                           onClick={() => setPicked([i])}
                           className={`inline-flex min-h-[44px] w-full shrink-0 items-center justify-center rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors disabled:opacity-40 sm:w-auto ${pickerRing} ${
                             selected
-                              ? 'bg-ink-900 text-paper-50 dark:bg-paper-50 dark:text-ink-900'
-                              : 'border border-paper-300 text-ink-700 hover:border-brass-400/40 hover:bg-brass-400/[0.08] dark:border-ink-700 dark:text-paper-100'
+                              ? 'border border-cyan-300/40 bg-cyan-400/[0.14] text-cyan-100'
+                              : 'border border-white/15 text-white/70 hover:border-cyan-300/40 hover:bg-white/[0.06] hover:text-white'
                           }`}
                         >
                           Continue with this part
@@ -526,11 +533,11 @@ export function ContinueCard({
               </div>
             )}
 
-            <h3 className="mt-4 text-sm font-semibold text-ink-700 dark:text-paper-100">
+            <h3 className="mt-4 text-sm font-semibold text-white">
               Pick a tool{isMulti ? ` for ${subsetLabel}` : ''}
             </h3>
             {mergeOnly && (
-              <p className="mt-1 text-xs text-ink-400 dark:text-ink-300">
+              <p className="mt-1 text-xs leading-relaxed text-white/50">
                 Multiple files can continue into Merge only — pick a single part above for the other
                 tools.
               </p>
@@ -551,13 +558,13 @@ export function ContinueCard({
                       disabled={disabled}
                       aria-label={targetAriaLabel(target.name)}
                       onClick={() => void handlePick(target.id)}
-                      className={`flex min-h-[44px] w-full flex-col items-start gap-0.5 rounded-xl border border-paper-300 px-4 py-2.5 text-left transition-colors hover:border-brass-400/40 hover:bg-brass-400/[0.07] disabled:cursor-not-allowed disabled:opacity-40 dark:border-ink-700 dark:hover:bg-ink-800 ${pickerRing}`}
+                      className={`flex min-h-[44px] w-full flex-col items-start gap-0.5 rounded-xl border border-white/12 bg-white/[0.03] px-4 py-2.5 text-left transition-colors hover:border-cyan-300/40 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-white/12 disabled:hover:bg-white/[0.03] ${pickerRing}`}
                     >
-                      <span className="text-sm font-semibold text-ink-900 dark:text-paper-100">
+                      <span className="text-sm font-semibold text-white">
                         {target.name}
                         {busy ? '…' : ''}
                       </span>
-                      <span className="text-xs text-ink-400 dark:text-ink-300">
+                      <span className="text-xs text-white/50">
                         {busy ? `Preparing${subsetDetail}…` : target.tagline}
                       </span>
                     </button>
@@ -571,10 +578,7 @@ export function ContinueCard({
                 text-xs lines at 360px), so the async adopting announcement
                 never shifts layout. Single live region (polite); adopt
                 failures use ErrorBlock's alert role. */}
-            <p
-              aria-live="polite"
-              className="mt-2 min-h-[32px] text-xs text-ink-400 dark:text-ink-300"
-            >
+            <p aria-live="polite" className="mt-2 min-h-[32px] text-xs text-white/50">
               {status}
             </p>
             {adoptError !== null && <ErrorBlock error={adoptError} />}
@@ -600,7 +604,7 @@ export function ContinueCard({
         )}
       </AnimatePresence>
 
-      <div className="mt-4 flex flex-col gap-2 border-t border-paper-200/70 pt-4 sm:flex-row sm:flex-wrap dark:border-ink-700/60">
+      <div className="mt-4 flex flex-col gap-2 border-t border-white/10 pt-4 sm:flex-row sm:flex-wrap">
         <Button variant="ghost" onClick={onBackToEdit} className="min-h-[44px] w-full sm:w-auto">
           Back to edit
         </Button>

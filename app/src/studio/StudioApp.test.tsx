@@ -70,16 +70,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('theme toggle', () => {
-  it('labels the action dynamically and exposes pressed state', () => {
+describe('single dark identity', () => {
+  it('locks the dark class on and offers no theme toggle', () => {
     render(<StudioApp />);
-    const toggle = screen.getByRole('button', { name: 'Switch to dark theme' });
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(toggle);
-    expect(screen.getByRole('button', { name: 'Switch to light theme' })).not.toBeNull();
-    expect(
-      screen.getByRole('button', { name: 'Switch to light theme' }).getAttribute('aria-pressed'),
-    ).toBe('true');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(screen.queryByRole('button', { name: /switch to .* theme/i })).toBeNull();
+  });
+
+  it('drops any legacy stored theme preference', () => {
+    localStorage.setItem('folio-theme', 'light');
+    render(<StudioApp />);
+    expect(localStorage.getItem('folio-theme')).toBeNull();
   });
 });
 

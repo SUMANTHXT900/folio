@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { motion, useMotionValue, useSpring } from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
 import InstallBanner from './InstallBanner';
-import { TOOL_LIST } from './StudioApp';
+import { TOOL_LIST, type ToolId } from './StudioApp';
 import { getMostUsedId, recordToolOpen } from './toolUsage';
 
 const ICONS: Record<string, React.ReactNode> = {
   merge: (
     <svg
-      width="20"
-      height="20"
+      width="22"
+      height="22"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -15,13 +16,13 @@ const ICONS: Record<string, React.ReactNode> = {
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <path d="M3 6h18M3 12h12M3 18h6" />
+      <path d="M3 6h18M3 12h6M3 18h6" />
     </svg>
   ),
   split: (
     <svg
-      width="20"
-      height="20"
+      width="22"
+      height="22"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -36,8 +37,8 @@ const ICONS: Record<string, React.ReactNode> = {
   ),
   rearrange: (
     <svg
-      width="20"
-      height="20"
+      width="22"
+      height="22"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -50,8 +51,8 @@ const ICONS: Record<string, React.ReactNode> = {
   ),
   rotate: (
     <svg
-      width="20"
-      height="20"
+      width="22"
+      height="22"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -65,8 +66,8 @@ const ICONS: Record<string, React.ReactNode> = {
   ),
   compress: (
     <svg
-      width="20"
-      height="20"
+      width="22"
+      height="22"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -79,8 +80,8 @@ const ICONS: Record<string, React.ReactNode> = {
   ),
   metadata: (
     <svg
-      width="20"
-      height="20"
+      width="22"
+      height="22"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -96,8 +97,8 @@ const ICONS: Record<string, React.ReactNode> = {
   ),
   images: (
     <svg
-      width="20"
-      height="20"
+      width="22"
+      height="22"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -112,141 +113,304 @@ const ICONS: Record<string, React.ReactNode> = {
   ),
 };
 
-/* Compress is an engine Phase-2 placeholder (see CompressTool): its list
-   entry stays visible but disabled — it never records usage and can never
-   move to the top of the usage ordering, which is picked from enabled
-   tools only. */
+/* Single frosted tile treatment for every tool — hue is never used to tell
+   tools apart. Compress stays dimmed by opacity, not by color. */
+
+const DESCRIPTIONS: Record<string, string> = {
+  merge: 'Combine two or more PDFs into one document. Set the order first.',
+  split: 'Keep the pages you pick, or extract exact page ranges.',
+  rearrange: 'Reorder pages with drag or arrows, then save.',
+  rotate: 'Rotate single pages or the whole file in 90 degree steps.',
+  compress: 'Reserved for a future update — not available yet.',
+  metadata: 'Read and edit titles, authors, and dates.',
+  images: 'Turn JPEG and PNG images into a PDF.',
+};
+
+const container = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.06, delayChildren: 0.1 } },
+};
+const iconV = {
+  hidden: { opacity: 0, scale: 0.7 },
+  show: {
+    opacity: 1,
+    scale: 1,
+    transition: { type: 'spring', stiffness: 380, damping: 24 } as const,
+  },
+};
+const cardV = {
+  // Critically damped entrance: the grid fades in, nothing carries momentum,
+  // so overshoot would feel wrong. Springs stay (not fixed eases) so a tap
+  // mid-entrance retargets from the live value instead of jumping.
+  hidden: { opacity: 0, y: 18, scale: 0.98 },
+  show: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: { type: 'spring', stiffness: 320, damping: 34 } as const,
+  },
+  // The keyboard-open flash is a momentum-style pulse (answers a keypress),
+  // so a snappy, slightly under-damped spring is honest here.
+  flash: { scale: 0.97, transition: { type: 'spring', stiffness: 500, damping: 24 } as const },
+};
+
+/* Compress is an engine Phase-2 placeholder (see CompressTool): its card
+   stays visible but disabled — it never records usage and can never move
+   to the top of the usage ordering, which is picked from enabled tools
+   only. */
 const DISABLED_IDS: ReadonlySet<string> = new Set(['compress']);
 
+/* Interactive card: tilt follows the pointer (springs, so leaving mid-tilt
+   settles from the live value instead of snapping), a sheen band sweeps on
+   hover, and lift / press / flash all compose through one transform
+   template. Disabled cards stay static — they never invite interaction. */
+function ToolCard({
+  tool,
+  cardClass,
+  flashActive,
+  shortcut,
+  body,
+}: {
+  tool: { id: ToolId; name: string; tagline: string };
+  cardClass: string;
+  flashActive: boolean;
+  shortcut: number | null;
+  body: React.ReactNode;
+}) {
+  const ref = useRef<HTMLAnchorElement>(null);
+  const rx = useMotionValue(0);
+  const ry = useMotionValue(0);
+  const srx = useSpring(rx, { stiffness: 300, damping: 25 });
+  const sry = useSpring(ry, { stiffness: 300, damping: 25 });
+  return (
+    <motion.a
+      ref={ref}
+      href={`#/${tool.id}`}
+      title={shortcut !== null ? `${tool.name} (shortcut: ${shortcut})` : tool.name}
+      // v1 limitation: only taps on these cards record usage —
+      // direct-URL and bookmark visits to a tool never count.
+      onClick={() => recordToolOpen(tool.id)}
+      variants={cardV}
+      // Hover lift is a spring, not a fixed ease: leaving mid-lift
+      // settles from the live position instead of snapping back.
+      whileHover={{ y: -4, transition: { type: 'spring', stiffness: 400, damping: 28 } }}
+      whileTap={{ scale: 0.985 }}
+      animate={flashActive ? 'flash' : 'show'}
+      transition={{ type: 'spring', stiffness: 500, damping: 22 }}
+      onMouseMove={(e) => {
+        const r = ref.current?.getBoundingClientRect();
+        if (!r) return;
+        ry.set(((e.clientX - r.left) / r.width - 0.5) * 7);
+        rx.set(-((e.clientY - r.top) / r.height - 0.5) * 7);
+      }}
+      onMouseLeave={() => {
+        rx.set(0);
+        ry.set(0);
+      }}
+      style={{ rotateX: srx, rotateY: sry, transformPerspective: 900 }}
+      className={
+        cardClass + ' hover:border-cyan-300/40 hover:shadow-[0_8px_40px_rgba(0,207,255,0.15)]'
+      }
+    >
+      {/* sheen sweep — transform-only, fades with the hover */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -translate-x-[150%] -skew-x-[18deg] bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 group-hover:opacity-100 group-hover:translate-x-[150%] transition-all duration-700 ease-out"
+      />
+      {body}
+    </motion.a>
+  );
+}
+
 export default function Home() {
-  // Usage-based ordering: the most-opened enabled tool first, the rest in
-  // TOOL_LIST order, so the dashboard reflects how this device is used.
-  // An empty fallback means "no data" — then the list keeps TOOL_LIST order
-  // and no "Most used" marker renders, because nothing was actually used.
-  // Read once per mount — navigating home remounts, so the order is fresh.
+  // Usage-based ordering with one editorial rule: the most-opened tool
+  // leads; Images always sits second unless usage promoted it to first.
+  // Zero usage still has a hero — Merge, the documented default (D23) — so
+  // a fresh device never shows an anchorless grid.
   const [ordered] = useState(() => {
     const enabledIds = TOOL_LIST.map((t) => t.id).filter((id) => !DISABLED_IDS.has(id));
-    const topId = getMostUsedId(enabledIds, '');
+    const topId = getMostUsedId(enabledIds);
     const top = TOOL_LIST.find((t) => t.id === topId) ?? null;
-    const rest = TOOL_LIST.filter((t) => t.id !== top?.id);
-    return {
-      tools: top ? [top, ...rest] : [...TOOL_LIST],
-      topId: top?.id ?? null,
-    };
+    const images = TOOL_LIST.find((t) => t.id === 'images')!;
+    let tools: typeof TOOL_LIST;
+    if (!top) {
+      const merge = TOOL_LIST.find((t) => t.id === 'merge')!;
+      tools = [merge, images, ...TOOL_LIST.filter((t) => t.id !== 'merge' && t.id !== 'images')];
+    } else if (top.id === 'images') {
+      tools = [top, ...TOOL_LIST.filter((t) => t.id !== top.id)];
+    } else {
+      tools = [top, images, ...TOOL_LIST.filter((t) => t.id !== top.id && t.id !== 'images')];
+    }
+    return { tools, topId: top?.id ?? null };
   });
+  // Numbered shortcuts follow the visible enabled order. No modifiers,
+  // never inside a form field — typing in Metadata must never teleport.
+  const enabledIds: ToolId[] = ordered.tools
+    .filter((t) => !DISABLED_IDS.has(t.id))
+    .map((t) => t.id);
+  const enabledRef = useRef<ToolId[]>(enabledIds);
+  enabledRef.current = enabledIds;
+  // Keyboard-open flash: the pressed card pulses so keyboard input gets
+  // the same visible acknowledgement a tap does.
+  const [flashId, setFlashId] = useState<ToolId | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+      const el = e.target as HTMLElement | null;
+      if (
+        el &&
+        (el.tagName === 'INPUT' ||
+          el.tagName === 'TEXTAREA' ||
+          el.tagName === 'SELECT' ||
+          el.isContentEditable)
+      )
+        return;
+      const n = Number.parseInt(e.key, 10);
+      if (Number.isNaN(n) || n < 1 || n > enabledRef.current.length) return;
+      const id = enabledRef.current[n - 1];
+      if (!id) return;
+      recordToolOpen(id);
+      setFlashId(id);
+      if (flashTimer.current) clearTimeout(flashTimer.current);
+      flashTimer.current = setTimeout(() => setFlashId(null), 240);
+      window.location.hash = `#/${id}`;
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (flashTimer.current) clearTimeout(flashTimer.current);
+    };
+  }, []);
+
+  const shortcutFor = (id: ToolId): number | null => {
+    const i = enabledIds.indexOf(id);
+    return i === -1 ? null : i + 1;
+  };
 
   return (
-    <div className="py-6 sm:py-8">
-      {/* command header — one title, one functional line */}
-      <section className="mb-5 sm:mb-6">
-        <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-ink-900 dark:text-paper-100">
-          PDF tools
-        </h1>
-        <p className="mt-1.5 text-sm text-ink-500 dark:text-ink-300 leading-relaxed max-w-2xl">
-          Files stay on your device. Only the app shell, update check, and visit counting use the
-          network.
-        </p>
+    <div className="py-8 sm:py-12">
+      {/* header — compact, white on dark, no landing chrome. No
+          overflow clipping on this root: it would break sticky
+          positioning of the app header above. */}
+      <section className="max-w-2xl mb-8 sm:mb-10 px-0.5">
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ type: 'spring', stiffness: 320, damping: 34 }}
+        >
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-white leading-[1.05] text-balance">
+            PDF tools that stay on your device
+          </h1>
+          <p className="mt-2.5 text-[15px] text-white/70 leading-relaxed max-w-xl text-pretty">
+            Your documents never leave your device; only the app shell, update check, and cookieless
+            visit counting use the network.
+          </p>
+        </motion.div>
       </section>
 
       {/* install banner — renders only when installable, undismissed, not installed */}
       <InstallBanner />
 
-      {/* tool list — dense rows, most-used first */}
-      <ul aria-label="Tools" className="grid grid-cols-1 md:grid-cols-2 gap-2">
+      {/* glass tool grid */}
+      <motion.ul
+        aria-label="Tools"
+        variants={container}
+        initial="hidden"
+        animate="show"
+        className="grid grid-cols-2 lg:grid-cols-3 auto-rows-[minmax(150px,auto)] gap-3 sm:gap-4"
+      >
         {ordered.tools.map((tool) => {
+          const Comp = ICONS[tool.id];
+          const isHero = ordered.topId !== null && tool.id === ordered.topId;
           const disabled = DISABLED_IDS.has(tool.id);
-          const isTop = ordered.topId !== null && tool.id === ordered.topId;
-          const rowClass =
-            'flex items-center gap-3 rounded-xl border border-paper-300/70 dark:border-ink-700/90 bg-paper-50/95 dark:bg-ink-800/70 px-3.5 py-2 min-h-[52px] transition-colors ';
+          const shortcut = shortcutFor(tool.id);
+          const cardClass =
+            'group relative overflow-hidden rounded-3xl border border-white/20 bg-white/[0.12] backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.36)] transition-colors flex flex-col justify-between h-full w-full min-h-[150px] p-4 sm:p-6 ' +
+            (flashId === tool.id ? 'border-cyan-300/60 ' : '');
+          const cardBody = (
+            <>
+              <div className="relative flex items-start justify-between gap-3">
+                <motion.div
+                  variants={iconV}
+                  className="rounded-2xl flex items-center justify-center text-white bg-white/[0.08] border border-white/15 backdrop-blur-md w-11 h-11 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6"
+                >
+                  {Comp}
+                </motion.div>
+                <div className="flex items-center gap-1.5">
+                  {shortcut !== null && !disabled ? (
+                    <span
+                      aria-hidden
+                      className="hidden sm:inline-flex rounded-md border border-white/15 bg-white/[0.07] px-1.5 py-0.5 font-mono text-[11px] text-white/60"
+                    >
+                      {shortcut}
+                    </span>
+                  ) : null}
+                  {isHero ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-cyan-400/15 border border-cyan-300/30 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-cyan-200 shadow-sm">
+                      <svg
+                        width="10"
+                        height="10"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        aria-hidden
+                      >
+                        <path d="M12 2l2.9 6.26L21 9.27l-4.5 4.39L17.8 20 12 16.77 6.2 20l1.3-6.34L3 9.27l6.1-1.01L12 2z" />
+                      </svg>
+                      Most used
+                    </span>
+                  ) : disabled ? (
+                    <span className="inline-flex items-center rounded-full bg-white/[0.07] border border-white/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-white/40">
+                      Soon
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="relative mt-auto pt-8">
+                <h3 className="font-display font-semibold tracking-tight text-white text-xl">
+                  {tool.name}
+                </h3>
+                <p
+                  id={`tool-desc-${tool.id}`}
+                  className="text-sm text-white/60 mt-1.5 leading-relaxed max-w-xs text-pretty"
+                >
+                  {DESCRIPTIONS[tool.id] ?? tool.tagline}
+                </p>
+              </div>
+            </>
+          );
           if (disabled) {
             // Reserved tool: deliberately NOT focusable (no tab stop to a
             // dead end). AT users still hear the name + "not available yet"
             // description via the virtual cursor; Tab skips straight past.
             return (
-              <li key={tool.id}>
-                <div
+              <li key={tool.id} className={isHero ? 'col-span-2' : ''}>
+                <motion.div
+                  variants={cardV}
                   aria-disabled="true"
                   aria-describedby={`tool-desc-${tool.id}`}
                   title="Reserved for a future update"
-                  className={rowClass + 'opacity-60 saturate-50 cursor-not-allowed'}
+                  className={cardClass + ' opacity-60 saturate-50 cursor-not-allowed'}
                 >
-                  <span
-                    aria-hidden
-                    className="flex w-9 h-9 shrink-0 items-center justify-center rounded-xl bg-paper-200 dark:bg-ink-700 text-ink-700 dark:text-paper-100"
-                  >
-                    {ICONS[tool.id]}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2 text-[15px] font-medium text-ink-900 dark:text-paper-100">
-                      {tool.name}
-                      <span className="rounded-full border border-paper-300 dark:border-ink-600 bg-paper-200/80 dark:bg-ink-700/80 px-2 py-0.5 text-[11px] font-medium text-ink-400 dark:text-ink-300">
-                        Soon
-                      </span>
-                    </span>
-                    <span
-                      id={`tool-desc-${tool.id}`}
-                      className="block truncate text-[13px] text-ink-500 dark:text-ink-300"
-                    >
-                      {tool.tagline}
-                    </span>
-                  </span>
-                </div>
+                  {cardBody}
+                </motion.div>
               </li>
             );
           }
           return (
-            <li key={tool.id}>
-              <a
-                href={`#/${tool.id}`}
-                // v1 limitation: only taps on these rows record usage —
-                // direct-URL and bookmark visits to a tool never count.
-                onClick={() => recordToolOpen(tool.id)}
-                aria-describedby={`tool-desc-${tool.id}`}
-                className={
-                  rowClass + 'hover:border-brass-400/50 hover:bg-paper-50 dark:hover:bg-ink-800'
-                }
-              >
-                <span
-                  aria-hidden
-                  className="flex w-9 h-9 shrink-0 items-center justify-center rounded-xl bg-paper-200 dark:bg-ink-700 text-ink-700 dark:text-paper-100"
-                >
-                  {ICONS[tool.id]}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2 text-[15px] font-medium text-ink-900 dark:text-paper-100">
-                    {tool.name}
-                    {isTop ? (
-                      <span className="rounded-full border border-brass-400/30 bg-brass-400/[0.14] px-2 py-0.5 text-[11px] font-medium text-brass-600 dark:text-brass-200">
-                        Most used
-                      </span>
-                    ) : null}
-                  </span>
-                  <span
-                    id={`tool-desc-${tool.id}`}
-                    className="block truncate text-[13px] text-ink-500 dark:text-ink-300"
-                  >
-                    {tool.tagline}
-                  </span>
-                </span>
-                <svg
-                  aria-hidden
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="shrink-0 text-ink-400 dark:text-ink-300"
-                >
-                  <path d="m9 18 6-6-6-6" />
-                </svg>
-              </a>
+            <li key={tool.id} className={isHero ? 'col-span-2' : ''}>
+              <ToolCard
+                tool={tool}
+                cardClass={cardClass}
+                flashActive={flashId === tool.id}
+                shortcut={shortcut}
+                body={cardBody}
+              />
             </li>
           );
         })}
-      </ul>
+      </motion.ul>
     </div>
   );
 }

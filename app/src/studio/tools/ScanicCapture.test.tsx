@@ -908,8 +908,7 @@ describe('eager warp paging (no stranded victim)', () => {
     expect(stop).toHaveBeenCalled();
     expect(video.srcObject).toBeNull();
   });
-
-  });
+});
 
 describe('corner editor', () => {
   it('portals 4 slider handles, steps with arrow keys, and applies', async () => {
@@ -1079,7 +1078,7 @@ describe('capture mode + gallery cluster', () => {
     );
   });
 
-    it('keeps the shutter instant and queue-only: no worker call, captured flash, back to quiet', async () => {
+  it('keeps the shutter instant and queue-only: no worker call, captured flash, back to quiet', async () => {
     mockLiveCamera();
     render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
     await findQ('[data-scan-capture]');
@@ -1098,8 +1097,7 @@ describe('capture mode + gallery cluster', () => {
       timeout: 2000,
     });
   });
-
-  });
+});
 
 describe('deferred review drain', () => {
   // Worker-count + lane-fanout policy lives in scan/ (detectorPolicy.test.ts
@@ -1367,8 +1365,7 @@ describe('ML detector default', () => {
     const reset = await screen.findByRole('button', { name: 'Reset to auto' });
     expect((reset as HTMLButtonElement).disabled).toBe(true);
   });
-
-  });
+});
 
 describe('original-blob capture (ImageCapture)', () => {
   function stubImageCaptureNative() {
@@ -1543,7 +1540,7 @@ describe('camera picker', () => {
     expect(track.applyConstraints).not.toHaveBeenCalled();
   });
 
-        function mockTwoCameras() {
+  function mockTwoCameras() {
     const stop1 = vi.fn();
     const track1 = {
       stop: stop1,
@@ -1726,8 +1723,7 @@ describe('orientation-honest constraints', () => {
       restore();
     }
   });
-
-    });
+});
 
 describe('honest camera errors', () => {
   function mockFailingCamera(name: string) {
@@ -1742,7 +1738,7 @@ describe('honest camera errors', () => {
     });
   }
 
-    it('shows the permission line when access is denied', async () => {
+  it('shows the permission line when access is denied', async () => {
     mockFailingCamera('NotAllowedError');
     render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
     await waitFor(() => {
@@ -1814,7 +1810,7 @@ describe('camera-phase chrome (slim top bar)', () => {
     });
   }
 
-    it('shows flash on explicit torch support', async () => {
+  it('shows flash on explicit torch support', async () => {
     mockCameraWithCaps({ torch: true });
     render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
     await findQ('[data-scan-capture]');
@@ -1822,7 +1818,7 @@ describe('camera-phase chrome (slim top bar)', () => {
     expect(screen.getByText('Flash', { exact: true })).toBeTruthy();
   });
 
-      it('hides flash only on hard-unsupported (torch: false)', async () => {
+  it('hides flash only on hard-unsupported (torch: false)', async () => {
     mockCameraWithCaps({ torch: false });
     render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
     await findQ('[data-scan-capture]');
@@ -1832,8 +1828,7 @@ describe('camera-phase chrome (slim top bar)', () => {
     expect(screen.getByText('Flip', { exact: true })).toBeTruthy();
     expect(screen.getByText('Mirror', { exact: true })).toBeTruthy();
   });
-
-      });
+});
 
 describe('best-camera probe + persisted pick + flash honesty', () => {
   function mockProbeCameras() {
@@ -1949,8 +1944,7 @@ describe('best-camera probe + persisted pick + flash honesty', () => {
     };
     expect(first.video.deviceId).toEqual({ exact: 'cam-2' });
   });
-
-      });
+});
 
 describe('stored cameraId clamp + persistent-overconstraint clear', () => {
   it('clamps length and control-charsets on read, passes printable ids through', () => {
@@ -2077,7 +2071,7 @@ describe('overflow sheet (More)', () => {
     expect(q('[data-scan-sheet]').className).not.toMatch('hidden');
   }
 
-    it('toggles closed via More again and via Escape', async () => {
+  it('toggles closed via More again and via Escape', async () => {
     mockLiveCamera();
     render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
     await findQ('[data-scan-capture]');
@@ -2091,11 +2085,10 @@ describe('overflow sheet (More)', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(q('[data-scan-more]').getAttribute('aria-expanded')).toBe('false');
   });
-
-    });
+});
 
 describe('minimal camera cluster', () => {
-    it('Space fires the shutter when live with a closed sheet', async () => {
+  it('Space fires the shutter when live with a closed sheet', async () => {
     // Sensor-native stub: jsdom has no ImageCapture and no video frames,
     // so the shutter resolves through the takePhoto path directly.
     vi.stubGlobal(
@@ -2118,8 +2111,7 @@ describe('minimal camera cluster', () => {
     await findQ('[data-review-cta]');
     expect(q('[data-review-cta]').textContent).toBe('View 1 pages');
   });
-
-    });
+});
 
 describe('shutter inflight guard (D53)', () => {
   function mockCameraForGuard() {

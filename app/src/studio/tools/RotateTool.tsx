@@ -1,4 +1,5 @@
-import { useEffect, useState, useMemo, memo, useCallback, useRef } from 'react';
+import { useEffect, useState, useMemo, memo, useCallback, useRef, type ReactNode } from 'react';
+import { motion } from 'framer-motion';
 import {
   ToolHeading,
   DropZone,
@@ -41,6 +42,77 @@ const ICON = (
 
 const PAGE_LIMIT = 24;
 
+/** Critically-damped entrance (320 / 34) — the grid settles, it never bounces. */
+const ENTER_SPRING = { type: 'spring', stiffness: 320, damping: 34 } as const;
+/** Quarter-turn spring: weighty, slightly under critical so a spin reads. */
+const TURN_SPRING = { type: 'spring', stiffness: 260, damping: 24 } as const;
+
+function TurnIcon({ dir }: { dir: 'left' | 'right' }) {
+  return (
+    <svg
+      width="17"
+      height="17"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      {dir === 'left' ? (
+        <>
+          <path d="M3 12a9 9 0 1 0 9-9c-2.5 0-4.75 1-6.4 2.6L3 8" />
+          <path d="M3 3v5h5" />
+        </>
+      ) : (
+        <>
+          <path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.75 1 6.4 2.6L21 8" />
+          <path d="M21 3v5h-5" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+/** Glass toolbar/action button, 44px target, cyan on hover. */
+const ActionChip = memo(function ActionChip({
+  children,
+  onClick,
+  disabled,
+  accent = false,
+  title,
+  className = '',
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  accent?: boolean;
+  title?: string;
+  className?: string;
+}) {
+  return (
+    <motion.button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      title={title}
+      whileHover={disabled ? undefined : { y: -1 }}
+      whileTap={disabled ? undefined : { scale: 0.985 }}
+      transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+      className={
+        'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-2.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-35 sm:px-3.5 ' +
+        (accent
+          ? 'border border-cyan-300/40 bg-cyan-400/15 text-cyan-100 hover:border-cyan-300/60 hover:bg-cyan-400/25'
+          : 'border border-white/10 bg-white/[0.05] text-white/70 hover:border-white/20 hover:bg-white/10 hover:text-white') +
+        (className ? ` ${className}` : '')
+      }
+    >
+      {children}
+    </motion.button>
+  );
+});
+
 const RotateTile = memo(function RotateTile({
   src,
   idx,
@@ -61,53 +133,80 @@ const RotateTile = memo(function RotateTile({
   // the generic Rotate buttons below read in context.
   const sideways = (((angle / 90) % 2) + 2) % 2 === 1;
   return (
-    <div
+    <motion.div
       role="group"
       aria-label={`Page ${idx + 1}${angle !== 0 ? `, rotated ${angle} degrees clockwise` : ''}`}
-      className="flex flex-col items-center gap-2"
+      whileHover={{ y: -4 }}
+      transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+      className="group flex h-full flex-col justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.045] p-2 backdrop-blur-xl transition-colors hover:border-cyan-300/40 hover:bg-white/[0.07] sm:p-2.5"
     >
-      <div
-        className={`flex w-full items-center justify-center overflow-hidden rounded-lg border-2 border-paper-300 dark:border-ink-700 bg-white relative ${
-          sideways ? 'aspect-[4/3]' : 'aspect-[3/4]'
-        }`}
-      >
-        {src ? (
-          <img
-            src={src}
-            alt={`Page ${idx + 1}`}
-            loading="lazy"
-            decoding="async"
-            style={{ transform: `rotate(${angle}deg)` }}
-            className="max-h-full max-w-full object-contain transition-transform"
-          />
-        ) : (
-          <span className="absolute inset-0 flex items-center justify-center text-xs text-ink-400 dark:text-ink-300 animate-pulse">
-            …
-          </span>
-        )}
+      <div className="flex flex-1 items-center justify-center">
+        <div
+          className={`relative flex w-full items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-white/[0.03] ${
+            sideways ? 'aspect-[4/3]' : 'aspect-[3/4]'
+          }`}
+        >
+          {src ? (
+            <motion.img
+              src={src}
+              alt={`Page ${idx + 1}`}
+              loading="lazy"
+              decoding="async"
+              animate={{ rotate: angle }}
+              transition={TURN_SPRING}
+              className="max-h-full max-w-full object-contain"
+            />
+          ) : (
+            <span className="absolute inset-0 flex items-center justify-center text-xs text-white/55 animate-pulse">
+              …
+            </span>
+          )}
+          {angle !== 0 && (
+            <motion.span
+              key={angle}
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+              className="absolute right-1.5 top-1.5 rounded-full border border-cyan-300/40 bg-cyan-400/15 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-cyan-100 backdrop-blur-md"
+            >
+              {angle}°
+            </motion.span>
+          )}
+        </div>
       </div>
-      <div className="flex items-center gap-1">
-        <button
+      <div className="flex items-center justify-between gap-1">
+        <motion.button
           onClick={() => onSpin(idx, -1)}
           disabled={disabled}
-          className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg border border-paper-300 dark:border-ink-700 flex items-center justify-center text-sm hover:bg-paper-200 dark:hover:bg-ink-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60"
+          whileHover={disabled ? undefined : { scale: 1.06, rotate: -8 }}
+          whileTap={disabled ? undefined : { scale: 0.92, rotate: -24 }}
+          transition={{ type: 'spring', stiffness: 400, damping: 24 }}
+          className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border border-white/10 bg-white/[0.04] flex items-center justify-center text-white/55 transition-colors hover:border-cyan-300/40 hover:bg-white/10 hover:text-cyan-200 disabled:pointer-events-none disabled:opacity-30"
           aria-label={`Rotate left (page ${idx + 1})`}
         >
-          ↺
-        </button>
-        <span className="w-6 text-center text-xs font-medium text-ink-400 dark:text-ink-300">
+          <TurnIcon dir="left" />
+        </motion.button>
+        <span
+          className={
+            'w-6 text-center font-mono text-xs tabular-nums ' +
+            (angle !== 0 ? 'text-cyan-200' : 'text-white/55')
+          }
+        >
           {idx + 1}
         </span>
-        <button
+        <motion.button
           onClick={() => onSpin(idx, 1)}
           disabled={disabled}
-          className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg border border-paper-300 dark:border-ink-700 flex items-center justify-center text-sm hover:bg-paper-200 dark:hover:bg-ink-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60"
+          whileHover={disabled ? undefined : { scale: 1.06, rotate: 8 }}
+          whileTap={disabled ? undefined : { scale: 0.92, rotate: 24 }}
+          transition={{ type: 'spring', stiffness: 400, damping: 24 }}
+          className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border border-white/10 bg-white/[0.04] flex items-center justify-center text-white/55 transition-colors hover:border-cyan-300/40 hover:bg-white/10 hover:text-cyan-200 disabled:pointer-events-none disabled:opacity-30"
           aria-label={`Rotate right (page ${idx + 1})`}
         >
-          ↻
-        </button>
+          <TurnIcon dir="right" />
+        </motion.button>
       </div>
-    </div>
+    </motion.div>
   );
 });
 
@@ -182,6 +281,22 @@ export default function RotateTool() {
 
   const spinAll = useCallback((delta: number) => {
     setAllRot((a) => (((a + delta) % 4) + 4) % 4);
+  }, []);
+
+  const applyAll = useCallback(() => {
+    setRot((r) => {
+      const next = { ...r };
+      thumbs.forEach((_, idx) => {
+        next[idx] = ((((next[idx] || 0) + allRot) % 4) + 4) % 4;
+      });
+      return next;
+    });
+    setAllRot(0);
+  }, [thumbs, allRot]);
+
+  const resetAll = useCallback(() => {
+    setRot({});
+    setAllRot(0);
   }, []);
 
   const onDownload = async () => {
@@ -326,12 +441,19 @@ export default function RotateTool() {
       <ToolHeading
         icon={ICON}
         name="Rotate pages"
-        desc="Rotate individual pages or the whole document."
+        desc="Rotate individual pages or the whole document, then download the result."
       />
 
-      {opening && <p role="status">Opening PDF…</p>}
+      {opening && (
+        <p
+          role="status"
+          className="mb-4 rounded-xl border border-white/10 bg-white/[0.05] px-4 py-3 text-sm text-white/60"
+        >
+          Opening PDF…
+        </p>
+      )}
       {filesError && (
-        <p role="alert" className="mt-4 text-sm text-red-500">
+        <p role="alert" className="mt-4 text-sm text-red-400">
           {filesError}
         </p>
       )}
@@ -346,61 +468,73 @@ export default function RotateTool() {
       ) : (
         <>
           {continuedFrom && (
-            <p className="mb-4 text-xs text-brass-600 dark:text-brass-300 bg-brass-400/[0.07] rounded-xl px-4 py-2.5 border border-brass-500/25">
+            <p className="mb-4 rounded-xl border border-cyan-300/20 bg-cyan-400/[0.07] px-4 py-2.5 text-xs text-cyan-100/80">
               Continued from{' '}
               {continuedFrom.producedBy.charAt(0).toUpperCase() + continuedFrom.producedBy.slice(1)}{' '}
               — {continuedFrom.sourceName} is loaded below by reference (not re-uploaded).
             </p>
           )}
-          <div className="mb-6 flex flex-wrap items-center gap-3">
-            <div className="flex-none">
-              <FileChip
-                name={file.name}
-                size={file.sizeBytes}
-                onRemove={() => {
-                  if (working) return;
-                  setRot({});
-                  setAllRot(0);
-                  setDone(null);
-                  setError(null);
-                  claimedRef.current = claimedRef.current.filter((d) => d.id !== file.id);
-                  remove(file.id);
-                }}
-              />
-            </div>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setRot((r) => {
-                  const next = { ...r };
-                  thumbs.forEach((_, idx) => {
-                    next[idx] = ((((next[idx] || 0) + allRot) % 4) + 4) % 4;
-                  });
-                  return next;
-                });
+          <div className="mb-3">
+            <FileChip
+              name={file.name}
+              size={file.sizeBytes}
+              onRemove={() => {
+                if (working) return;
+                setRot({});
                 setAllRot(0);
+                setDone(null);
+                setError(null);
+                claimedRef.current = claimedRef.current.filter((d) => d.id !== file.id);
+                remove(file.id);
               }}
-              disabled={working || !allRot}
-            >
-              Apply all
-            </Button>
-            <Button variant="ghost" onClick={() => spinAll(1)} disabled={working}>
-              ↻ All +90°
-            </Button>
-            <Button variant="ghost" onClick={() => spinAll(-1)} disabled={working}>
-              ↺ All −90°
-            </Button>
+            />
+          </div>
+          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.05] p-1.5 backdrop-blur-xl sm:gap-2.5 sm:p-2">
+            <span className="hidden shrink-0 px-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-white/55 sm:inline">
+              All pages
+            </span>
+            <div className="flex w-full items-center gap-1.5 sm:ml-auto sm:w-auto sm:gap-2">
+              <ActionChip
+                onClick={applyAll}
+                disabled={working || !allRot}
+                accent
+                className="flex-1 sm:flex-none"
+              >
+                Apply all
+              </ActionChip>
+              <ActionChip
+                onClick={() => spinAll(1)}
+                disabled={working}
+                className="flex-1 sm:flex-none"
+              >
+                <TurnIcon dir="right" />
+                All +90°
+              </ActionChip>
+              <ActionChip
+                onClick={() => spinAll(-1)}
+                disabled={working}
+                className="flex-1 sm:flex-none"
+              >
+                <TurnIcon dir="left" />
+                All −90°
+              </ActionChip>
+            </div>
           </div>
 
           {allRot !== 0 && (
-            <p className="text-xs text-brass-500 mb-3">
-              +{allRot * 90}° to every page. Press “Apply all” to preview, or “Download rotated
-              PDF”.
-            </p>
+            <motion.p
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={ENTER_SPRING}
+              className="mb-3 inline-flex items-center gap-2 rounded-full border border-cyan-300/25 bg-cyan-400/[0.08] px-3 py-1.5 text-xs text-cyan-100/85"
+            >
+              <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-cyan-300" />+{allRot * 90}°
+              queued for every page. Apply all to preview it, or download straight away.
+            </motion.p>
           )}
 
           {loading && (
-            <div className="flex items-center gap-2 text-sm text-ink-400 dark:text-ink-300">
+            <div className="flex items-center gap-2 text-sm text-white/60">
               <Spinner /> Rendering previews…
             </div>
           )}
@@ -409,21 +543,26 @@ export default function RotateTool() {
             <>
               <div
                 ref={visibleThumbsRef}
-                className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"
+                className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4"
               >
                 {visibleIndices.map((idx) => {
                   const angle = (rot[idx] || 0) * 90;
                   return (
-                    <div key={idx} data-thumb-page={idx + 1}>
+                    <motion.div
+                      key={idx}
+                      data-thumb-page={idx + 1}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ ...ENTER_SPRING, delay: Math.min(idx * 0.03, 0.3) }}
+                    >
                       <RotateTile
-                        key={idx}
                         src={thumbs[idx]}
                         idx={idx}
                         angle={angle}
                         disabled={working}
                         onSpin={spinOne}
                       />
-                    </div>
+                    </motion.div>
                   );
                 })}
                 {hiddenCount > 0 && (
@@ -432,9 +571,14 @@ export default function RotateTool() {
                       setShowAll(true);
                       if (thumbs.length <= 400) void fillAll();
                     }}
-                    className="rounded-lg border-2 border-dashed border-paper-300 dark:border-ink-700 flex flex-col items-center justify-center gap-1 aspect-[3/4] text-sm text-ink-500 hover:border-brass-400 hover:text-brass-600 transition-colors"
+                    className="group relative flex aspect-[3/4] flex-col items-center justify-center gap-1 overflow-hidden rounded-2xl border border-dashed border-white/15 bg-white/[0.03] text-sm text-white/55 transition-colors hover:border-cyan-300/40 hover:text-cyan-200"
                   >
-                    <span className="text-lg">+{hiddenCount}</span>
+                    {/* sheen sweep on hover — same language as every drop surface */}
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute inset-0 -translate-x-[140%] -skew-x-12 bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 transition-all duration-700 ease-out group-hover:translate-x-[140%] group-hover:opacity-100"
+                    />
+                    <span className="font-display text-lg">+{hiddenCount}</span>
                     <span className="text-xs">
                       {thumbs.length > 400
                         ? 'Show all'
@@ -448,14 +592,14 @@ export default function RotateTool() {
                 )}
               </div>
               {thumbs.length > 30 && !showAll && (
-                <p className="text-xs text-ink-400 dark:text-ink-300 mt-3">
+                <p className="mt-3 text-xs text-white/55">
                   Showing {PAGE_LIMIT} of {thumbs.length} pages — click “Show all” for the rest.
                 </p>
               )}
               {showAll && thumbs.length > 30 && (
                 <button
                   onClick={() => setShowAll(false)}
-                  className="mt-3 min-h-[44px] px-3 inline-flex items-center text-xs text-ink-400 dark:text-ink-300 hover:text-ink-700 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60"
+                  className="mt-3 min-h-[44px] px-3 inline-flex items-center rounded-lg text-xs text-white/55 transition-colors hover:text-white"
                 >
                   Show less
                 </button>
@@ -473,18 +617,15 @@ export default function RotateTool() {
               </Button>
             ) : (
               <button
-                onClick={() => {
-                  setRot({});
-                  setAllRot(0);
-                }}
-                className="ml-1 min-h-[44px] px-2 inline-flex items-center text-sm text-ink-400 dark:text-ink-300 hover:text-ink-900 dark:hover:text-paper-100 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60"
+                onClick={resetAll}
+                className="ml-1 min-h-[44px] px-2 inline-flex items-center rounded-lg text-sm text-white/55 transition-colors hover:text-white"
               >
                 Reset
               </button>
             )}
           </div>
           {!working && !hasRotation && thumbs.length > 0 && (
-            <p className="mt-2 text-xs text-ink-400 dark:text-ink-300">
+            <p className="mt-2 text-xs text-white/55">
               No rotation selected — spin a page or use All ±90° to enable the download.
             </p>
           )}

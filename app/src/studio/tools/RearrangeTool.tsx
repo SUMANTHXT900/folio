@@ -7,7 +7,6 @@ import {
   FileChip,
   Button,
   Spinner,
-  Card,
   Progress,
   ErrorBlock,
 } from '../components/ui';
@@ -21,6 +20,32 @@ import { usePendingTransfer } from './usePendingTransfer';
 import { cancelledError, useCancelOnUnmount } from './studioJob';
 
 const PAGE_LIMIT = 24;
+
+/** Critically-damped entrance: settles exactly, never bounces (320 / 34). */
+const ENTER_SPRING = { type: 'spring', stiffness: 320, damping: 34 } as const;
+
+/** Glass row surface, shared by the static and the dragging state. */
+const ROW_SURFACE =
+  'group list-none rounded-2xl border border-white/10 bg-white/[0.045] backdrop-blur-xl ' +
+  'hover:border-cyan-300/40 hover:bg-white/[0.07] focus-within:border-cyan-300/40';
+
+function Chevron({ up }: { up: boolean }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d={up ? 'm18 15-6-6-6 6' : 'm6 9 6 6 6-6'} />
+    </svg>
+  );
+}
 
 const RearrangeRow = memo(function RearrangeRow({
   pageIdx,
@@ -42,12 +67,12 @@ const RearrangeRow = memo(function RearrangeRow({
   dragControls: DragControls;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-paper-300 dark:border-ink-700 bg-paper-50 dark:bg-ink-800/60 px-3 py-2">
+    <div className="flex min-h-[68px] items-center gap-2 px-2 py-2 sm:gap-3 sm:px-2.5">
       {/* Drag handle — the ONLY touch point that starts a drag. The rest of the
           row keeps the page's vertical scroll (see DragRow's pan-y).
           Keyboard: a real button (Tab-reachable) — arrows nudge one step,
           Enter/Space moves later. Pointer drag is unchanged. */}
-      <button
+      <motion.button
         type="button"
         onPointerDown={(e) => dragControls.start(e)}
         onKeyDown={(e) => {
@@ -64,7 +89,10 @@ const RearrangeRow = memo(function RearrangeRow({
             onMove(pos, 1);
           }
         }}
-        className="flex w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-ink-400 dark:text-ink-300 hover:text-brass-500 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60 focus-visible:ring-offset-1 focus-visible:ring-offset-paper-50 dark:focus-visible:ring-offset-ink-800"
+        whileHover={{ scale: 1.06 }}
+        whileTap={{ scale: 0.94 }}
+        transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+        className="flex w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 cursor-grab touch-none items-center justify-center rounded-xl text-white/55 hover:bg-white/10 hover:text-cyan-200 active:cursor-grabbing"
         aria-label={`Reorder Page ${pageIdx + 1}: arrow keys move, Enter moves later`}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -75,43 +103,54 @@ const RearrangeRow = memo(function RearrangeRow({
           <circle cx="9" cy="18" r="1.6" />
           <circle cx="15" cy="18" r="1.6" />
         </svg>
-      </button>
-      <span className="w-6 text-center text-xs font-mono text-ink-400 dark:text-ink-300">
+      </motion.button>
+      <span className="w-5 shrink-0 text-center font-mono text-[11px] tabular-nums text-white/50">
         {pos + 1}
       </span>
-      <button onClick={() => onPreview(pos)} className="flex-1 flex items-center gap-3 text-left">
+      <button
+        onClick={() => onPreview(pos)}
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left sm:gap-3"
+      >
         {thumb ? (
           <img
             src={thumb}
             alt={`Page ${pageIdx + 1}`}
             loading="lazy"
             decoding="async"
-            className="w-10 h-14 object-cover rounded border border-paper-300 dark:border-ink-700"
+            className="h-12 w-9 shrink-0 rounded-md border border-white/15 bg-white/[0.06] object-cover shadow-[0_2px_10px_rgba(0,0,0,0.4)] sm:h-16 sm:w-11"
           />
         ) : (
-          <div className="w-10 h-14 rounded bg-paper-200 dark:bg-ink-700 animate-pulse" />
+          <div className="h-12 w-9 shrink-0 animate-pulse rounded-md border border-white/10 bg-white/[0.07] sm:h-16 sm:w-11" />
         )}
-        <span className="text-sm text-ink-700 dark:text-paper-100">Page {pageIdx + 1}</span>
+        <span className="min-w-0 truncate text-sm text-white/80 transition-colors group-hover:text-white">
+          Page {pageIdx + 1}
+        </span>
       </button>
-      <div className="flex flex-col">
-        <button
+      <div className="flex shrink-0 items-center gap-1">
+        <motion.button
           onClick={() => onMove(pos, -1)}
           disabled={isFirst}
-          className="px-3 py-1 min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-ink-400 dark:text-ink-300 hover:text-brass-500 disabled:opacity-30 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60"
+          whileHover={isFirst ? undefined : { y: -1 }}
+          whileTap={isFirst ? undefined : { scale: 0.985 }}
+          transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+          className="px-3 py-1 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-white/55 hover:bg-white/10 hover:text-cyan-200 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-white/55"
           aria-label="Move up"
           title={`Move Page ${pageIdx + 1} earlier`}
         >
-          ↑
-        </button>
-        <button
+          <Chevron up />
+        </motion.button>
+        <motion.button
           onClick={() => onMove(pos, 1)}
           disabled={isLast}
-          className="px-3 py-1 min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-ink-400 dark:text-ink-300 hover:text-brass-500 disabled:opacity-30 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60"
+          whileHover={isLast ? undefined : { y: 1 }}
+          whileTap={isLast ? undefined : { scale: 0.985 }}
+          transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+          className="px-3 py-1 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-white/55 hover:bg-white/10 hover:text-cyan-200 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-white/55"
           aria-label="Move down"
           title={`Move Page ${pageIdx + 1} later`}
         >
-          ↓
-        </button>
+          <Chevron up={false} />
+        </motion.button>
       </div>
     </div>
   );
@@ -129,6 +168,8 @@ const DragRow = memo(function DragRow({
   onPreview,
   isFirst,
   isLast,
+  dimmed,
+  onDragState,
 }: {
   pageIdx: number;
   pos: number;
@@ -137,6 +178,9 @@ const DragRow = memo(function DragRow({
   onPreview: (pos: number) => void;
   isFirst: boolean;
   isLast: boolean;
+  /** True while a *different* row is being dragged — the list recedes. */
+  dimmed: boolean;
+  onDragState: (pageIdx: number | null) => void;
 }) {
   const controls = useDragControls();
   return (
@@ -145,9 +189,26 @@ const DragRow = memo(function DragRow({
       data-thumb-page={pageIdx + 1}
       dragListener={false}
       dragControls={controls}
-      className="list-none"
+      dragElastic={0.06}
+      className={ROW_SURFACE}
       style={{ touchAction: 'pan-y' }}
-      whileDrag={{ scale: 1.015, boxShadow: '0 12px 28px -12px rgba(23,19,14,0.25)' }}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: dimmed ? 0.5 : 1, y: 0 }}
+      transition={{ ...ENTER_SPRING, opacity: { duration: 0.16 } }}
+      // Snap-back after a drop keeps a little weight without oscillating.
+      dragTransition={{ bounceStiffness: 520, bounceDamping: 40 }}
+      whileHover={{ y: -2 }}
+      // Lifted tile: springy scale, deep shadow, cyan edge — the drag reads as
+      // picking the page up, not as a cursor-follow rectangle.
+      whileDrag={{
+        y: 0,
+        scale: 1.02,
+        borderColor: 'rgba(103, 232, 249, 0.55)',
+        backgroundColor: 'rgba(255, 255, 255, 0.1)',
+        boxShadow: '0 22px 44px -18px rgba(0, 0, 0, 0.85)',
+      }}
+      onDragStart={() => onDragState(pageIdx)}
+      onDragEnd={() => onDragState(null)}
     >
       <RearrangeRow
         pageIdx={pageIdx}
@@ -245,6 +306,12 @@ export default function RearrangeTool() {
   // never revoke the result). Dropping the cache entry is enough — the
   // service purges its keys on close/evict, so no caller-side revoke here.
   const [showAll, setShowAll] = useState(false);
+  // Which page is currently lifted. Only the dragged row and the list's
+  // shared dim state change; memoized rows keep their props stable.
+  const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
+  const handleDragState = useCallback((pageIdx: number | null) => {
+    setDraggingIdx(pageIdx);
+  }, []);
 
   useEffect(() => {
     setResult(null);
@@ -372,7 +439,7 @@ export default function RearrangeTool() {
       <ToolHeading
         icon={<RearrangeIcon />}
         name="Rearrange"
-        desc="Drag the handle to reorder, or use the arrows — click a page to preview it"
+        desc="Drag pages into a new order, or nudge them with the arrows. Click a page to preview it."
       />
 
       {!file && (
@@ -386,9 +453,9 @@ export default function RearrangeTool() {
       )}
 
       {file && (
-        <div className="space-y-5">
+        <div className="space-y-4 sm:space-y-5">
           {continuedFrom && (
-            <p className="text-xs text-brass-600 dark:text-brass-300 bg-brass-400/[0.07] rounded-xl px-4 py-2.5 border border-brass-500/25">
+            <p className="rounded-xl border border-cyan-300/20 bg-cyan-400/[0.07] px-4 py-2.5 text-xs text-cyan-100/80">
               Continued from{' '}
               {continuedFrom.producedBy.charAt(0).toUpperCase() + continuedFrom.producedBy.slice(1)}{' '}
               — {continuedFrom.sourceName} is loaded below by reference (not re-uploaded).
@@ -406,8 +473,8 @@ export default function RearrangeTool() {
           />
 
           {loading && (
-            <div className="flex flex-col items-center gap-1">
-              <div className="flex items-center gap-2 text-sm text-ink-400 dark:text-ink-300">
+            <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 backdrop-blur-xl">
+              <div className="flex items-center gap-2 text-sm text-white/60">
                 <Spinner /> Rendering page previews…
               </div>
               {progress && progress.total > 0 && progress.done < progress.total && (
@@ -422,12 +489,25 @@ export default function RearrangeTool() {
           )}
 
           {!loading && order.length > 0 && (
-            <Card>
-              <p className="text-sm font-medium text-ink-700 dark:text-paper-100 mb-3">
-                Drag the handle to reorder, or use the arrows — click a page to preview
-              </p>
+            <div className="rounded-3xl border border-white/10 bg-white/[0.05] p-2 shadow-[0_8px_32px_rgba(0,0,0,0.36)] backdrop-blur-2xl sm:p-3">
+              <div className="mb-2 flex items-center justify-between gap-3 px-1.5 pb-1 sm:px-2">
+                <p className="text-[13px] text-white/50">Drag the handle · arrows nudge</p>
+                <span className="shrink-0 rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 font-mono text-[11px] tabular-nums text-white/50">
+                  {order.length} pages
+                </span>
+              </div>
               <div ref={visibleThumbsRef}>
-                <Reorder.Group axis="y" values={order} onReorder={setOrder} className="space-y-2">
+                <Reorder.Group
+                  axis="y"
+                  values={order}
+                  onReorder={(next) => {
+                    setOrder(next);
+                    // A drop always clears the lift state, even if a pointer
+                    // cancel skipped onDragEnd.
+                    setDraggingIdx(null);
+                  }}
+                  className="space-y-2"
+                >
                   {visibleOrder.map((pageIdx, i) => (
                     <DragRow
                       key={pageIdx}
@@ -438,6 +518,8 @@ export default function RearrangeTool() {
                       onPreview={handlePreview}
                       isFirst={i === 0}
                       isLast={i === order.length - 1}
+                      dimmed={draggingIdx !== null && draggingIdx !== pageIdx}
+                      onDragState={handleDragState}
                     />
                   ))}
                 </Reorder.Group>
@@ -448,7 +530,7 @@ export default function RearrangeTool() {
                     setShowAll(true);
                     if (thumbs.length <= 400) void fillAll();
                   }}
-                  className="mt-3 w-full min-h-[44px] rounded-xl border-2 border-dashed border-paper-300 dark:border-ink-700 py-3 text-sm text-ink-500 hover:border-brass-400 hover:text-brass-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60"
+                  className="mt-3 w-full min-h-[44px] rounded-xl border border-dashed border-white/15 bg-white/[0.03] py-3 text-sm text-white/55 transition-colors hover:border-cyan-300/40 hover:text-cyan-200"
                 >
                   {progress && progress.done < progress.total
                     ? `Load & show ${Math.min(hiddenCount, 48)} more of ${hiddenCount} (${progress.done}/${progress.total} ready)`
@@ -460,12 +542,12 @@ export default function RearrangeTool() {
               {hiddenCount === 0 && order.length > 30 && showAll && (
                 <button
                   onClick={() => setShowAll(false)}
-                  className="mt-3 min-h-[44px] px-3 inline-flex items-center text-xs text-ink-400 dark:text-ink-300 hover:text-ink-700 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60"
+                  className="mt-3 min-h-[44px] px-3 inline-flex items-center rounded-lg text-xs text-white/55 transition-colors hover:text-white"
                 >
                   Show less
                 </button>
               )}
-            </Card>
+            </div>
           )}
 
           {!result && order.length > 0 && (
@@ -481,7 +563,7 @@ export default function RearrangeTool() {
             </div>
           )}
           {!result && !busy && isIdentity && (
-            <p className="text-xs text-ink-400 dark:text-ink-300">
+            <p className="text-xs text-white/55">
               Pages are in their original order — drag the handle or use the arrows to reorder
               before saving.
             </p>
@@ -504,9 +586,16 @@ export default function RearrangeTool() {
         </div>
       )}
 
-      {opening && <p role="status">Opening PDF…</p>}
+      {opening && (
+        <p
+          role="status"
+          className="mb-4 rounded-xl border border-white/10 bg-white/[0.05] px-4 py-3 text-sm text-white/60"
+        >
+          Opening PDF…
+        </p>
+      )}
       {filesError && (
-        <p role="alert" className="mt-4 text-sm text-red-500">
+        <p role="alert" className="mt-4 text-sm text-red-400">
           {filesError}
         </p>
       )}
@@ -514,16 +603,16 @@ export default function RearrangeTool() {
 
       <>
         {viewer !== null &&
-          // Portaled to document.body: the Card above carries
-          // `backdrop-filter` (via the shared Card's backdrop-blur), which per
-          // spec becomes the containing block for in-tree `fixed` descendants
-          // — the backdrop then spans the tall card and the dialog centers
+          // Portaled to document.body: the list panel carries
+          // `backdrop-filter` (via backdrop-blur-2xl), which per spec becomes
+          // the containing block for in-tree `fixed` descendants — the
+          // backdrop then spans the tall panel and the dialog centers
           // off-screen (F-19, cf. PageGrid). The portal escapes every
           // ancestor, so `fixed inset-0` is always the real viewport. `dvh`
           // caps keep the mobile URL bar from cropping.
           // NOTE: no AnimatePresence here — this framer-motion version
           // swallows direct createPortal() children (dialog never mounts).
-          // Enter is a 180ms fade+scale via plain motion initial/animate
+          // Enter is a short fade+scale via plain motion initial/animate
           // (transform/opacity only); close unmounts instantly.
           createPortal(
             <motion.div
@@ -531,26 +620,26 @@ export default function RearrangeTool() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18, ease: 'easeOut' }}
-              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4"
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-md"
               onClick={() => setViewer(null)}
             >
               <motion.div
-                initial={{ opacity: 0, scale: 0.98 }}
+                initial={{ opacity: 0, scale: 0.97 }}
                 animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.98 }}
-                transition={{ duration: 0.18, ease: 'easeOut' }}
-                className="max-w-3xl w-full max-h-[92dvh] flex flex-col overflow-y-auto"
+                exit={{ opacity: 0, scale: 0.97 }}
+                transition={ENTER_SPRING}
+                className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-y-auto rounded-3xl border border-white/15 bg-white/[0.08] p-3 shadow-[0_24px_80px_-24px_rgba(0,0,0,0.9)] backdrop-blur-2xl sm:p-4"
                 onClick={(e) => e.stopPropagation()}
                 role="dialog"
                 aria-modal="true"
                 aria-label={`Preview Page ${order[viewer] + 1}`}
               >
-                <div className="flex items-center justify-between mb-2 text-paper-100 shrink-0">
+                <div className="mb-2 flex shrink-0 items-center justify-between gap-3 px-1 text-white">
                   <span className="font-display text-lg">Page {order[viewer] + 1}</span>
                   <button
                     ref={viewerCloseRef}
                     onClick={() => setViewer(null)}
-                    className="rounded-full bg-white/10 px-4 min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-sm hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                    className="rounded-full border border-white/15 bg-white/10 px-4 min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-sm text-white hover:border-cyan-300/40 hover:bg-white/20"
                   >
                     Close
                   </button>
@@ -563,7 +652,7 @@ export default function RearrangeTool() {
                     <img
                       src={hi}
                       alt={`Page ${pageNum} (full resolution)`}
-                      className="w-full rounded-xl shadow-2xl bg-white object-contain max-h-[78dvh]"
+                      className="w-full rounded-2xl border border-white/10 bg-white object-contain max-h-[78dvh] shadow-2xl"
                     />
                   ) : (
                     <>
@@ -571,11 +660,13 @@ export default function RearrangeTool() {
                         <img
                           src={fallback}
                           alt={`Page ${pageNum}`}
-                          className="w-full rounded-xl shadow-2xl bg-white object-contain max-h-[78dvh] opacity-80"
+                          className="w-full rounded-2xl border border-white/10 bg-white object-contain max-h-[78dvh] opacity-80 shadow-2xl"
                         />
                       )}
-                      {!fallback && <div className="h-64 rounded-xl bg-white/20 animate-pulse" />}
-                      <p className="mt-2 text-center text-xs text-paper-100/80">
+                      {!fallback && (
+                        <div className="h-64 animate-pulse rounded-2xl bg-white/[0.08]" />
+                      )}
+                      <p className="mt-2 text-center text-xs text-white/50">
                         Rendering full-resolution view…
                       </p>
                     </>

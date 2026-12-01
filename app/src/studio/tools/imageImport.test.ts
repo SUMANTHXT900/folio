@@ -577,9 +577,9 @@ describe('encode worker offload (P2 item 11)', () => {
       expect(calls).toBe(1);
       await vi.advanceTimersByTimeAsync(ENCODE_WORKER_BOOT_RETRY_MS + 100);
       // The single re-probe constructs again and succeeds.
-      await expect(encodeBitmapToJpeg(fakeBitmap(), { width: 8, height: 8 }, 0.92)).resolves.toEqual(
-        new Uint8Array([9, 9]),
-      );
+      await expect(
+        encodeBitmapToJpeg(fakeBitmap(), { width: 8, height: 8 }, 0.92),
+      ).resolves.toEqual(new Uint8Array([9, 9]));
       expect(calls).toBe(2);
     } finally {
       vi.useRealTimers();

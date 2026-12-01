@@ -928,7 +928,7 @@ interface FinderChromeProps {
  */
 function FinderChrome({ onExit, sheetOpen, onToggleSheet, sheet }: FinderChromeProps) {
   const chromeButton =
-    'pointer-events-auto relative inline-flex min-h-[44px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-xl border border-paper-50/20 bg-ink-950/60 px-2 py-1 text-paper-100 backdrop-blur transition-colors hover:bg-ink-950/80';
+    'pointer-events-auto relative inline-flex min-h-[44px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-xl border border-white/20 bg-ink-950/60 px-2 py-1 text-white backdrop-blur transition-colors hover:bg-ink-950/80';
   return (
     <div
       data-scanner-topbar
@@ -941,7 +941,7 @@ function FinderChrome({ onExit, sheetOpen, onToggleSheet, sheet }: FinderChromeP
           </span>
           <span className="text-[10px] font-medium leading-none">Close</span>
         </button>
-        <p className="relative min-w-0 flex-1 truncate rounded-xl bg-ink-950/60 px-3 py-1 text-center font-display text-sm font-semibold tracking-tight text-paper-50 backdrop-blur">
+        <p className="relative min-w-0 flex-1 truncate rounded-xl bg-ink-950/60 px-3 py-1 text-center font-display text-sm font-semibold tracking-tight text-white backdrop-blur">
           Scan documents
         </p>
         {sheet !== null ? (
@@ -969,7 +969,7 @@ function FinderChrome({ onExit, sheetOpen, onToggleSheet, sheet }: FinderChromeP
           id="scan-sheet"
           className={
             sheetOpen
-              ? 'pointer-events-auto relative w-full max-w-sm self-end rounded-xl bg-paper-50 shadow-soft dark:bg-ink-900'
+              ? 'pointer-events-auto relative w-full max-w-sm self-end rounded-xl border border-white/15 bg-black/85 backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.5)]'
               : 'hidden'
           }
         >
@@ -1022,14 +1022,16 @@ function SheetRowButton({
       title={title}
       {...dataAttr}
       onClick={onClick}
-      className="pointer-events-auto inline-flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium text-ink-900 transition-colors hover:bg-paper-200 disabled:cursor-not-allowed disabled:opacity-40 dark:text-paper-100 dark:hover:bg-ink-700"
+      className="pointer-events-auto inline-flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 dark:text-white dark:hover:bg-white/10"
     >
       <span aria-hidden className="text-base leading-none">
         {icon}
       </span>
       <span>{label}</span>
       {state !== undefined && (
-        <span className="ml-auto text-xs font-normal text-ink-400 dark:text-ink-300">{state}</span>
+        <span className="ml-auto text-xs font-normal text-white/60 dark:text-white/60">
+          {state}
+        </span>
       )}
     </button>
   );
@@ -3070,7 +3072,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
   // label on a 44px row (L-24 label visibility lives here while the finder
   // stays clean). The panel stays mounted while closed (hooks hold, nothing
   // unmounts) — camera phase only; review/done chrome is Close + title.
-  const sheetNote = 'px-3 py-1 text-center text-[11px] text-ink-500 dark:text-ink-300';
+  const sheetNote = 'px-3 py-1 text-center text-[11px] text-white/60 dark:text-white/60';
   const flipFacing = useCallback(() => {
     // Quick flip alongside the picker: clears any explicit
     // device pick (exact selection would otherwise ignore
@@ -3135,7 +3137,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
       >
         <label
           htmlFor="scan-camera-select"
-          className="px-2 text-[10px] font-semibold uppercase tracking-wide text-ink-400 dark:text-ink-300"
+          className="px-2 text-[10px] font-semibold uppercase tracking-wide text-white/60 dark:text-white/60"
         >
           Camera
         </label>
@@ -3148,7 +3150,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
             const id = e.target.value === '' ? null : e.target.value;
             pickCamera(id);
           }}
-          className="camera-select-compact pointer-events-auto inline-flex max-h-[44px] min-h-[44px] w-full truncate rounded-lg border border-paper-300 bg-paper-50 px-2 py-1 text-xs text-ink-700 transition-colors hover:bg-paper-200 dark:border-ink-700 dark:bg-ink-800 dark:text-paper-100 dark:hover:bg-ink-700"
+          className="camera-select-compact pointer-events-auto inline-flex max-h-[44px] min-h-[44px] w-full truncate rounded-lg border border-white/15 bg-white/[0.06] px-2 py-1 text-xs text-white/80 transition-colors hover:bg-white/10 dark:border-white/10 dark:bg-white/[0.06] dark:text-white dark:hover:bg-white/10"
         >
           <option value="">Default camera</option>
           {cameras.map((c, i) => (
@@ -3158,11 +3160,13 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
           ))}
         </select>
         <div className="flex items-center justify-between gap-2 px-2">
-          <p className="text-xs text-ink-500 dark:text-ink-300">{cameras.length} browser cameras</p>
+          <p className="text-xs text-white/60 dark:text-white/60">
+            {cameras.length} browser cameras
+          </p>
           <button
             type="button"
             onClick={() => void refreshCameras()}
-            className="min-h-[44px] px-3 text-xs font-medium text-ink-900 dark:text-paper-50"
+            className="min-h-[44px] px-3 text-xs font-medium text-white dark:text-white"
           >
             Refresh cameras
           </button>
@@ -3180,14 +3184,14 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
           <div
             data-camera-suggest
             role="status"
-            className="pointer-events-auto flex max-w-full items-center gap-2 rounded-xl border border-paper-300 px-3 py-1 text-[11px] text-ink-700 dark:border-ink-700 dark:text-paper-100"
+            className="pointer-events-auto flex max-w-full items-center gap-2 rounded-xl border border-white/15 px-3 py-1 text-[11px] text-white/80 dark:border-white/10 dark:text-white"
           >
             <span>Sharper camera found — switch</span>
             <button
               type="button"
               aria-label="Switch to sharper camera"
               onClick={() => chooseCamera(suggestedDeviceId)}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-ink-900 px-3 text-[11px] font-semibold text-paper-50 dark:bg-paper-50 dark:text-ink-900"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-white/[0.08] px-3 text-[11px] font-semibold text-white dark:bg-white dark:text-ink-950"
             >
               Switch
             </button>
@@ -3200,14 +3204,14 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
         )}
       </div>
       <div className="px-1 py-1">
-        <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-ink-400 dark:text-ink-300">
+        <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-white/60 dark:text-white/60">
           Capture mode
         </p>
         <div
           data-scan-mode
           role="group"
           aria-label="Capture mode"
-          className="inline-flex w-full rounded-full border border-paper-300 p-1 dark:border-ink-700"
+          className="inline-flex w-full rounded-full border border-white/15 p-1 dark:border-white/10"
         >
           <button
             type="button"
@@ -3215,8 +3219,8 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
             onClick={() => setMode('manual')}
             className={`inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full px-5 text-sm font-medium transition-colors ${
               mode === 'manual'
-                ? 'bg-ink-900 text-paper-50 dark:bg-paper-50 dark:text-ink-900'
-                : 'text-ink-500 dark:text-ink-300'
+                ? 'bg-white/[0.08] text-white dark:bg-white dark:text-ink-950'
+                : 'text-white/60 dark:text-white/60'
             }`}
           >
             Manual
@@ -3227,8 +3231,8 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
             onClick={() => setMode('auto')}
             className={`inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full px-5 text-sm font-medium transition-colors ${
               mode === 'auto'
-                ? 'bg-ink-900 text-paper-50 dark:bg-paper-50 dark:text-ink-900'
-                : 'text-ink-500 dark:text-ink-300'
+                ? 'bg-white/[0.08] text-white dark:bg-white dark:text-ink-950'
+                : 'text-white/60 dark:text-white/60'
             }`}
           >
             Auto capture
@@ -3271,8 +3275,44 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
       aria-label="Scan documents"
       onKeyDown={trapFocus}
       data-detector={DEFAULT_DETECTOR}
-      className="fixed inset-0 z-50 flex max-h-[100dvh] flex-col overflow-hidden bg-paper-50 text-ink-900 [--finder-clear:5.5rem] sm:[--finder-clear:6rem] dark:bg-ink-900 dark:text-paper-100"
+      className="fixed inset-0 z-50 flex max-h-[100dvh] flex-col overflow-hidden bg-black text-white [--finder-clear:5.5rem] sm:[--finder-clear:6rem]"
     >
+      {/* Inner aurora: the takeover occludes the app-wide backdrop by design
+          (a live camera or bright photo must never fight page content), so it
+          carries its own backdrop layer. The fullscreen video covers this when
+          live; review/empty/denied states float on it instead of flat black. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(100% 100% at 0% 0%, rgb(46, 46, 46) 0%, rgb(0, 0, 0) 100%)',
+          }}
+        />
+        <div
+          className="absolute inset-0 opacity-20"
+          style={{
+            background: 'linear-gradient(rgb(0, 207, 255) 0%, rgba(0, 207, 255, 0) 100%)',
+            mask: 'linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgb(0, 0, 0) 20%, rgba(0, 0, 0, 0) 36%, rgb(0, 0, 0) 55%, rgba(0, 0, 0, 0.13) 67%, rgb(0, 0, 0) 78%, rgba(0, 0, 0, 0) 97%)',
+            transform: 'skewX(45deg)',
+          }}
+        />
+        <div
+          className="absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage:
+              'radial-gradient(circle at 1px 1px, rgba(255,255,255,0.5) 1px, transparent 0)',
+            backgroundSize: '20px 20px',
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(60% 45% at 20% 0%, rgba(148,163,184,0.2) 0%, transparent 100%)',
+          }}
+        />
+      </div>
       <FinderChrome
         onExit={requestExit}
         sheetOpen={sheetOpen}
@@ -3316,10 +3356,10 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                   className="pointer-events-none absolute inset-0 flex items-center justify-center p-6 pt-[var(--finder-clear)] sm:p-10 sm:pt-[var(--finder-clear)]"
                 >
                   <div className="absolute" style={previewBox ?? { inset: '6rem 1.5rem 12rem' }}>
-                    <span className="absolute left-1 top-1 h-5 w-5 border-l border-t border-paper-50/70" />
-                    <span className="absolute right-1 top-1 h-5 w-5 border-r border-t border-paper-50/70" />
-                    <span className="absolute bottom-1 left-1 h-5 w-5 border-b border-l border-paper-50/70" />
-                    <span className="absolute bottom-1 right-1 h-5 w-5 border-b border-r border-paper-50/70" />
+                    <span className="absolute left-1 top-1 h-5 w-5 border-l border-t border-white/20" />
+                    <span className="absolute right-1 top-1 h-5 w-5 border-r border-t border-white/20" />
+                    <span className="absolute bottom-1 left-1 h-5 w-5 border-b border-l border-white/20" />
+                    <span className="absolute bottom-1 right-1 h-5 w-5 border-b border-r border-white/20" />
                   </div>
                 </div>
                 {/* Status pill rides top-center below the slim top bar
@@ -3330,7 +3370,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                   <p
                     data-finder-status
                     role="status"
-                    className="absolute left-1/2 top-[var(--finder-clear)] max-w-[calc(100%-2rem)] -translate-x-1/2 truncate rounded-full bg-ink-950/70 px-4 py-2 text-center text-sm font-medium text-paper-50 backdrop-blur"
+                    className="absolute left-1/2 top-[var(--finder-clear)] max-w-[calc(100%-2rem)] -translate-x-1/2 truncate rounded-full bg-ink-950/70 px-4 py-2 text-center text-sm font-medium text-white backdrop-blur"
                   >
                     {finderPill}
                   </p>
@@ -3341,11 +3381,11 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                 {/* No-preview fallback fills the same full-bleed slot (lifted
                     above the slim bottom overlay) so the controls never move
                     between camera states. */}
-                <div className="rounded-xl border border-dashed border-paper-300 bg-paper-50 px-4 py-6 text-center dark:border-ink-700 dark:bg-ink-900">
+                <div className="rounded-xl border border-dashed border-white/15 bg-white/[0.06] px-4 py-6 text-center dark:border-white/10 dark:bg-white/[0.08]">
                   <p
                     data-finder-status
                     role="status"
-                    className="text-sm text-ink-500 dark:text-ink-300"
+                    className="text-sm text-white/60 dark:text-white/60"
                   >
                     {cameraHelp}
                   </p>
@@ -3357,7 +3397,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                       <button
                         type="button"
                         onClick={() => setRetryNonce((n) => n + 1)}
-                        className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-paper-300 px-5 py-2.5 text-sm font-medium text-ink-700 transition-colors hover:bg-paper-200 dark:border-ink-700 dark:text-paper-100 dark:hover:bg-ink-700"
+                        className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 px-5 py-2.5 text-sm font-medium text-white/80 transition-colors hover:bg-white/10 dark:border-white/10 dark:text-white dark:hover:bg-white/10"
                       >
                         Retry camera
                       </button>
@@ -3365,7 +3405,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-ink-900 px-5 py-2.5 text-sm font-medium text-paper-50 transition-colors hover:bg-ink-800 dark:bg-paper-50 dark:text-ink-900 dark:hover:bg-paper-200"
+                      className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-white/[0.08] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-white/[0.06] dark:bg-white dark:text-ink-950 dark:hover:bg-white/10"
                     >
                       Add image files instead
                     </button>
@@ -3385,7 +3425,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink-950/70 via-ink-950/30 to-transparent"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink-950/80 via-ink-950/40 to-transparent"
             />
             <div className="pointer-events-auto relative flex flex-col gap-2 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-10">
               {camState === 'live' && (
@@ -3415,7 +3455,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
               {cameraControlNote && (
                 <p
                   role="status"
-                  className="mx-auto max-w-sm rounded-lg bg-ink-950/90 px-3 py-2 text-center text-xs text-paper-50"
+                  className="mx-auto max-w-sm rounded-lg bg-ink-950/90 px-3 py-2 text-center text-xs text-white"
                 >
                   {cameraControlNote}
                 </p>
@@ -3429,7 +3469,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                     data-review-cta
                     disabled={checkingFiles}
                     onClick={() => goToReview()}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-paper-50/95 px-5 py-2 text-sm font-medium text-ink-900 backdrop-blur transition-colors hover:bg-paper-200"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-white/[0.06] px-5 py-2 text-sm font-medium text-white backdrop-blur transition-colors hover:bg-white/10"
                   >
                     {`View ${queue.length} pages`}
                   </button>
@@ -3447,9 +3487,9 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                     autoFocus
                     disabled={capturing}
                     onClick={manualCapture}
-                    className="inline-flex h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-brass-400/70 bg-ink-900 text-paper-50 shadow-soft transition-transform active:scale-95 disabled:opacity-60 dark:bg-paper-50 dark:text-ink-900"
+                    className="inline-flex h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-cyan-300/60 bg-white/[0.08] text-white shadow-soft transition-transform active:scale-95 disabled:opacity-60 dark:bg-white dark:text-ink-950"
                   >
-                    <span aria-hidden className="h-12 w-12 rounded-full bg-brass-400" />
+                    <span aria-hidden className="h-12 w-12 rounded-full bg-cyan-300" />
                   </button>
                 ) : (
                   <span aria-hidden className="h-[72px] w-[72px] shrink-0" />
@@ -3462,7 +3502,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                   }
                   disabled={queue.length === 0}
                   onClick={() => goToReview(queue.length - 1)}
-                  className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-paper-50/25 bg-ink-950/60 text-paper-100 backdrop-blur transition-colors disabled:opacity-40"
+                  className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-ink-950/60 text-white backdrop-blur transition-colors disabled:opacity-40"
                 >
                   {lastQueued?.photoUrl ? (
                     <img
@@ -3480,7 +3520,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                     <span
                       data-gallery-count
                       aria-hidden
-                      className="absolute -right-1.5 -top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-brass-400 px-1 text-[11px] font-bold tabular-nums text-ink-950"
+                      className="absolute -right-1.5 -top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-cyan-300 px-1 text-[11px] font-bold tabular-nums text-ink-950"
                     >
                       {queue.length}
                     </span>
@@ -3493,7 +3533,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                 </p>
               )}
               {checkingFiles && (
-                <p role="status" className="text-center text-xs text-paper-50">
+                <p role="status" className="text-center text-xs text-white">
                   Checking images…
                 </p>
               )}
@@ -3540,20 +3580,20 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
               <div
                 data-review-preparing
                 role="status"
-                className="sticky top-0 z-10 flex items-center justify-center gap-3 rounded-xl border border-brass-400/40 bg-paper-100 px-4 py-2.5 text-center dark:border-brass-400/30 dark:bg-ink-800"
+                className="sticky top-0 z-10 flex items-center justify-center gap-3 rounded-xl border border-cyan-300/60 bg-white/[0.08] px-4 py-2.5 text-center dark:border-cyan-300/60 dark:bg-white/[0.06]"
               >
                 <span
                   aria-hidden
-                  className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-brass-400 motion-reduce:animate-none"
+                  className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-cyan-300 motion-reduce:animate-none"
                 />
-                <p className="min-w-0 flex-1 text-sm font-medium text-ink-700 dark:text-paper-100">
+                <p className="min-w-0 flex-1 text-sm font-medium text-white/80 dark:text-white">
                   {`Preparing pages… ${preparingDone} of ${preparingTotal}`}
                 </p>
                 <button
                   type="button"
                   data-review-preparing-cancel
                   onClick={cancelPreparing}
-                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border border-paper-300 px-5 py-2.5 text-sm font-medium text-ink-700 transition-colors hover:bg-paper-200 dark:border-ink-700 dark:text-paper-100 dark:hover:bg-ink-700"
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border border-white/15 px-5 py-2.5 text-sm font-medium text-white/80 transition-colors hover:bg-white/10 dark:border-white/10 dark:text-white dark:hover:bg-white/10"
                 >
                   Cancel
                 </button>
@@ -3572,7 +3612,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                 aria-label="Go to previous page"
                 disabled={safeIndex <= 0 || reviewAdjusting}
                 onClick={() => setReviewIndex((i) => Math.max(0, i - 1))}
-                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl px-2 text-lg font-medium text-ink-700 transition-colors hover:bg-paper-200 disabled:cursor-not-allowed disabled:opacity-40 dark:text-paper-100 dark:hover:bg-ink-700"
+                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl px-2 text-lg font-medium text-white/80 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 dark:text-white dark:hover:bg-white/10"
               >
                 <span aria-hidden>‹</span>
                 <span className="sr-only">Previous page</span>
@@ -3584,7 +3624,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                 aria-label="Go to next page"
                 disabled={safeIndex >= queue.length - 1 || reviewAdjusting}
                 onClick={() => setReviewIndex((i) => Math.min(queue.length - 1, i + 1))}
-                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl px-2 text-lg font-medium text-ink-700 transition-colors hover:bg-paper-200 disabled:cursor-not-allowed disabled:opacity-40 dark:text-paper-100 dark:hover:bg-ink-700"
+                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl px-2 text-lg font-medium text-white/80 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 dark:text-white dark:hover:bg-white/10"
               >
                 <span aria-hidden>›</span>
                 <span className="sr-only">Next page</span>
@@ -3617,7 +3657,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
               onAdjustingChange={setReviewAdjusting}
             />
             {reviewAdjusting && (
-              <p role="status" className="text-sm text-ink-500 dark:text-ink-300">
+              <p role="status" className="text-sm text-white/60 dark:text-white/60">
                 Apply or cancel the crop before switching pages or building.
               </p>
             )}
@@ -3641,7 +3681,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                   disabled={reviewAdjusting}
                   onClick={() => setReviewIndex(i)}
                   className={`relative h-12 w-11 min-h-[44px] min-w-[44px] shrink-0 overflow-hidden rounded-lg border-2 transition-colors ${
-                    i === safeIndex ? 'border-brass-400' : 'border-paper-200 dark:border-ink-700'
+                    i === safeIndex ? 'border-cyan-300/60' : 'border-white/10 dark:border-white/10'
                   }`}
                 >
                   {entry.photoUrl ? (
@@ -3652,16 +3692,16 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <span className="flex h-full w-full items-center justify-center bg-paper-200 text-[10px] text-ink-400 dark:bg-ink-700 dark:text-ink-300">
+                    <span className="flex h-full w-full items-center justify-center bg-white/10 text-[10px] text-white/60 dark:bg-white/10 dark:text-white/60">
                       {i + 1}
                     </span>
                   )}
                   {entry.status !== 'ready' && (
-                    <span className="absolute inset-0 flex items-center justify-center bg-ink-950/50 text-[9px] font-medium text-paper-50">
+                    <span className="absolute inset-0 flex items-center justify-center bg-ink-950/50 text-[9px] font-medium text-white">
                       …
                     </span>
                   )}
-                  <span className="absolute left-1 top-1 rounded-full bg-ink-950/70 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-paper-50">
+                  <span className="absolute left-1 top-1 rounded-full bg-ink-950/70 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white">
                     {i + 1}
                   </span>
                 </button>
@@ -3672,7 +3712,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                 aria-label="Back to camera"
                 disabled={reviewAdjusting}
                 onClick={() => setPhase('camera')}
-                className="inline-flex h-12 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-dashed border-paper-300 px-3 text-sm font-medium text-ink-500 transition-colors hover:bg-paper-200 dark:border-ink-700 dark:text-ink-300 dark:hover:bg-ink-700"
+                className="inline-flex h-12 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-dashed border-white/15 px-3 text-sm font-medium text-white/60 transition-colors hover:bg-white/10 dark:border-white/10 dark:text-white/60 dark:hover:bg-white/10"
               >
                 + Add pages
               </button>
@@ -3684,13 +3724,13 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
             <div
               data-batch-bar
               data-build-state={buildState}
-              className="flex items-center justify-between gap-2 border-t border-paper-200/70 pt-3 dark:border-ink-700/70"
+              className="flex items-center justify-between gap-2 border-t border-white/10 pt-3 dark:border-white/10"
             >
               <button
                 type="button"
                 disabled={building || reviewAdjusting}
                 onClick={() => setConfirmAction('discard')}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 py-2.5 text-sm font-medium text-ink-500 transition-colors hover:bg-paper-200 disabled:cursor-not-allowed disabled:opacity-40 dark:text-ink-300 dark:hover:bg-ink-700"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 py-2.5 text-sm font-medium text-white/60 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 dark:text-white/60 dark:hover:bg-white/10"
               >
                 Discard scans
               </button>
@@ -3701,7 +3741,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                   queue.length === 0 || preparing || cropsPending || building || reviewAdjusting
                 }
                 onClick={() => void buildPdf()}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-ink-900 px-5 py-2.5 text-sm font-medium text-paper-50 transition-colors hover:bg-ink-800 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-paper-50 dark:text-ink-900 dark:hover:bg-paper-200"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-white/[0.08] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-ink-950 dark:hover:bg-white/10"
               >
                 {building
                   ? 'Building PDF…'
@@ -3727,22 +3767,24 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
       )}
 
       {confirmAction && (
-        <div className="absolute inset-0 z-[60] flex items-center justify-center bg-black/70 p-4">
+        <div className="absolute inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <div
             ref={confirmRef}
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="discard-scans-title"
-            className="rounded-xl bg-paper-50 p-6 text-ink-900 shadow-xl"
+            className="rounded-2xl border border-white/15 bg-[#101418]/95 p-6 text-white shadow-[0_8px_40px_rgba(0,0,0,0.6)] backdrop-blur-2xl"
           >
-            <h2 id="discard-scans-title" className="font-semibold">
+            <h2 id="discard-scans-title" className="text-lg font-semibold">
               Discard {entries.length} scanned {entries.length === 1 ? 'page' : 'pages'}?
             </h2>
-            <p className="mt-2 text-sm">These scans and any crop changes will be lost.</p>
-            <div className="mt-4 flex gap-3">
+            <p className="mt-1.5 text-sm text-white/70">
+              These scans and any crop changes will be lost.
+            </p>
+            <div className="mt-5 flex gap-3">
               <button
                 type="button"
-                className="min-h-[44px] rounded border px-4"
+                className="min-h-[44px] rounded-xl bg-white px-5 text-sm font-semibold text-ink-950 transition-opacity hover:opacity-90"
                 onClick={() => {
                   setConfirmAction(null);
                   dialogRef.current
@@ -3754,7 +3796,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
               </button>
               <button
                 type="button"
-                className="min-h-[44px] rounded bg-ink-900 px-4 text-paper-50"
+                className="min-h-[44px] rounded-xl border border-red-400/40 bg-red-500/10 px-5 text-sm font-semibold text-red-200 transition-colors hover:bg-red-500/20"
                 onClick={() => {
                   const action = confirmAction;
                   setConfirmAction(null);
@@ -3773,16 +3815,16 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
           data-build-overlay
           role="status"
           aria-live="polite"
-          className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-paper-50/95 px-6 text-center backdrop-blur-sm dark:bg-ink-900/95"
+          className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-white/[0.06] px-6 text-center backdrop-blur-sm dark:bg-white/[0.08]"
         >
           <span
             aria-hidden
-            className="h-9 w-9 animate-spin rounded-full border-2 border-brass-400 border-t-transparent motion-reduce:animate-none"
+            className="h-9 w-9 animate-spin rounded-full border-2 border-cyan-300/60 border-t-transparent motion-reduce:animate-none"
           />
-          <p className="font-display text-lg font-semibold tracking-tight text-ink-900 dark:text-paper-100">
+          <p className="font-display text-lg font-semibold tracking-tight text-white dark:text-white">
             Building PDF…
           </p>
-          <p className="max-w-xs text-sm text-ink-500 dark:text-ink-300">
+          <p className="max-w-xs text-sm text-white/60 dark:text-white/60">
             {`Adding ${accepted.length} page${accepted.length === 1 ? '' : 's'}, then creating the PDF.`}
           </p>
         </div>

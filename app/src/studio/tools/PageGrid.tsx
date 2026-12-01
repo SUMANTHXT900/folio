@@ -24,8 +24,10 @@ interface PageGridProps {
   onRotate: (id: string) => void;
 }
 
+/* Compact desktop controls that still reach 44px on touch: the mobile
+   action row is the coarse-pointer path. */
 const controlBtn =
-  'flex h-9 min-w-9 items-center justify-center rounded-lg px-1.5 text-sm text-ink-500 transition-colors hover:bg-paper-200 hover:text-ink-900 disabled:opacity-25 dark:text-ink-300 dark:hover:bg-ink-700 dark:hover:text-paper-100';
+  'flex h-11 w-11 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-cyan-200 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-white/55 sm:h-8 sm:w-8';
 
 const GripIcon = (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -131,7 +133,7 @@ function PageThumb({ page, position }: { page: ImagePage; position: number }) {
     return (
       <span
         aria-label={`Preview unavailable for ${page.name}`}
-        className="flex h-16 w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded border border-dashed border-paper-300 bg-paper-200/60 text-ink-400 dark:border-ink-700 dark:bg-ink-900/60 dark:text-ink-300"
+        className="flex h-14 w-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-white/20 bg-white/[0.04] text-white/55"
       >
         <svg
           width="14"
@@ -153,15 +155,17 @@ function PageThumb({ page, position }: { page: ImagePage; position: number }) {
   }
 
   return (
-    <img
-      src={src}
-      alt={`Page ${position + 1} preview: ${page.name}`}
-      decoding="async"
-      draggable={false}
-      onError={onError}
-      style={{ transform: `rotate(${page.rotationDeg}deg)` }}
-      className="h-16 w-12 shrink-0 rounded border border-paper-300 object-cover dark:border-ink-700"
-    />
+    <span className="relative block h-14 w-11 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-black/40 transition-transform duration-300 group-hover:scale-[1.04]">
+      <img
+        src={src}
+        alt={`Page ${position + 1} preview: ${page.name}`}
+        decoding="async"
+        draggable={false}
+        onError={onError}
+        style={{ transform: `rotate(${page.rotationDeg}deg)` }}
+        className="h-full w-full object-cover"
+      />
+    </span>
   );
 }
 
@@ -187,18 +191,17 @@ const PageRow = memo(function PageRow({
   dragControls: DragControls;
 }) {
   return (
-    <div className="flex items-center gap-2.5 rounded-xl border border-paper-300 dark:border-ink-700 bg-paper-50 dark:bg-ink-800/60 px-2.5 py-2 sm:gap-3 sm:px-3">
+    <div className="group flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-white/10 bg-white/[0.05] px-2 py-2 transition-colors hover:border-white/20 hover:bg-white/[0.07] sm:flex-nowrap sm:gap-x-2.5 sm:px-2.5">
       {/* Drag handle — the ONLY touch point that starts a drag. The rest
           of the row keeps the page's vertical scroll (pan-y). */}
       <span
         onPointerDown={(e) => dragControls.start(e)}
-        className="flex h-8 w-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-ink-400 dark:text-ink-300 hover:text-brass-500 active:cursor-grabbing sm:w-8"
+        className="flex h-11 w-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-white/50 transition-colors hover:text-cyan-200 active:cursor-grabbing sm:h-8 sm:w-8"
         aria-label={`Drag ${page.name} to reorder`}
-        role="button"
       >
         {GripIcon}
       </span>
-      <span className="w-5 shrink-0 text-center text-xs font-mono text-ink-400 dark:text-ink-300 tabular-nums sm:w-6">
+      <span className="w-5 shrink-0 text-center font-mono text-[11px] tabular-nums text-white/50">
         {position + 1}
       </span>
       <button
@@ -207,39 +210,55 @@ const PageRow = memo(function PageRow({
         className="flex min-w-0 flex-1 items-center gap-2.5 text-left sm:gap-3"
       >
         <PageThumb page={page} position={position} />
-        <span className="min-w-0 flex-1">
-          <span
-            className="block truncate text-sm text-ink-700 dark:text-paper-100"
-            title={`${page.name} · ${formatBytes(page.size)}`}
-          >
-            {page.name}
+        <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
+          <span className="min-w-0 flex-1">
+            <span
+              className="block truncate text-[13px] font-medium text-white/90"
+              title={`${page.name} · ${formatBytes(page.size)}`}
+            >
+              {page.name}
+            </span>
+            <span className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-white/55">
+              <span className="truncate">
+                {formatBytes(page.size)}
+                {page.source === 'camera' ? ' · camera' : ' · file'}
+              </span>
+              {page.rotationDeg !== 0 && (
+                <span className="shrink-0 rounded-full border border-cyan-300/30 bg-cyan-400/10 px-1.5 py-px text-[10px] font-medium text-cyan-200">
+                  {page.rotationDeg}°
+                </span>
+              )}
+            </span>
           </span>
-          <span className="mt-0.5 block truncate text-[11px] text-ink-400 dark:text-ink-300">
-            {formatBytes(page.size)}
-            {page.source === 'camera' ? ' · camera' : ' · file'}
-            {page.rotationDeg !== 0 ? ` · ${page.rotationDeg}°` : ''}
-          </span>
+          {page.width > 0 && page.height > 0 && (
+            <span className="hidden shrink-0 font-mono text-[11px] text-white/55 sm:block">
+              {page.width} × {page.height}
+            </span>
+          )}
         </span>
       </button>
-      <div className="flex shrink-0 flex-col">
-        <button
-          onClick={() => onMove(page.id, -1)}
-          disabled={isFirst}
-          className="px-3 py-1 text-ink-400 dark:text-ink-300 hover:text-brass-500 disabled:opacity-30"
-          aria-label={`Move ${page.name} earlier`}
-        >
-          ↑
-        </button>
-        <button
-          onClick={() => onMove(page.id, 1)}
-          disabled={isLast}
-          className="px-3 py-1 text-ink-400 dark:text-ink-300 hover:text-brass-500 disabled:opacity-30"
-          aria-label={`Move ${page.name} later`}
-        >
-          ↓
-        </button>
-      </div>
-      <div className="flex shrink-0">
+      {/* One control set only: it wraps onto its own line on narrow screens
+          (44px touch targets) and sits inline from `sm` up (compact). */}
+      <div className="ml-auto flex w-full shrink-0 items-center justify-end gap-0.5 sm:ml-0 sm:w-auto">
+        <div className="flex items-center sm:flex-col sm:gap-0">
+          <button
+            onClick={() => onMove(page.id, -1)}
+            disabled={isFirst}
+            className={controlBtn}
+            aria-label={`Move ${page.name} earlier`}
+          >
+            <ArrowIcon dir="up" />
+          </button>
+          <button
+            onClick={() => onMove(page.id, 1)}
+            disabled={isLast}
+            className={controlBtn}
+            aria-label={`Move ${page.name} later`}
+          >
+            <ArrowIcon dir="down" />
+          </button>
+        </div>
+        <span aria-hidden className="mx-0.5 h-5 w-px bg-white/10 sm:hidden" />
         <button
           onClick={() => onRotate(page.id)}
           className={controlBtn}
@@ -262,7 +281,7 @@ const PageRow = memo(function PageRow({
         </button>
         <button
           onClick={() => onRemove(page.id)}
-          className={controlBtn + ' hover:!bg-red-50 hover:!text-red-500 dark:hover:!bg-red-950/40'}
+          className={controlBtn + ' hover:!bg-red-500/15 hover:!text-red-300'}
           aria-label={`Remove ${page.name}`}
           title="Remove page"
         >
@@ -283,6 +302,24 @@ const PageRow = memo(function PageRow({
     </div>
   );
 });
+
+function ArrowIcon({ dir }: { dir: 'up' | 'down' }) {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      {dir === 'up' ? <path d="M12 19V5M5 12l7-7 7 7" /> : <path d="M12 5v14M19 12l-7 7-7-7" />}
+    </svg>
+  );
+}
 
 /* One reorderable row: drag starts ONLY from the handle
    (dragListener={false}). The item keeps `touch-action: pan-y` so
@@ -316,7 +353,7 @@ const DragRow = memo(function DragRow({
       dragControls={controls}
       className="list-none"
       style={{ touchAction: 'pan-y' }}
-      whileDrag={{ scale: 1.015, opacity: 0.9 }}
+      whileDrag={{ scale: 1.01, opacity: 0.92 }}
       aria-label={`Page ${position + 1}: ${page.name}`}
     >
       <PageRow
@@ -432,7 +469,7 @@ export function PageGrid({ pages, onMove, onReorder, onRemove, onRotate }: PageG
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18, ease: 'easeOut' }}
-              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4"
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4"
               onClick={() => setViewerId(null)}
             >
               <motion.div
@@ -440,24 +477,30 @@ export function PageGrid({ pages, onMove, onReorder, onRemove, onRotate }: PageG
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.98 }}
                 transition={{ duration: 0.18, ease: 'easeOut' }}
-                className="max-w-3xl w-full max-h-[92dvh] flex flex-col overflow-y-auto"
+                className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0a0f18]/90 p-3 shadow-[0_24px_80px_rgba(0,0,0,0.6)] backdrop-blur-2xl outline-none sm:p-4"
                 onClick={(e) => e.stopPropagation()}
                 role="dialog"
                 aria-modal="true"
                 ref={dialogRef}
                 tabIndex={-1}
+                style={{ outline: 'none' }}
                 aria-label={`Preview page ${viewerIndex + 1}: ${viewing.name}`}
               >
-                <div className="flex items-center justify-between mb-2 text-paper-100 shrink-0">
-                  <span className="font-display text-lg">Page {viewerIndex + 1}</span>
+                <div className="mb-2 flex shrink-0 items-center justify-between gap-3 text-white/90">
+                  <span className="min-w-0 font-display text-lg">
+                    Page {viewerIndex + 1}
+                    <span className="ml-2 text-xs font-normal text-white/55">{viewing.name}</span>
+                  </span>
                   <button
                     onClick={() => setViewerId(null)}
-                    className="rounded-full bg-white/10 px-3 py-1 text-sm hover:bg-white/20"
+                    className="min-h-[44px] shrink-0 rounded-full border border-white/15 bg-white/10 px-4 py-1 text-sm text-white/80 transition-colors hover:bg-white/20"
                   >
                     Close
                   </button>
                 </div>
-                <PreviewFull page={viewing} position={viewerIndex} />
+                <div className="flex h-[calc(92dvh-7rem)] min-h-0 items-center justify-center overflow-hidden rounded-xl bg-black/30 p-1">
+                  <PreviewFull page={viewing} position={viewerIndex} />
+                </div>
               </motion.div>
             </motion.div>,
             document.body,
@@ -467,24 +510,43 @@ export function PageGrid({ pages, onMove, onReorder, onRemove, onRotate }: PageG
   );
 }
 
-/** Full-size modal preview with the same self-healing source as rows. */
+/** Full-size modal preview with the same self-healing source as rows.
+ *  A CSS rotate does not change layout bounds, so quarter-turned pages are
+ *  sized from the transposed box: the layout box is capped to (available
+ *  height × aspect) and the rotated visual therefore fills — never clips —
+ *  the viewer area. Unknown dims fall back to plain contain sizing. */
 function PreviewFull({ page, position }: { page: ImagePage; position: number }) {
   const { src, failed, onError } = usePreviewSrc(page, 'full');
   if (failed) {
     return (
-      <div className="flex h-64 flex-col items-center justify-center gap-2 rounded-xl bg-white/10 text-center text-paper-100">
+      <div className="flex h-64 w-full flex-col items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] text-center text-white/70">
         <span className="font-display text-base">Preview unavailable</span>
-        <span className="max-w-xs truncate px-4 text-xs opacity-70">{page.name}</span>
+        <span className="max-w-xs truncate px-4 text-xs text-white/55">{page.name}</span>
       </div>
     );
   }
+  // Same box the viewer gives us: `100%` is the viewer's content width and
+  // `boxHeight` its fixed height. Percentages beat viewport units here — the
+  // dialog has its own max width, so `100vw` would overestimate the box.
+  const boxHeight = 'calc(92dvh - 7rem)';
+  const swapped = page.rotationDeg % 180 !== 0;
+  const known = page.width > 0 && page.height > 0;
+  const ratio = known ? page.width / page.height : 1;
+  const sized = known
+    ? {
+        width: swapped
+          ? `min(${boxHeight}, calc(100% * ${ratio.toFixed(4)}))`
+          : `min(100%, calc(${boxHeight} * ${ratio.toFixed(4)}))`,
+        height: 'auto',
+      }
+    : {};
   return (
     <img
       src={src}
       alt={`Page ${position + 1} full preview: ${page.name}`}
       onError={onError}
-      style={{ transform: `rotate(${page.rotationDeg}deg)` }}
-      className="w-full rounded-xl shadow-2xl bg-white object-contain max-h-[78dvh]"
+      style={{ transform: `rotate(${page.rotationDeg}deg)`, ...sized }}
+      className={`max-h-full shrink-0 rounded-lg object-contain ${known ? 'max-w-none' : 'w-full'}`}
     />
   );
 }
