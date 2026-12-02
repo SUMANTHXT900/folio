@@ -41,6 +41,7 @@ import {
   type ScanicWorkerResponse,
 } from './scanicProtocol';
 import { warpImageData } from './scanicWarp';
+import { MAX_IMPORT_LONG_EDGE } from '../imageImport';
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -114,7 +115,7 @@ async function runExtract(request: ScanicExtractRequest): Promise<void> {
     throw new Error(`scanic extract rejected corners: ${cornersError}`);
   }
   const image = toImageData(request.buffer, request.width, request.height);
-  const warped = warpImageData(image, request.corners);
+  const warped = warpImageData(image, request.corners, MAX_IMPORT_LONG_EDGE);
   const buffer = warped.data.buffer;
   post(
     {

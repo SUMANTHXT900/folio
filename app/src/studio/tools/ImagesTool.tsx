@@ -165,7 +165,7 @@ export function toPdfOutput(first: StudioOutput, sourceName: string): StudioOutp
  * any pending transfer is ignored and left for PDF tools.
  */
 export default function ImagesTool() {
-  const { pages, importFiles, move, remove, removeMany, rotate, clear, reorder } = useImagePages();
+  const { pages, importFiles, addEntriesWithPages, move, remove, rotate, clear, reorder } = useImagePages();
   const [pageSize, setPageSize] = useState<'fit' | 'standard'>('fit');
   const [scannerOpen, setScannerOpen] = useState(false);
   const [working, setWorking] = useState(false);
@@ -211,76 +211,24 @@ export default function ImagesTool() {
     };
   }, []);
 
-  // Scanic camera reintegration: committed pages are pre-named `scan-NNN.jpg`
-  // in capture order. They join the collection through the SAME normalized
-  // import path as gallery uploads (`importFiles` → `prepareImportFile`),
-  // so normalization runs exactly ONCE (the scanner no longer prepares the
-  // same files before handing them over). Numbering continues past existing
-  // camera pages. The scanner stays mounted until this resolves; `{ok:false}`
-  // keeps the review queue recoverable on an import failure.
-  const commitCameraPages = async (
-    committed: ScanicCommittedPage[],
-    options?: { buildAfterImport?: boolean },
-  ): Promise<ScanicCommitResult> => {
+  // Review and export share the prepared bytes. Gallery imports still normalize
+  // independently, and this append keeps the existing collection order.
+  const commitCameraPages = (committed: ScanicCommittedPage[]): ScanicCommitResult => {
     if (committed.length === 0) return { ok: true };
     const basePages = pagesRef.current;
-    let added: ImagePage[] = [];
-    setImporting('Preparing images…');
+    const incoming = committed.map((page) => ({ ...page, source: 'camera' as const }));
+    const totalBytes = [...basePages, ...incoming].reduce((sum, page) => sum + page.file.size, 0);
+    if (totalBytes > MAX_IMAGE_BATCH_BYTES)
+      return { ok: false, message: 'The image batch exceeds the 200 MiB build limit.' };
     setError(null);
     try {
-      const summary = await importFiles(
-        committed.map((p) => p.file),
-        'camera',
-        {
-          onProgress: (completed, total) =>
-            setImporting(`Preparing images… ${completed} of ${total}`),
-          onCommitted: (pages) => {
-            added = pages;
-          },
-        },
-      );
-      if (summary.cancelled) {
-        // Atomic camera retry: remove the partial batch so retrying cannot
-        // duplicate pages the interrupted import already committed.
-        removeMany(added);
-        added = [];
-        const message = 'Import cancelled.';
-        setError(new Error(message));
-        return { ok: false, message };
-      }
-      if (summary.failed > 0) {
-        removeMany(added);
-        added = [];
-        const message =
-          summary.firstError !== null
-            ? `Couldn't add ${summary.failed} image(s): ${summary.firstError}`
-            : `Couldn't add ${summary.failed} image(s).`;
-        setError(new Error(message));
-        return { ok: false, message };
-      }
-      if (summary.skipped > 0) {
-        // Camera files are always images; keep the honest message if a
-        // malformed file slipped through anyway.
-        setError(new Error('Skipped non-image file(s) — JPEG and PNG only.'));
-      }
-      if (added.length === 0) {
-        const message = 'No pages could be added.';
-        setError(new Error(message));
-        return { ok: false, message };
-      }
-      setError(null);
-      // One build action: the review's Build PDF commits AND starts the real
-      // engine build. No second "Build PDF" screen/tap.
-      if (options?.buildAfterImport) {
-        void buildPages([...basePages, ...added]);
-      }
+      const added = addEntriesWithPages(incoming);
+      void buildPages([...basePages, ...added]);
       return { ok: true };
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Could not add the scanned pages.';
       setError(e instanceof Error ? e : new Error(message));
       return { ok: false, message };
-    } finally {
-      setImporting(null);
     }
   };
   const cameraStartIndex = pages.filter((p) => p.source === 'camera').length;
@@ -675,7 +623,9 @@ export default function ImagesTool() {
       {scannerOpen && (
         <ScanicCapture
           startIndex={cameraStartIndex}
-          onCommit={(committed) => commitCameraPages(committed, { buildAfterImport: true })}
+          pageSize={pageSize}
+          onPageSizeChange={setPageSize}
+          onCommit={commitCameraPages}
           onExit={() => setScannerOpen(false)}
         />
       )}

@@ -396,7 +396,7 @@ async function waitForStripCount(page, count, timeoutMs = 30000) {
       try {
         const cta = document.querySelector('[data-scan-strip] [data-review-cta]');
         if (!cta) return false;
-        return (cta.textContent ?? '').trim() === `View ${expected} pages`;
+        return (cta.textContent ?? '').trim() === `View ${expected} page${expected === 1 ? '' : 's'}`;
       } catch {
         return false;
       }
@@ -1508,13 +1508,12 @@ async function main() {
         }
       });
       check(
-        'scanner viewfinder shows live video + finder frame + quiet pill + mirror toggle',
+        'scanner viewfinder shows live video + finder frame + quiet pill + no legacy controls',
         finderDetail !== null &&
           finderDetail.video &&
           finderDetail.frame &&
           finderDetail.status === null &&
-          finderDetail.mirror &&
-          (finderDetail.mirrorPressed === 'true' || finderDetail.mirrorPressed === 'false'),
+          finderDetail.mirror === false,
         JSON.stringify(finderDetail),
       );
       // Viewfinder geometry contract (full-bleed overlay): `[data-viewfinder]`
@@ -1634,103 +1633,11 @@ async function main() {
         },
         { timeout: 10000 },
       );
-      // Mirror gating (D43): the fake camera opens environment-facing, so
-      // the toggle is disabled by design. Assert that honest back-lens
-      // state first, then Flip to the front lens (facing='user') where the
-      // toggle enables, and only there assert the aria-pressed flip.
-      // Click in one evaluate, read the flip in a LATER one: React flushes
-      // setState after the click returns, so a same-evaluate read always
-      // sees the stale value (L-12 family — reads as a dead toggle).
-      const mirrorGated = await page.evaluate(() => {
-        try {
-          const toggle = document.querySelector('[data-mirror-toggle]');
-          if (!toggle) return null;
-          return {
-            disabled: toggle.disabled,
-            title: toggle.getAttribute('title') ?? '',
-            pressed: toggle.getAttribute('aria-pressed') ?? null,
-          };
-        } catch {
-          return null;
-        }
-      });
       check(
-        'scanner mirror toggle is front-only (disabled on the back lens)',
-        mirrorGated !== null && mirrorGated.disabled === true && /front/i.test(mirrorGated.title),
-        JSON.stringify(mirrorGated),
-      );
-      await page.evaluate(() => {
-        try {
-          document.querySelector('[aria-label="Switch camera"]')?.click();
-        } catch {
-          /* noop */
-        }
-      });
-      try {
-        await waitTotal(
-          page,
-          () => {
-            try {
-              const toggle = document.querySelector('[data-mirror-toggle]');
-              return toggle !== null && toggle.disabled === false;
-            } catch {
-              return false;
-            }
-          },
-          { timeout: 10000 },
-        );
-      } catch {
-        /* measured below as flipped:false */
-      }
-      const mirrorBefore = await page.evaluate(() => {
-        try {
-          return (
-            document.querySelector('[data-mirror-toggle]')?.getAttribute('aria-pressed') ?? null
-          );
-        } catch {
-          return null;
-        }
-      });
-      await page.evaluate(() => {
-        try {
-          document.querySelector('[data-mirror-toggle]')?.click();
-        } catch {
-          /* noop */
-        }
-      });
-      try {
-        await waitTotal(
-          page,
-          (was) => {
-            try {
-              const now = document
-                .querySelector('[data-mirror-toggle]')
-                ?.getAttribute('aria-pressed');
-              return now !== null && now !== was;
-            } catch {
-              return false;
-            }
-          },
-          { timeout: 10000 },
-          mirrorBefore,
-        );
-      } catch {
-        /* measured below as flipped:false */
-      }
-      const mirrorFlip = await page.evaluate((was) => {
-        try {
-          const after = document
-            .querySelector('[data-mirror-toggle]')
-            ?.getAttribute('aria-pressed');
-          return { before: was, after, flipped: after !== null && after !== was };
-        } catch {
-          return null;
-        }
-      }, mirrorBefore);
-      check(
-        'scanner mirror toggle flips front preview mirroring (aria-pressed)',
-        mirrorFlip !== null && mirrorFlip.flipped === true,
-        JSON.stringify(mirrorFlip),
+        'scanner options remove autofocus, brightness, flip, and mirror',
+        await page.evaluate(() =>
+          !document.querySelector('[data-mirror-toggle], [aria-label="Switch camera"], [aria-label="Refocus camera"], [aria-label="Adjust camera brightness"]') &&
+          getComputedStyle(document.querySelector('[data-viewfinder] video')).transform === 'none'),
       );
       // Camera-select contract: native select (aria-label "Choose camera")
       // listing video inputs; the front/back quick toggle above is kept.
@@ -1749,11 +1656,11 @@ async function main() {
         }
       });
       check(
-        'scanner camera select lists video inputs (native select, ≥1 option)',
-        cameraSelectBefore !== null &&
+        'scanner camera chooser is hidden unless multiple inputs are exposed',
+        cameraSelectBefore === null || (
           cameraSelectBefore.tag === 'SELECT' &&
           /choose camera/i.test(cameraSelectBefore.label) &&
-          cameraSelectBefore.options >= 1,
+          cameraSelectBefore.options >= 3),
         JSON.stringify(cameraSelectBefore),
       );
       // Switching the option keeps the scanner live: no crash, shutter back.
@@ -1805,8 +1712,8 @@ async function main() {
         }
       });
       check(
-        'scanner camera switch keeps scanner live (no crash, shutter present)',
-        cameraSwitchLive &&
+        'scanner retains its live stream with the options open',
+        (cameraSelectBefore === null || cameraSwitchLive) &&
           cameraSwitchState !== null &&
           cameraSwitchState.root &&
           cameraSwitchState.shutter,
@@ -1872,7 +1779,7 @@ async function main() {
           return {
             flash: rectOf(flash),
             flashRendered: flash !== null,
-            flashLabeled: flash !== null && /flash/i.test(flash.textContent ?? ''),
+            flashLabeled: flash !== null && /torch/i.test(flash.textContent ?? ''),
             flip: rectOf(flip),
             flipLabeled: flip !== null && /flip/i.test(flip.textContent ?? ''),
             mirror: rectOf(mirror),
@@ -1888,12 +1795,8 @@ async function main() {
       });
       let sheetDisjoint = false;
       if (sheetGeometry !== null) {
-        const required = [
-          sheetGeometry.flip,
-          sheetGeometry.mirror,
-          sheetGeometry.select,
-          sheetGeometry.mode,
-        ];
+        const required = [sheetGeometry.mode];
+        if (sheetGeometry.select) required.push(sheetGeometry.select);
         // Flash joins only when the device exposes torch (fake camera does
         // not — same environmental gate as the probe above).
         const controls =
@@ -1922,21 +1825,21 @@ async function main() {
         sheetDisjoint = allPresent && inViewport && pairwise && tallTargets;
       }
       check(
-        'scanner More sheet lists labeled rows without overlap (Flip/Mirror/Camera/Mode + torch-gated Flash pairwise disjoint, in viewport, ≥44px targets)',
+        'scanner More sheet has nonoverlapping 44px controls',
         sheetDisjoint &&
           sheetGeometry !== null &&
-          sheetGeometry.flipLabeled === true &&
-          sheetGeometry.mirrorLabeled === true &&
+          sheetGeometry.flip === null &&
+          sheetGeometry.mirror === null &&
           (sheetGeometry.flashRendered === false || sheetGeometry.flashLabeled === true),
         JSON.stringify(sheetGeometry),
       );
       check(
         'scanner camera select sits on its own labeled row inside the More sheet',
         sheetGeometry !== null &&
-          sheetGeometry.select !== null &&
+          (sheetGeometry.select === null || (
           sheetGeometry.selectRow !== null &&
           sheetGeometry.select.top >= sheetGeometry.selectRow.top &&
-          sheetGeometry.select.bottom <= sheetGeometry.selectRow.bottom,
+          sheetGeometry.select.bottom <= sheetGeometry.selectRow.bottom)),
         JSON.stringify(
           sheetGeometry
             ? {
@@ -1989,7 +1892,7 @@ async function main() {
       });
       let autoWaited = false;
       try {
-        await waitTotal(
+       await waitTotal(
           page,
           () => {
             try {
@@ -2075,7 +1978,7 @@ async function main() {
         () => {
           try {
             const s = document.querySelector('[data-scan-sheet]');
-            return s !== null && s.classList.contains('hidden');
+             return s === null && document.activeElement?.matches('[data-scan-more]');
           } catch {
             return false;
           }
@@ -2125,9 +2028,9 @@ async function main() {
       // pill (absent or captured-flash only — never hold-steady/scanning).
       const cameraIdle1 = await readCameraIdle(page);
       check(
-        'scanner capture queues instantly without detecting (strip CTA View 1 pages, gallery badge 1, no preparing overlay, quiet pill)',
+        'scanner capture queues instantly without detecting and gives a single review entry',
         cameraIdle1 !== null &&
-          cameraIdle1.stripCta === 'View 1 pages' &&
+          cameraIdle1.stripCta === 'View 1 page' &&
           cameraIdle1.galleryCount === '1' &&
           cameraIdle1.noPreparing === true &&
           cameraIdle1.pillQuiet === true &&
@@ -2168,7 +2071,7 @@ async function main() {
           if (!g) return null;
           return {
             thumbs: g.querySelectorAll('img,button').length,
-            label: g.getAttribute('aria-label') ?? '',
+            label: g.textContent?.trim() ?? '',
             enabled: g.disabled === false,
           };
         } catch {
@@ -2180,7 +2083,7 @@ async function main() {
         galleryState !== null &&
           galleryState.thumbs >= 1 &&
           galleryState.enabled === true &&
-          /Open review/.test(galleryState.label),
+          galleryState.label === 'View 1 page',
         JSON.stringify(galleryState),
       );
       await scanCaptureOnce(page);
@@ -2532,31 +2435,44 @@ async function main() {
       );
       const reviewMat = await page.evaluate(() => {
         const mat = document.querySelector('[data-crop-result]');
+        const page = document.querySelector('[data-output-page]');
         const img = document.querySelector('[data-crop-result-img]');
         const workspace = document.querySelector('[data-review-workspace]');
         const queue = document.querySelector('[data-scan-queue]');
-        if (!mat || !img || !workspace || !queue || !img.naturalWidth) return null;
+        if (!mat || !page || !img || !workspace || !queue || !img.naturalWidth) return null;
         const m = mat.getBoundingClientRect();
+        const p = page.getBoundingClientRect();
         const r = img.getBoundingClientRect();
         const w = workspace.getBoundingClientRect();
         const q = queue.getBoundingClientRect();
         const style = getComputedStyle(mat);
+        const pageStyle = getComputedStyle(page);
         return {
           padding: parseFloat(style.paddingTop),
-          radius: parseFloat(style.borderTopLeftRadius),
-          fit: getComputedStyle(img).objectFit,
-          inset: Math.min(r.left - m.left, r.top - m.top, m.right - r.right, m.bottom - r.bottom),
+          radius: parseFloat(pageStyle.borderTopLeftRadius),
+          pagePresent: true,
+          pageWhite:
+            pageStyle.backgroundColor === 'rgb(255, 255, 255)' ||
+            pageStyle.backgroundColor === 'rgba(255, 255, 255, 1)',
+          imgInsidePage:
+            r.left >= p.left - 1 &&
+            r.top >= p.top - 1 &&
+            r.right <= p.right + 1 &&
+            r.bottom <= p.bottom + 1,
+          inset: Math.min(p.left - m.left, p.top - m.top, m.right - p.right, m.bottom - p.bottom),
           workspaceWidth: w.width,
           matWidth: m.width,
           centerOffset: Math.abs((w.left + w.right - q.left - q.right) / 2),
         };
       });
       check(
-        'scanner review shows contained square-edged page on a padded mat',
+        'scanner review shows WYSIWYG output page on a padded mat',
         reviewMat !== null &&
           reviewMat.padding >= 8 &&
           reviewMat.radius === 0 &&
-          reviewMat.fit === 'contain' &&
+          reviewMat.pagePresent === true &&
+          reviewMat.pageWhite === true &&
+          reviewMat.imgInsidePage === true &&
           reviewMat.inset >= 8 &&
           Math.abs(reviewMat.matWidth - reviewMat.workspaceWidth) <= 1 &&
           reviewMat.workspaceWidth <= 897 &&
@@ -3283,7 +3199,7 @@ async function main() {
       // Scoped to `[data-crop-adjust]`: the old `[data-detect-overlay]`
       // wrapper no longer exists anywhere. Dasharray reads the presentation
       // attribute first, computed style second (either proves dotted).
-      const adjustPoly = await page.evaluate(() => {
+       const adjustPoly = await page.evaluate(() => {
         try {
           const adjust = document.querySelector('[data-crop-adjust]');
           const poly = adjust?.querySelector('polygon') ?? null;
@@ -3292,40 +3208,24 @@ async function main() {
             .trim()
             .split(/[\s,]+/)
             .filter((t) => t.length > 0);
-          let dashComputed = '';
-          try {
-            dashComputed = poly !== null ? (getComputedStyle(poly).strokeDasharray ?? '') : '';
-          } catch {
-            dashComputed = '';
-          }
           return {
             adjustPresent: adjust !== null,
             polygonPresent: poly !== null,
             pointPairs: pts.length / 2,
             stroke: poly?.getAttribute('stroke') ?? null,
             strokeWidth: poly?.getAttribute('stroke-width') ?? null,
-            strokeDasharrayAttr: poly?.getAttribute('stroke-dasharray') ?? null,
-            strokeDasharrayComputed: dashComputed,
+             keyline: poly?.nextElementSibling?.getAttribute('stroke') ?? null,
           };
         } catch {
           return null;
         }
       });
-      const adjustPolyDotted =
-        adjustPoly !== null &&
-        typeof adjustPoly.strokeDasharrayAttr === 'string' &&
-        adjustPoly.strokeDasharrayAttr.trim().length > 0
-          ? true
-          : adjustPoly !== null &&
-            typeof adjustPoly.strokeDasharrayComputed === 'string' &&
-            adjustPoly.strokeDasharrayComputed.trim().length > 0 &&
-            adjustPoly.strokeDasharrayComputed.trim() !== 'none';
-      check(
-        'scanner adjust mode shows dotted editable quad polygon (4 points, stroke-dasharray present)',
+       check(
+         'scanner adjust mode shows a four-point black-and-white crop outline',
         adjustPoly !== null &&
           adjustPoly.polygonPresent &&
           adjustPoly.pointPairs === 4 &&
-          adjustPolyDotted === true,
+           adjustPoly.stroke === 'black' && adjustPoly.keyline === 'white',
         JSON.stringify(adjustPoly),
       );
       // Adjust accuracy contract: every handle center lies INSIDE the photo
@@ -4049,7 +3949,7 @@ async function main() {
         page,
         () =>
           document.querySelector('[data-crop-result-img]')?.getAttribute('alt') ===
-          'Auto-crop result preview',
+          'PDF page preview',
         { timeout: 30000 },
       );
       const toggleBase = await readHero();
@@ -4063,13 +3963,14 @@ async function main() {
               const img = document.querySelector('[data-crop-result-img]');
               if (!img) return false;
               const src = img.getAttribute('src');
-              const alt = img.getAttribute('alt') ?? '';
               const chip = document.querySelector('[data-crop-status]')?.textContent ?? '';
+              const action =
+                document.querySelector('button[aria-label="Use auto-crop"]')?.textContent ?? null;
               return (
                 typeof src === 'string' &&
                 src.length > 0 &&
                 src !== before &&
-                (/original/i.test(alt) || /unprocessed/i.test(chip))
+                (/unprocessed/i.test(chip) || action === 'Use auto-crop')
               );
             } catch {
               return false;
@@ -4094,10 +3995,9 @@ async function main() {
               const img = document.querySelector('[data-crop-result-img]');
               if (!img) return false;
               const src = img.getAttribute('src');
-              const alt = img.getAttribute('alt') ?? '';
-              return (
-                typeof src === 'string' && src.length > 0 && src !== photo && /auto-crop/i.test(alt)
-              );
+              const action =
+                document.querySelector('button[aria-label="Use auto-crop"]')?.textContent ?? null;
+              return typeof src === 'string' && src.length > 0 && src !== photo && action === null;
             } catch {
               return false;
             }
@@ -4125,7 +4025,9 @@ async function main() {
           photoSrc !== toggleBase.src &&
           typeof toggleRestored.src === 'string' &&
           toggleRestored.src !== photoSrc &&
-          /auto-crop/i.test(toggleRestored.alt ?? ''),
+          toggleRestored.src === toggleBase.src &&
+          toggleRestored.alt === 'PDF page preview' &&
+          toggleRestored.action === null,
         JSON.stringify({ base: toggleBase, photo: togglePhoto, restored: toggleRestored }),
       );
       // Post-recapture all-viewed sweep: tap filmstrip thumb 2 so every page
@@ -4318,27 +4220,12 @@ async function main() {
       // Denied-state camera select: the hook may list zero real devices on a
       // flagless browser — assert honestly (present with any option count, no
       // crash). Missing hook fails honestly, never skipped.
-      const deniedCameraSelect = await denied.page.evaluate(() => {
-        try {
-          const sel = document.querySelector('[data-camera-select]');
-          if (!sel) return null;
-          return {
-            tag: sel.tagName,
-            label: sel.getAttribute('aria-label') ?? '',
-            options: sel.querySelectorAll('option').length,
-            rootPresent: document.querySelector('[data-scanner-root]') !== null,
-          };
-        } catch {
-          return null;
-        }
-      });
-      check(
-        'scanner-denied camera select present (any option count, no crash)',
-        deniedCameraSelect !== null &&
-          deniedCameraSelect.tag === 'SELECT' &&
-          /choose camera/i.test(deniedCameraSelect.label) &&
-          deniedCameraSelect.rootPresent === true,
-        JSON.stringify(deniedCameraSelect),
+       check(
+         'scanner without a camera keeps the import fallback visible',
+         await denied.page.evaluate(() =>
+           [...document.querySelectorAll('[data-scanner-root] button')].some(
+             (button) => button.textContent?.includes('Add image files instead'),
+           )),
       );
       const red = path.join(__dirname, 'fixtures', 'red-wide.png');
       await upload(denied.page, 'input[type="file"]', [red]);
