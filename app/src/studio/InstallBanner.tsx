@@ -20,64 +20,68 @@ export default function InstallBanner() {
     <div
       role="region"
       aria-label="Install Folio"
-      className="mb-4 flex items-center gap-3 rounded-2xl border border-white/15 bg-white/[0.06] px-4 py-3 backdrop-blur-xl"
+      className="mb-4 flex flex-wrap items-center gap-2.5 rounded-2xl border border-white/15 bg-zinc-950/80 px-4 py-3 sm:flex-nowrap sm:gap-3"
     >
-      <span
-        aria-hidden
-        className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-white/[0.05] text-cyan-200 sm:flex"
-      >
-        <svg
-          width="15"
-          height="15"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.9"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <span
+          aria-hidden
+          className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-white/[0.05] text-cyan-200 sm:flex"
         >
-          <path d="M12 3v11" />
-          <path d="m7.5 9.5 4.5 4.5 4.5-4.5" />
-          <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-        </svg>
-      </span>
-      <p className="min-w-0 flex-1 text-sm font-medium text-white">
-        Install Folio to open it offline.
-      </p>
-      {state.canPrompt ? (
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M12 3v11" />
+            <path d="m7.5 9.5 4.5 4.5 4.5-4.5" />
+            <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+          </svg>
+        </span>
+        <p className="min-w-0 flex-1 text-sm font-medium text-white">
+          Install Folio to open it offline.
+        </p>
+      </div>
+      <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        {state.canPrompt ? (
+          <button
+            type="button"
+            onClick={() => void installPrompt.promptInstall()}
+            disabled={state.busy}
+            className={action}
+          >
+            {state.busy ? 'Installing…' : 'Install'}
+          </button>
+        ) : (
+          <a href="#/about" className={action}>
+            How to install
+          </a>
+        )}
         <button
           type="button"
-          onClick={() => void installPrompt.promptInstall()}
-          disabled={state.busy}
-          className={action}
+          aria-label="Dismiss install suggestion"
+          onClick={() => installPrompt.dismiss()}
+          className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-white/65 transition-colors hover:bg-white/[0.06] hover:text-white active:scale-[0.94]"
         >
-          {state.busy ? 'Installing…' : 'Install'}
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
         </button>
-      ) : (
-        <a href="#/about" className={action}>
-          How to install
-        </a>
-      )}
-      <button
-        type="button"
-        aria-label="Dismiss install suggestion"
-        onClick={() => installPrompt.dismiss()}
-        className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-white/60 transition-colors hover:bg-white/[0.06] hover:text-white active:scale-[0.94]"
-      >
-        <svg
-          width="15"
-          height="15"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden
-        >
-          <path d="M18 6 6 18M6 6l12 12" />
-        </svg>
-      </button>
+      </div>
     </div>
   );
 }

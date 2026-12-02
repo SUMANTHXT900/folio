@@ -1,7 +1,16 @@
 import { useEffect, useState, useMemo, memo, useCallback, useRef } from 'react';
-import { createPortal } from 'react-dom';
-import { motion } from 'framer-motion';
-import { Button, Card, ErrorBlock, FileChip, Progress, ToolHeading } from '../components/ui';
+import { m } from 'framer-motion';
+import {
+  Button,
+  Card,
+  ErrorBlock,
+  FIELD_INPUT,
+  FileChip,
+  IntakeAlert,
+  PreviewDialog,
+  Progress,
+  ToolHeading,
+} from '../components/ui';
 import ContinueCard from '../components/ContinueCard';
 import { smartSplitPartName } from '../components/downloadNaming';
 import { usePdfFiles } from '../hooks/usePdfFiles';
@@ -99,12 +108,14 @@ const ThumbTile = memo(function ThumbTile({
   src,
   index,
   kept,
+  animateEnter,
   onToggle,
   onPreview,
 }: {
   src: string;
   index: number;
   kept: boolean;
+  animateEnter: boolean;
   onToggle: (i: number) => void;
   onPreview: (i: number) => void;
 }) {
@@ -112,10 +123,10 @@ const ThumbTile = memo(function ThumbTile({
   // page preview; only the explicit keep/remove pill toggles selection.
   // This keeps preview clicks from ever disturbing the kept count.
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
+    <m.div
+      initial={animateEnter ? { opacity: 0, y: 6 } : false}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ type: 'spring', stiffness: 320, damping: 34 }}
+      transition={animateEnter ? { type: 'spring', stiffness: 320, damping: 34 } : { duration: 0 }}
       className={
         'group relative overflow-hidden rounded-xl border transition-[border-color,opacity] ' +
         (kept
@@ -173,16 +184,16 @@ const ThumbTile = memo(function ThumbTile({
       >
         {kept ? `Page ${index + 1}` : 'removed'}
       </button>
-    </motion.div>
+    </m.div>
   );
 });
 
-/* Glass drop target, local to this tool. Single-file intake keeps the exact
+/* Drop target, local to this tool. Single-file intake keeps the exact
    title + input label the tests and E2E rely on. */
 function SplitDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
   const [over, setOver] = useState(false);
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', stiffness: 320, damping: 34 }}
@@ -201,7 +212,7 @@ function SplitDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
         'group relative flex min-h-[300px] w-full flex-col items-center justify-center gap-4 overflow-hidden rounded-3xl border-2 border-dashed p-8 text-center transition-colors sm:min-h-[380px] sm:p-12 ' +
         (over
           ? 'border-cyan-300/60 bg-cyan-400/[0.07]'
-          : 'border-white/25 bg-white/[0.05] backdrop-blur-xl hover:border-cyan-300/40 hover:bg-white/[0.07]')
+          : 'border-white/25 bg-zinc-950/75 hover:border-cyan-300/40 hover:bg-white/[0.06]')
       }
     >
       <span
@@ -216,25 +227,25 @@ function SplitDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
         aria-hidden
         className="pointer-events-none absolute inset-0 -translate-x-[140%] -skew-x-12 bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 transition-all duration-700 ease-out group-hover:translate-x-[140%] group-hover:opacity-100"
       />
-      <motion.span
+      <m.span
         animate={over ? { y: -4, scale: 1.06 } : { y: 0, scale: 1 }}
         transition={{ type: 'spring', stiffness: 400, damping: 24 }}
-        className="relative flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.08] text-cyan-200 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.7)] backdrop-blur-md"
+        className="relative flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.08] text-cyan-200 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.7)]"
       >
         <UploadIcon />
-      </motion.span>
+      </m.span>
       <div className="relative">
         <p className="font-display text-lg font-semibold text-white">Drop a PDF to split</p>
-        <p className="mt-1 text-sm text-white/55">Pick one file — page previews render here.</p>
+        <p className="mt-1 text-sm text-white/60">Pick one file — page previews render here.</p>
       </div>
       <span
         aria-hidden
-        className="relative inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-medium text-ink-950 shadow-sm"
+        className="relative inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-5 py-2.5 text-sm font-semibold text-ink-950 shadow-sm"
       >
         <DocIcon />
         Select PDF
       </span>
-      <span className="relative inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-[11px] text-white/55">
+      <span className="relative inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-[11px] text-white/60">
         <LockIcon />
         PDF only · stays on this device
       </span>
@@ -249,7 +260,7 @@ function SplitDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
           e.target.value = '';
         }}
       />
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -270,15 +281,15 @@ const FACTS: { title: string; body: string }[] = [
 
 function SplitFacts() {
   return (
-    <motion.aside
+    <m.aside
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.08 }}
-      className="flex flex-col rounded-3xl border border-white/10 bg-white/[0.05] p-5 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.28)]"
+      className="flex flex-col rounded-3xl border border-white/10 bg-zinc-950/75 p-5 shadow-[0_8px_32px_rgba(0,0,0,0.28)]"
     >
-      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/55">
+      <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/65">
         Two ways to split
-      </p>
+      </h2>
       <ul className="mt-3.5 space-y-3.5">
         {FACTS.map((fact) => (
           <li key={fact.title} className="flex gap-3">
@@ -288,15 +299,15 @@ function SplitFacts() {
             />
             <div className="min-w-0">
               <p className="text-sm font-medium text-white/85">{fact.title}</p>
-              <p className="mt-0.5 text-xs leading-relaxed text-white/55">{fact.body}</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-white/60">{fact.body}</p>
             </div>
           </li>
         ))}
       </ul>
-      <p className="mt-auto border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/50">
+      <p className="mt-auto border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/60">
         Tip: a tap on a thumbnail only previews it — the kept count stays as it was.
       </p>
-    </motion.aside>
+    </m.aside>
   );
 }
 
@@ -349,7 +360,7 @@ function ModeSwitch({
     <div
       role="group"
       aria-label="Split mode"
-      className="inline-flex w-full rounded-2xl border border-white/10 bg-white/[0.05] p-1 backdrop-blur-xl sm:w-auto"
+      className="inline-flex w-full rounded-2xl border border-white/10 bg-zinc-950/75 p-1 sm:w-auto"
     >
       {(['pick', 'ranges'] as const).map((value) => {
         const active = mode === value;
@@ -360,14 +371,14 @@ function ModeSwitch({
             onClick={() => onChange(value)}
             aria-pressed={active}
             className={
-              'relative min-h-[44px] flex-1 rounded-xl px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 sm:flex-none ' +
-              (active ? 'text-ink-950' : 'text-white/50 hover:text-white/85')
+              'relative min-h-[44px] flex-1 rounded-xl px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 sm:flex-none ' +
+              (active ? 'text-ink-950' : 'text-white/60 hover:text-white/90')
             }
           >
             {active && (
-              <motion.span
+              <m.span
                 layoutId="split-mode-pill"
-                className="absolute inset-0 rounded-xl bg-white shadow-sm"
+                className="absolute inset-0 rounded-xl bg-cyan-300 shadow-sm"
                 transition={{ type: 'spring', stiffness: 420, damping: 34 }}
               />
             )}
@@ -421,25 +432,6 @@ export default function SplitTool() {
   } | null>(null);
   const [opError, setOpError] = useState<unknown>(null);
   const [preview, setPreview] = useState<number | null>(null);
-  // Preview-dialog focus discipline (AUD-6): the Close button takes focus
-  // on open, Escape closes, and focus returns to the opener on close.
-  const previewCloseRef = useRef<HTMLButtonElement>(null);
-  const previewPrevFocusRef = useRef<Element | null>(null);
-  const isPreviewOpen = preview !== null;
-  useEffect(() => {
-    if (!isPreviewOpen) return;
-    previewPrevFocusRef.current = document.activeElement;
-    previewCloseRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPreview(null);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      const prev = previewPrevFocusRef.current as HTMLElement | null;
-      if (prev && document.contains(prev)) prev.focus();
-    };
-  }, [isPreviewOpen]);
   // Full-res preview URL per 1-based page number (F-23): the pick-grid
   // thumbs render at grid tier (~grid box), sharp in tiles but far too
   // small for the preview dialog — the dialog borrows the full-res render
@@ -648,14 +640,7 @@ export default function SplitTool() {
         desc="Drop a PDF, then keep the pages you need — or pull out exact ranges."
       />
 
-      {filesError && (
-        <p
-          role="alert"
-          className="mb-4 rounded-xl border border-red-500/30 bg-red-500/[0.08] px-4 py-3 text-sm text-red-200"
-        >
-          {filesError}
-        </p>
-      )}
+      {filesError && <IntakeAlert message={filesError} />}
 
       {!file && (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-stretch lg:gap-8">
@@ -700,7 +685,7 @@ export default function SplitTool() {
                   <Card className="flex flex-col items-center gap-3 text-center">
                     <span aria-hidden className="relative h-10 w-10">
                       <span className="absolute inset-0 rounded-full border-[3px] border-white/10" />
-                      <motion.span
+                      <m.span
                         animate={{ rotate: 360 }}
                         transition={{ duration: 0.9, repeat: Infinity, ease: 'linear' }}
                         className="absolute inset-0 rounded-full border-[3px] border-transparent border-t-cyan-300"
@@ -732,12 +717,20 @@ export default function SplitTool() {
                       className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3"
                     >
                       {visibleThumbs.map((src, i) => (
-                        <div key={i} data-thumb-page={i + 1}>
+                        <div
+                          key={i}
+                          data-thumb-page={i + 1}
+                          className={
+                            thumbs.length > 30
+                              ? '[content-visibility:auto] [contain-intrinsic-size:auto_180px]'
+                              : undefined
+                          }
+                        >
                           <ThumbTile
-                            key={i}
                             src={src}
                             index={i}
                             kept={keep[i]}
+                            animateEnter={i < PAGE_LIMIT}
                             onToggle={toggle}
                             onPreview={setPreview}
                           />
@@ -798,7 +791,7 @@ export default function SplitTool() {
                   value={ranges}
                   onChange={(e) => setRanges(e.target.value)}
                   placeholder="e.g. 1-3, 5, 8-10"
-                  className="min-h-[44px] w-full rounded-xl border border-white/15 bg-black/25 px-4 py-2.5 text-sm text-white outline-none transition-colors placeholder:text-white/60 focus:border-cyan-300/50 focus-visible:ring-2 focus-visible:ring-cyan-300/40"
+                  className={FIELD_INPUT}
                 />
                 <p className="mt-2 text-xs leading-relaxed text-white/55">
                   Separate ranges with commas. Each range becomes its own PDF.
@@ -808,13 +801,13 @@ export default function SplitTool() {
           </div>
 
           {/* Selection rail: what commits, and the one button that does it. */}
-          <motion.aside
+          <m.aside
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.05 }}
             className="space-y-3 lg:sticky lg:top-24"
           >
-            <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-4 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.3)]">
+            <div className="rounded-2xl border border-white/10 bg-zinc-950/75 p-4 shadow-[0_8px_32px_rgba(0,0,0,0.3)]">
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/55">
                 Output
               </p>
@@ -853,10 +846,10 @@ export default function SplitTool() {
               )}
             </div>
 
-            <p className="px-1 text-xs leading-relaxed text-white/50">
+            <p className="px-1 text-xs leading-relaxed text-white/60">
               Previews and pages are handled in this browser. The file stays on this device.
             </p>
-          </motion.aside>
+          </m.aside>
         </div>
       )}
 
@@ -879,86 +872,46 @@ export default function SplitTool() {
         />
       )}
 
-      <>
-        {preview !== null &&
-          // Portaled to document.body: a glass ancestor carries
-          // `backdrop-filter`, which would become the containing block for an
-          // in-tree `fixed` overlay (F-19). The portal escapes every ancestor
-          // so `fixed inset-0` is always the real viewport. `dvh` caps keep
-          // the mobile URL bar from cropping.
-          // NOTE: no AnimatePresence here — this framer-motion version
-          // swallows direct createPortal() children (dialog never mounts).
-          // Enter is a 180ms fade+scale via plain motion initial/animate
-          // (transform/opacity only); close unmounts instantly.
-          // AUD-5 (F-18 parity): the dialog mounts for any requested preview
-          // — a missing/failed thumb renders an explicit "Preview
-          // unavailable" panel, never a silent no-op.
-          createPortal(
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
-              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-              onClick={() => setPreview(null)}
-            >
-              <motion.div
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.98 }}
-                transition={{ duration: 0.18, ease: 'easeOut' }}
-                className="max-h-[92dvh] w-full max-w-3xl overflow-y-auto"
-                onClick={(e) => e.stopPropagation()}
-                role="dialog"
-                aria-modal="true"
-                aria-label={`Preview Page ${preview + 1}`}
-              >
-                <div className="mb-2 flex shrink-0 items-center justify-between gap-3">
-                  <span className="font-display text-lg text-white">Page {preview + 1}</span>
-                  <button
-                    ref={previewCloseRef}
-                    type="button"
-                    onClick={() => setPreview(null)}
-                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-white/15 bg-white/[0.08] px-4 text-sm text-white/85 backdrop-blur-xl transition-colors hover:border-cyan-300/40 hover:bg-white/[0.14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
-                  >
-                    Close
-                  </button>
-                </div>
-                {(hiRes[preview + 1] ?? thumbs[preview]) ? (
-                  <>
-                    <img
-                      src={hiRes[preview + 1] ?? thumbs[preview]}
-                      alt={
-                        hiRes[preview + 1]
-                          ? `Page ${preview + 1} (full resolution)`
-                          : `Page ${preview + 1}`
-                      }
-                      loading="eager"
-                      decoding="async"
-                      className={
-                        'max-h-[78dvh] w-full rounded-2xl border border-white/10 bg-white object-contain shadow-2xl' +
-                        (hiRes[preview + 1] ? '' : ' opacity-80')
-                      }
-                    />
-                    {!hiRes[preview + 1] && (
-                      <p className="mt-2 text-center text-xs text-white/60">
-                        Rendering full-resolution view…
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <div className="flex h-64 flex-col items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.06] text-center text-white/80 backdrop-blur-xl">
-                    <span className="font-display text-base">Preview unavailable</span>
-                    <span className="max-w-xs px-4 text-xs opacity-70">
-                      Page {preview + 1} could not be rendered.
-                    </span>
-                  </div>
+      {preview !== null && (
+        <PreviewDialog
+          title={`Page ${preview + 1}`}
+          ariaLabel={`Preview Page ${preview + 1}`}
+          onClose={() => setPreview(null)}
+        >
+          <div className="overflow-y-auto">
+            {(hiRes[preview + 1] ?? thumbs[preview]) ? (
+              <>
+                <img
+                  src={hiRes[preview + 1] ?? thumbs[preview]}
+                  alt={
+                    hiRes[preview + 1]
+                      ? `Page ${preview + 1} (full resolution)`
+                      : `Page ${preview + 1}`
+                  }
+                  loading="eager"
+                  decoding="async"
+                  className={
+                    'max-h-[78dvh] w-full rounded-2xl border border-white/10 bg-white object-contain shadow-2xl' +
+                    (hiRes[preview + 1] ? '' : ' opacity-80')
+                  }
+                />
+                {!hiRes[preview + 1] && (
+                  <p className="mt-2 text-center text-xs text-white/65">
+                    Rendering full-resolution view…
+                  </p>
                 )}
-              </motion.div>
-            </motion.div>,
-            document.body,
-          )}
-      </>
+              </>
+            ) : (
+              <div className="flex h-64 flex-col items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] text-center text-white/80">
+                <span className="font-display text-base">Preview unavailable</span>
+                <span className="max-w-xs px-4 text-xs text-white/65">
+                  Page {preview + 1} could not be rendered.
+                </span>
+              </div>
+            )}
+          </div>
+        </PreviewDialog>
+      )}
     </div>
   );
 }

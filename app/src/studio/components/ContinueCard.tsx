@@ -47,7 +47,7 @@
  * announcement never shifts layout.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, m, useReducedMotion } from 'framer-motion';
 import {
   Button,
   Card,
@@ -469,7 +469,7 @@ export function ContinueCard({
 
       <AnimatePresence mode="wait">
         {branch === 'use' && (
-          <motion.div
+          <m.div
             key="continue-use"
             role="group"
             aria-label="Use in another tool"
@@ -494,7 +494,7 @@ export function ContinueCard({
                   {outputs.map((out, i) => {
                     const selected = subset.length === 1 && subset[0] === i;
                     return (
-                      <motion.li
+                      <m.li
                         key={`part-${i}`}
                         initial={rowInitial}
                         animate={{ opacity: 1, y: 0 }}
@@ -526,7 +526,7 @@ export function ContinueCard({
                         >
                           Continue with this part
                         </button>
-                      </motion.li>
+                      </m.li>
                     );
                   })}
                 </ul>
@@ -547,7 +547,7 @@ export function ContinueCard({
                 const disabled = (mergeOnly && target.id !== 'merge') || adopting !== null;
                 const busy = adopting === target.id;
                 return (
-                  <motion.li
+                  <m.li
                     key={target.id}
                     initial={rowInitial}
                     animate={{ opacity: 1, y: 0 }}
@@ -568,7 +568,7 @@ export function ContinueCard({
                         {busy ? `Preparing${subsetDetail}…` : target.tagline}
                       </span>
                     </button>
-                  </motion.li>
+                  </m.li>
                 );
               })}
             </ul>
@@ -582,11 +582,11 @@ export function ContinueCard({
               {status}
             </p>
             {adoptError !== null && <ErrorBlock error={adoptError} />}
-          </motion.div>
+          </m.div>
         )}
 
         {branch === 'download' && (
-          <motion.div
+          <m.div
             key="continue-download"
             role="group"
             aria-label="Download"
@@ -600,7 +600,7 @@ export function ContinueCard({
             ) : (
               <DownloadCard blob={blobs[0]} suggestedName={singleName} shareable={shareable} />
             )}
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 

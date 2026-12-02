@@ -1,5 +1,5 @@
-import { useRef, useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { lazy, Suspense, useRef, useState, useEffect } from 'react';
+import { AnimatePresence, m } from 'framer-motion';
 import { ToolHeading, Button, Progress, ErrorBlock, formatBytes } from '../components/ui';
 import { ContinueCard } from '../components/ContinueCard';
 import { smartOutputName } from '../components/downloadNaming';
@@ -12,10 +12,12 @@ import {
 import { buildImagesPdf, classifyStagedKind, resolveShardCount } from './imageSharding';
 import { useImagePages } from './useImagePages';
 import { PageGrid } from './PageGrid';
-import ScanicCapture, { type ScanicCommitResult, type ScanicCommittedPage } from './ScanicCapture';
+import type { ScanicCommitResult, ScanicCommittedPage } from './ScanicCapture';
 import { browserImageRenderer, preparePageBytes, type ImageRenderer } from './imagePrepare';
 import { MAX_IMAGE_BATCH_BYTES } from './imageImport';
 import type { ImagePage } from './imagePages';
+
+const ScanicCapture = lazy(() => import('./ScanicCapture'));
 
 const ICON = (
   <svg
@@ -36,11 +38,11 @@ const ICON = (
 
 const ACCEPT = 'image/jpeg,image/png,.jpg,.jpeg,.png';
 
-/* Dark glass surface, hairline border, one soft shadow. */
+/* Tinted dark surface, hairline border, one soft shadow (no scroll blur). */
 const PANEL =
-  'relative overflow-hidden rounded-2xl border border-white/[0.12] bg-white/[0.06] backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.32)]';
+  'relative overflow-hidden rounded-2xl border border-white/[0.12] bg-zinc-950/75 shadow-[0_8px_32px_rgba(0,0,0,0.32)]';
 
-const SECTION_LABEL = 'text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55';
+const SECTION_LABEL = 'text-[11px] font-semibold uppercase tracking-[0.16em] text-white/65';
 
 /**
  * Build-loop staging: prepares pages SEQUENTIALLY in collection order
@@ -165,7 +167,8 @@ export function toPdfOutput(first: StudioOutput, sourceName: string): StudioOutp
  * any pending transfer is ignored and left for PDF tools.
  */
 export default function ImagesTool() {
-  const { pages, importFiles, addEntriesWithPages, move, remove, rotate, clear, reorder } = useImagePages();
+  const { pages, importFiles, addEntriesWithPages, move, remove, rotate, clear, reorder } =
+    useImagePages();
   const [pageSize, setPageSize] = useState<'fit' | 'standard'>('fit');
   const [scannerOpen, setScannerOpen] = useState(false);
   const [working, setWorking] = useState(false);
@@ -451,7 +454,7 @@ export default function ImagesTool() {
       ) : (
         <div className="space-y-4">
           <fieldset disabled={working}>
-            <motion.section
+            <m.section
               aria-labelledby="images-pages-heading"
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
@@ -517,9 +520,9 @@ export default function ImagesTool() {
                   </p>
                 )}
               </div>
-            </motion.section>
+            </m.section>
 
-            <motion.section
+            <m.section
               aria-labelledby="images-page-size-heading"
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
@@ -572,7 +575,7 @@ export default function ImagesTool() {
                   </label>
                 </div>
               </div>
-            </motion.section>
+            </m.section>
           </fieldset>
 
           {!done && pages.length > 0 && (
@@ -619,15 +622,26 @@ export default function ImagesTool() {
           )}
         </div>
       )}
-      {/* Full-screen takeover: ScanicCapture portals itself to document.body. */}
+      {/* Full-screen takeover: lazy-loaded only when Scan is opened. */}
       {scannerOpen && (
-        <ScanicCapture
-          startIndex={cameraStartIndex}
-          pageSize={pageSize}
-          onPageSizeChange={setPageSize}
-          onCommit={commitCameraPages}
-          onExit={() => setScannerOpen(false)}
-        />
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-black text-sm text-white/70"
+            >
+              Opening scanner…
+            </div>
+          }
+        >
+          <ScanicCapture
+            startIndex={cameraStartIndex}
+            pageSize={pageSize}
+            onPageSizeChange={setPageSize}
+            onCommit={commitCameraPages}
+            onExit={() => setScannerOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );
@@ -664,7 +678,7 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
 
   const tiles = (
     <>
-      <motion.button
+      <m.button
         type="button"
         onClick={() => inputRef.current?.click()}
         initial={{ opacity: 0, y: 14 }}
@@ -687,7 +701,7 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
           aria-hidden
           className="pointer-events-none absolute inset-0 -translate-x-[140%] -skew-x-12 bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 transition-all duration-700 ease-out group-hover:translate-x-[140%] group-hover:opacity-100"
         />
-        <motion.span
+        <m.span
           animate={over ? { scale: 1.08, rotate: -4 } : { scale: 1, rotate: 0 }}
           transition={{ type: 'spring', stiffness: 400, damping: 24 }}
           className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border transition-colors sm:h-12 sm:w-12 ${
@@ -711,7 +725,7 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
             <circle cx="9" cy="9" r="2" />
             <path d="m21 15-3.5-3.5a2 2 0 0 0-3 0L6 20" />
           </svg>
-        </motion.span>
+        </m.span>
         <span>
           <span className="block font-display text-base font-semibold text-white">
             Upload images
@@ -722,18 +736,18 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
         </span>
         <AnimatePresence>
           {over && (
-            <motion.span
+            <m.span
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
               className="hidden text-[10px] font-semibold uppercase tracking-[0.14em] text-cyan-200 sm:inline-block"
             >
               release to add
-            </motion.span>
+            </m.span>
           )}
         </AnimatePresence>
-      </motion.button>
-      <motion.button
+      </m.button>
+      <m.button
         type="button"
         data-scan-open
         onClick={onScan}
@@ -759,14 +773,14 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
           <span className="block font-display text-base font-semibold text-white">
             Scan document
           </span>
-          <span className="mt-1 block text-[11px] text-white/55">Camera capture, auto-cropped</span>
+          <span className="mt-1 block text-[11px] text-white/65">Camera capture, auto-cropped</span>
         </span>
-      </motion.button>
+      </m.button>
     </>
   );
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', stiffness: 320, damping: 34 }}
@@ -825,7 +839,7 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
           Photos decode one at a time, so large batches take a moment.
         </p>
       </div>
-    </motion.div>
+    </m.div>
   );
 }
 

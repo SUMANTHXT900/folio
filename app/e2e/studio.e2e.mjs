@@ -396,7 +396,9 @@ async function waitForStripCount(page, count, timeoutMs = 30000) {
       try {
         const cta = document.querySelector('[data-scan-strip] [data-review-cta]');
         if (!cta) return false;
-        return (cta.textContent ?? '').trim() === `View ${expected} page${expected === 1 ? '' : 's'}`;
+        return (
+          (cta.textContent ?? '').trim() === `View ${expected} page${expected === 1 ? '' : 's'}`
+        );
       } catch {
         return false;
       }
@@ -1603,12 +1605,12 @@ async function main() {
           orientationHonest.forced916 === false,
         JSON.stringify(orientationHonest),
       );
-      // More-sheet chrome (D52 sheet-first): Flash/Flip/Mirror, the camera
+      // More-sheet chrome (D52 sheet-first): Torch/Zoom, the camera
       // select, and the capture mode live in `[data-scan-sheet]` — mounted
       // but `hidden` until the More trigger opens it. L-16: open the sheet
       // via its exact trigger first, then gate every sheet-chrome read/click
       // on the VISIBLE panel — hidden rows have zero rects, and clicks into
-      // `display:none` prove nothing about the rendered phase. The mirror,
+      // `display:none` prove nothing about the rendered phase. The
       // camera-select, sheet-geometry, and mode blocks below all run while
       // the sheet is open; it closes again before the shutter/pill/capture
       // reads.
@@ -1635,9 +1637,14 @@ async function main() {
       );
       check(
         'scanner options remove autofocus, brightness, flip, and mirror',
-        await page.evaluate(() =>
-          !document.querySelector('[data-mirror-toggle], [aria-label="Switch camera"], [aria-label="Refocus camera"], [aria-label="Adjust camera brightness"]') &&
-          getComputedStyle(document.querySelector('[data-viewfinder] video')).transform === 'none'),
+        await page.evaluate(
+          () =>
+            !document.querySelector(
+              '[data-mirror-toggle], [aria-label="Switch camera"], [aria-label="Refocus camera"], [aria-label="Adjust camera brightness"]',
+            ) &&
+            getComputedStyle(document.querySelector('[data-viewfinder] video')).transform ===
+              'none',
+        ),
       );
       // Camera-select contract: native select (aria-label "Choose camera")
       // listing video inputs; the front/back quick toggle above is kept.
@@ -1657,10 +1664,10 @@ async function main() {
       });
       check(
         'scanner camera chooser is hidden unless multiple inputs are exposed',
-        cameraSelectBefore === null || (
-          cameraSelectBefore.tag === 'SELECT' &&
-          /choose camera/i.test(cameraSelectBefore.label) &&
-          cameraSelectBefore.options >= 3),
+        cameraSelectBefore === null ||
+          (cameraSelectBefore.tag === 'SELECT' &&
+            /choose camera/i.test(cameraSelectBefore.label) &&
+            cameraSelectBefore.options >= 3),
         JSON.stringify(cameraSelectBefore),
       );
       // Switching the option keeps the scanner live: no crash, shutter back.
@@ -1836,10 +1843,10 @@ async function main() {
       check(
         'scanner camera select sits on its own labeled row inside the More sheet',
         sheetGeometry !== null &&
-          (sheetGeometry.select === null || (
-          sheetGeometry.selectRow !== null &&
-          sheetGeometry.select.top >= sheetGeometry.selectRow.top &&
-          sheetGeometry.select.bottom <= sheetGeometry.selectRow.bottom)),
+          (sheetGeometry.select === null ||
+            (sheetGeometry.selectRow !== null &&
+              sheetGeometry.select.top >= sheetGeometry.selectRow.top &&
+              sheetGeometry.select.bottom <= sheetGeometry.selectRow.bottom)),
         JSON.stringify(
           sheetGeometry
             ? {
@@ -1892,7 +1899,7 @@ async function main() {
       });
       let autoWaited = false;
       try {
-       await waitTotal(
+        await waitTotal(
           page,
           () => {
             try {
@@ -1978,7 +1985,7 @@ async function main() {
         () => {
           try {
             const s = document.querySelector('[data-scan-sheet]');
-             return s === null && document.activeElement?.matches('[data-scan-more]');
+            return s === null && document.activeElement?.matches('[data-scan-more]');
           } catch {
             return false;
           }
@@ -3199,7 +3206,7 @@ async function main() {
       // Scoped to `[data-crop-adjust]`: the old `[data-detect-overlay]`
       // wrapper no longer exists anywhere. Dasharray reads the presentation
       // attribute first, computed style second (either proves dotted).
-       const adjustPoly = await page.evaluate(() => {
+      const adjustPoly = await page.evaluate(() => {
         try {
           const adjust = document.querySelector('[data-crop-adjust]');
           const poly = adjust?.querySelector('polygon') ?? null;
@@ -3214,18 +3221,19 @@ async function main() {
             pointPairs: pts.length / 2,
             stroke: poly?.getAttribute('stroke') ?? null,
             strokeWidth: poly?.getAttribute('stroke-width') ?? null,
-             keyline: poly?.nextElementSibling?.getAttribute('stroke') ?? null,
+            keyline: poly?.nextElementSibling?.getAttribute('stroke') ?? null,
           };
         } catch {
           return null;
         }
       });
-       check(
-         'scanner adjust mode shows a four-point black-and-white crop outline',
+      check(
+        'scanner adjust mode shows a four-point black-and-white crop outline',
         adjustPoly !== null &&
           adjustPoly.polygonPresent &&
           adjustPoly.pointPairs === 4 &&
-           adjustPoly.stroke === 'black' && adjustPoly.keyline === 'white',
+          adjustPoly.stroke === 'black' &&
+          adjustPoly.keyline === 'white',
         JSON.stringify(adjustPoly),
       );
       // Adjust accuracy contract: every handle center lies INSIDE the photo
@@ -4220,12 +4228,13 @@ async function main() {
       // Denied-state camera select: the hook may list zero real devices on a
       // flagless browser — assert honestly (present with any option count, no
       // crash). Missing hook fails honestly, never skipped.
-       check(
-         'scanner without a camera keeps the import fallback visible',
-         await denied.page.evaluate(() =>
-           [...document.querySelectorAll('[data-scanner-root] button')].some(
-             (button) => button.textContent?.includes('Add image files instead'),
-           )),
+      check(
+        'scanner without a camera keeps the import fallback visible',
+        await denied.page.evaluate(() =>
+          [...document.querySelectorAll('[data-scanner-root] button')].some((button) =>
+            button.textContent?.includes('Add image files instead'),
+          ),
+        ),
       );
       const red = path.join(__dirname, 'fixtures', 'red-wide.png');
       await upload(denied.page, 'input[type="file"]', [red]);

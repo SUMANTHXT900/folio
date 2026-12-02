@@ -107,6 +107,20 @@ Status: ✅ = fixed in the 2026-09-26 performance pass; ◻ = open (phase in par
 15. **Engine bench CLI:** ✅ `engine/examples/bench_operations.rs` benches merge/split/rotate/inspect/images over synthetic docs at {1, 10, 50 pages} plus optional `--dir` corpus (read-only, never required); `--repeat N` + `--json` follow the existing example conventions. Run: `cd engine && cargo run --example bench_operations -- --repeat 3 --json`.
 16. **App-side attribution:** ✅ `performance.mark/measure` spans around intake → staging → transfer → wait → outputs in `runStudioOperation` plus render/encode spans for thumbnails/previews, exposed as dev-only `perfMarks` on the studio result (production shape unchanged; engine duration stays authoritative).
 
+## Pass record — 2026-12-03 (Wave 2 bundle, caching, dark-glass GPU & WASM release optimization on `dev`)
+
+| Metric / Check                     | Before (Wave 2 baseline)            | After (Wave 2 verified)              |
+| ---------------------------------- | ----------------------------------- | ------------------------------------ |
+| `folio_wasm_bg.wasm`               | 1,650,868 B (1,650.87 kB / 663.05 kB gzip) | 1,597,582 B (1,597.58 kB / 644.37 kB gzip) |
+| Main `index-*.js`                  | 397.04 kB (125.57 kB gzip)          | 321.62 kB (102.98 kB gzip)           |
+| Main `index-*.css`                 | 90.69 kB (14.44 kB gzip)            | 82.63 kB (13.31 kB gzip)             |
+| `ImagesTool-*.js`                  | 123.29 kB (36.32 kB gzip)           | 38.68 kB (12.53 kB gzip); `ScanicCapture-*.js` 83.28 kB split lazily |
+| Precache manifest & offline budget | 53 entries (7943.46 KiB / 8,153,907 B) | 40 entries (7672.98 KiB / 7,875,990 B), 0 dupes, 0 tiny stub chunks, 4 `scanic-ml` assets kept |
+| Fonts precached & requested        | Full `@fontsource-variable` packages | 2 Latin-only `.woff2` files (`inter` 48.26 kB, `fraunces` 36.62 kB) |
+| Home initial load (Chromium)       | —                                   | `html.dark` pre-set; zero `pdf.worker`, `PdfJsRenderEngine`, `ScanicCapture`, WASM, or non-Latin font requests |
+
+Implemented across `app/public/_headers` (immutable `/assets/*`, 1-day `/assets/scanic-ml/*` and `/icons/*`, `no-store` shell + `/deploy.json`), `app/vite.config.ts` (precache deduplication + `experimentalMinChunkSize: 2048`), `app/src/fonts.css`, `app/index.html`, `app/src/studio/StudioApp.tsx` (`LazyMotion` + `IntersectionObserver` scroll sentinel), `app/src/studio/motionFeatures.ts`, `app/src/studio/HomeBackdrop.tsx`, `app/src/studio/services/folio.ts` (pipelined `studioThumbWindow` encode + bounded `studioPreview`), `app/src/studio/tools/` (lazy `ScanicCapture`, removed scrolling `backdrop-blur-*`, `[content-visibility:auto]` tiles), and `wasm/Cargo.toml` (`[profile.release]` + `wasm-opt` bulk-memory/nontrapping flags).
+
 ## Pass record — 2026-10-05 (P5 interaction performance, v1.10.0)
 
 | Verification        | Result                                                                                                              |

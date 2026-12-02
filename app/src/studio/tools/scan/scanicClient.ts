@@ -2,7 +2,7 @@
  * Main-thread client for the scanic scan worker (D34/D35).
  *
  * ```text
- * useScanicProcessor / UI
+ * Scanner queue / UI
  *   │  detect(image) / redetect(image) / extract(image, corners)   (Promise)
  *   ▼
  * ScanicClient (this file: lazy worker, epoch guards, cancel-by-terminate)

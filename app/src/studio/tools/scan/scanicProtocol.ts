@@ -2,7 +2,7 @@
  * Wire protocol and shared types for the scanic worker boundary (D34).
  *
  * ```text
- * Main thread (ScanicClient / useScanicProcessor)
+ * Main thread (ScanicClient / scanner queue)
  *   │  ScanicWorkerRequest (ImageData pixels as TRANSFERRED ArrayBuffers)
  *   ▼
  * Web Worker (scanic.worker.ts: scanic ML-first detection + warp)

@@ -24,3 +24,12 @@ serde_json = { version = "1" }
 # Readable Rust panic messages in the browser console (dev-critical: else
 # every glue/engine bug surfaces as bare `unreachable`). Tiny, no runtime.
 console_error_panic_hook = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-O3", "--enable-bulk-memory", "--enable-nontrapping-float-to-int"]

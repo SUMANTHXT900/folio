@@ -56,7 +56,11 @@ vi.mock('./imageImport', async (importOriginal) => ({
   validateImageDecodeBudget: vi.fn(async () => undefined),
   prepareImportFile: vi.fn(async (_file: File) => ({
     file: new File(['prepared-original'], 'prepared.jpg', { type: 'image/jpeg' }),
-    name: 'prepared.jpg', width: 640, height: 480, retainedOriginal: false, thumb: null,
+    name: 'prepared.jpg',
+    width: 640,
+    height: 480,
+    retainedOriginal: false,
+    thumb: null,
   })),
 }));
 
@@ -1794,7 +1798,7 @@ describe('camera-phase chrome (slim top bar)', () => {
     fireEvent.click(q('[data-scan-more]'));
     expect(screen.queryByLabelText('Toggle torch')).toBeNull();
     expect(screen.queryByText('Flash', { exact: true })).toBeNull();
-    // Flip + Mirror stay regardless of torch support.
+    // Flip + Mirror rows were retired in Wave 1 and remain absent.
     expect(screen.queryByText('Flip', { exact: true })).toBeNull();
     expect(screen.queryByText('Mirror', { exact: true })).toBeNull();
   });

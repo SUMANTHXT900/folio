@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo, memo, useCallback, useRef, type ReactNode } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import {
   ToolHeading,
   DropZone,
@@ -8,6 +8,7 @@ import {
   Spinner,
   Progress,
   ErrorBlock,
+  IntakeAlert,
 } from '../components/ui';
 import { smartOutputName } from '../components/downloadNaming';
 import { usePdfFiles } from '../hooks/usePdfFiles';
@@ -75,7 +76,7 @@ function TurnIcon({ dir }: { dir: 'left' | 'right' }) {
   );
 }
 
-/** Glass toolbar/action button, 44px target, cyan on hover. */
+/** Toolbar/action button, 44px target, cyan on hover. */
 const ActionChip = memo(function ActionChip({
   children,
   onClick,
@@ -92,7 +93,7 @@ const ActionChip = memo(function ActionChip({
   className?: string;
 }) {
   return (
-    <motion.button
+    <m.button
       type="button"
       onClick={onClick}
       disabled={disabled}
@@ -109,7 +110,7 @@ const ActionChip = memo(function ActionChip({
       }
     >
       {children}
-    </motion.button>
+    </m.button>
   );
 });
 
@@ -133,12 +134,12 @@ const RotateTile = memo(function RotateTile({
   // the generic Rotate buttons below read in context.
   const sideways = (((angle / 90) % 2) + 2) % 2 === 1;
   return (
-    <motion.div
+    <m.div
       role="group"
       aria-label={`Page ${idx + 1}${angle !== 0 ? `, rotated ${angle} degrees clockwise` : ''}`}
       whileHover={{ y: -4 }}
       transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-      className="group flex h-full flex-col justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.045] p-2 backdrop-blur-xl transition-colors hover:border-cyan-300/40 hover:bg-white/[0.07] sm:p-2.5"
+      className="group flex h-full flex-col justify-between gap-2 rounded-2xl border border-white/10 bg-zinc-950/75 p-2 transition-colors hover:border-cyan-300/40 hover:bg-white/[0.06] sm:p-2.5"
     >
       <div className="flex flex-1 items-center justify-center">
         <div
@@ -147,7 +148,7 @@ const RotateTile = memo(function RotateTile({
           }`}
         >
           {src ? (
-            <motion.img
+            <m.img
               src={src}
               alt={`Page ${idx + 1}`}
               loading="lazy"
@@ -162,20 +163,20 @@ const RotateTile = memo(function RotateTile({
             </span>
           )}
           {angle !== 0 && (
-            <motion.span
+            <m.span
               key={angle}
               initial={{ opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-              className="absolute right-1.5 top-1.5 rounded-full border border-cyan-300/40 bg-cyan-400/15 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-cyan-100 backdrop-blur-md"
+              className="absolute right-1.5 top-1.5 rounded-full border border-cyan-300/40 bg-zinc-950/85 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-cyan-100"
             >
               {angle}°
-            </motion.span>
+            </m.span>
           )}
         </div>
       </div>
       <div className="flex items-center justify-between gap-1">
-        <motion.button
+        <m.button
           onClick={() => onSpin(idx, -1)}
           disabled={disabled}
           whileHover={disabled ? undefined : { scale: 1.06, rotate: -8 }}
@@ -185,7 +186,7 @@ const RotateTile = memo(function RotateTile({
           aria-label={`Rotate left (page ${idx + 1})`}
         >
           <TurnIcon dir="left" />
-        </motion.button>
+        </m.button>
         <span
           className={
             'w-6 text-center font-mono text-xs tabular-nums ' +
@@ -194,7 +195,7 @@ const RotateTile = memo(function RotateTile({
         >
           {idx + 1}
         </span>
-        <motion.button
+        <m.button
           onClick={() => onSpin(idx, 1)}
           disabled={disabled}
           whileHover={disabled ? undefined : { scale: 1.06, rotate: 8 }}
@@ -204,9 +205,9 @@ const RotateTile = memo(function RotateTile({
           aria-label={`Rotate right (page ${idx + 1})`}
         >
           <TurnIcon dir="right" />
-        </motion.button>
+        </m.button>
       </div>
-    </motion.div>
+    </m.div>
   );
 });
 
@@ -452,11 +453,7 @@ export default function RotateTool() {
           Opening PDF…
         </p>
       )}
-      {filesError && (
-        <p role="alert" className="mt-4 text-sm text-red-400">
-          {filesError}
-        </p>
-      )}
+      {filesError && <IntakeAlert message={filesError} className="mt-4" />}
 
       {!file ? (
         <DropZone
@@ -489,7 +486,7 @@ export default function RotateTool() {
               }}
             />
           </div>
-          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.05] p-1.5 backdrop-blur-xl sm:gap-2.5 sm:p-2">
+          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-zinc-950/75 p-1.5 sm:gap-2.5 sm:p-2">
             <span className="hidden shrink-0 px-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-white/55 sm:inline">
               All pages
             </span>
@@ -522,7 +519,7 @@ export default function RotateTool() {
           </div>
 
           {allRot !== 0 && (
-            <motion.p
+            <m.p
               initial={{ opacity: 0, y: -4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={ENTER_SPRING}
@@ -530,7 +527,7 @@ export default function RotateTool() {
             >
               <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-cyan-300" />+{allRot * 90}°
               queued for every page. Apply all to preview it, or download straight away.
-            </motion.p>
+            </m.p>
           )}
 
           {loading && (
@@ -547,13 +544,23 @@ export default function RotateTool() {
               >
                 {visibleIndices.map((idx) => {
                   const angle = (rot[idx] || 0) * 90;
+                  const animateEnter = idx < PAGE_LIMIT;
                   return (
-                    <motion.div
+                    <m.div
                       key={idx}
                       data-thumb-page={idx + 1}
-                      initial={{ opacity: 0, y: 8 }}
+                      className={
+                        thumbs.length > 30
+                          ? '[content-visibility:auto] [contain-intrinsic-size:auto_220px]'
+                          : undefined
+                      }
+                      initial={animateEnter ? { opacity: 0, y: 8 } : false}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ ...ENTER_SPRING, delay: Math.min(idx * 0.03, 0.3) }}
+                      transition={
+                        animateEnter
+                          ? { ...ENTER_SPRING, delay: Math.min(idx * 0.03, 0.3) }
+                          : { duration: 0 }
+                      }
                     >
                       <RotateTile
                         src={thumbs[idx]}
@@ -562,7 +569,7 @@ export default function RotateTool() {
                         disabled={working}
                         onSpin={spinOne}
                       />
-                    </motion.div>
+                    </m.div>
                   );
                 })}
                 {hiddenCount > 0 && (

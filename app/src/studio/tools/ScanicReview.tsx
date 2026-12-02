@@ -615,29 +615,39 @@ export default function ScanicReview({
     const pointer = clientToImage(event.clientX, event.clientY);
     const handles = [
       ...(Object.keys(HANDLE_TO_CORNER) as HandleKey[]).map((key) => ({
-        kind: 'corner' as const, key, point: draft[HANDLE_TO_CORNER[key]],
+        kind: 'corner' as const,
+        key,
+        point: draft[HANDLE_TO_CORNER[key]],
       })),
       ...(Object.keys(EDGE_CORNERS) as MidEdge[]).map((key) => ({
-        kind: 'mid' as const, key, point: midPoint(key)!,
+        kind: 'mid' as const,
+        key,
+        point: midPoint(key)!,
       })),
     ];
     let handle = handles.find(({ key }) => key === initialKey)!;
-    const distance = (candidate: typeof handle) => Math.hypot(
-      pointer.x - candidate.point.x, pointer.y - candidate.point.y,
-    );
+    const distance = (candidate: typeof handle) =>
+      Math.hypot(pointer.x - candidate.point.x, pointer.y - candidate.point.y);
     // In overlapping 44px hit areas, the closest visible handle wins.
-    if (contentRect && distance(handle) * contentRect.width / safeW <= 32) {
+    if (contentRect && (distance(handle) * contentRect.width) / safeW <= 32) {
       for (const candidate of handles)
         if (distance(candidate) < distance(handle)) handle = candidate;
     }
     const { kind, key, point } = handle;
     pointerDrag.current = {
-      pointerId: event.pointerId, kind, key,
-      offsetX: point.x - pointer.x, offsetY: point.y - pointer.y,
+      pointerId: event.pointerId,
+      kind,
+      key,
+      offsetX: point.x - pointer.x,
+      offsetY: point.y - pointer.y,
     };
-    if (kind === 'mid') midDragRef.current = {
-      edge: key as MidEdge, startX: pointer.x, startY: pointer.y, snapshot: cloneCorners(draft),
-    };
+    if (kind === 'mid')
+      midDragRef.current = {
+        edge: key as MidEdge,
+        startX: pointer.x,
+        startY: pointer.y,
+        snapshot: cloneCorners(draft),
+      };
     setGrabbed({ kind, key });
     try {
       event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -798,7 +808,7 @@ export default function ScanicReview({
         (loupePX as number) * scaleX,
         (loupePY as number) * scaleY,
         LOUPE_SIZE,
-        LOUPE_ZOOM * (contentRect?.width ?? natW) / natW,
+        (LOUPE_ZOOM * (contentRect?.width ?? natW)) / natW,
       );
       try {
         const pixels = Math.round(LOUPE_SIZE * Math.min(3, window.devicePixelRatio || 1));
@@ -836,11 +846,11 @@ export default function ScanicReview({
           : ''}
       </span>
       <div className="flex items-center gap-2">
-        <p className="flex-1 text-sm font-medium text-white/80 dark:text-white">{pageLabel}</p>
+        <p className="flex-1 text-sm font-medium text-white">{pageLabel}</p>
         <p
           data-review-progress
           aria-label={progressLabel}
-          className="text-xs tabular-nums text-white/60 dark:text-white/60"
+          className="text-xs tabular-nums text-white/65"
         >
           {progressLabel}
         </p>
@@ -852,9 +862,13 @@ export default function ScanicReview({
         <fieldset className="flex items-center gap-2 text-sm">
           <legend className="sr-only">PDF page size</legend>
           {(['fit', 'standard'] as const).map((size) => (
-            <button key={size} type="button" aria-pressed={size === pageSize}
+            <button
+              key={size}
+              type="button"
+              aria-pressed={size === pageSize}
               onClick={() => onPageSizeChange(size)}
-              className="min-h-11 rounded-lg border border-white/20 px-4 aria-pressed:border-cyan-300 aria-pressed:text-cyan-200">
+              className="min-h-11 rounded-lg border border-white/20 px-4 aria-pressed:border-cyan-300 aria-pressed:text-cyan-200"
+            >
               {size === 'fit' ? 'Fit image' : 'A4'}
             </button>
           ))}
@@ -866,206 +880,202 @@ export default function ScanicReview({
         </p>
       ) : adjusting && draft !== null ? (
         <div className="bg-black/40 p-6">
-        <div
-          ref={heroRef}
-          data-crop-adjust
-          className="relative bg-ink-950"
-        >
-          <img
-            ref={photoImgRef}
-            src={photoUrl}
-            alt="Original photo with adjustable crop outline"
-            className="block max-h-[50dvh] w-full object-contain"
-            draggable={false}
-          />
-          {/* Gated on the measured content rect (L-25): no rect, no
+          <div ref={heroRef} data-crop-adjust className="relative bg-ink-950">
+            <img
+              ref={photoImgRef}
+              src={photoUrl}
+              alt="Original photo with adjustable crop outline"
+              className="block max-h-[50dvh] w-full object-contain"
+              draggable={false}
+            />
+            {/* Gated on the measured content rect (L-25): no rect, no
               overlay — the %-fallback is deleted, so handles can never sit
               on black-bar pixels. The hero photo still renders underneath,
               so measurement proceeds. */}
-          {contentRect !== null && (
-            <svg
-              viewBox={`0 0 ${safeW} ${safeH}`}
-              preserveAspectRatio="none"
-              aria-hidden={false}
-              aria-label="Adjustable crop outline"
-              style={overlaySvgStyle}
-              className="pointer-events-none absolute"
-            >
-              <path
-                d={
-                  `M0 0H${safeW}V${safeH}H0Z ` +
-                  `M${draft.topLeft.x} ${draft.topLeft.y}` +
-                  `L${draft.topRight.x} ${draft.topRight.y}` +
-                  `L${draft.bottomRight.x} ${draft.bottomRight.y}` +
-                  `L${draft.bottomLeft.x} ${draft.bottomLeft.y}Z`
-                }
-                fill="rgba(0, 0, 0, 0.55)"
-                fillRule="evenodd"
-              />
-              <polygon
-                points={quadPointsAttr(draft)}
-                fill="none"
-                stroke="black"
-                strokeWidth={4}
-                vectorEffect="non-scaling-stroke"
-              />
-              <polygon
-                points={quadPointsAttr(draft)}
-                fill="none"
-                stroke="white"
-                strokeWidth={2}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-                vectorEffect="non-scaling-stroke"
-              />
-            </svg>
-          )}
-          {contentRect !== null && (
-            <div className="absolute inset-0">
-              {(Object.keys(HANDLE_TO_CORNER) as HandleKey[]).map((key) => {
-                const corner = HANDLE_TO_CORNER[key];
-                const point = draft[corner];
-                const pctX = safeW > 0 ? Math.round((point.x / safeW) * 100) : 0;
-                const pctY = safeH > 0 ? Math.round((point.y / safeH) * 100) : 0;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    data-crop-handle={key}
-                    aria-label={`${CORNER_LABEL[corner]}, ${pctX} percent across, ${pctY} percent down. Use arrow keys to move.`}
-                    style={handlePosStyle(point.x, point.y)}
-                    className="absolute inline-flex h-11 w-11 min-h-[44px] min-w-[44px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-transparent text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
-                    onPointerDown={(e) => downOnHandle(e, key)}
-                    onPointerMove={moveHandle}
-                    onPointerUp={endHandle}
-                    onPointerCancel={endHandle}
-                    onLostPointerCapture={endHandle}
-                    onFocus={() => setFocusedHandle({ kind: 'corner', key })}
-                    onBlur={() =>
-                      setFocusedHandle((prev) =>
-                        prev !== null && prev.kind === 'corner' && prev.key === key ? null : prev,
-                      )
-                    }
-                    onKeyDown={(e) => {
-                      const delta = e.shiftKey ? 10 : 1;
-                      if (e.key === 'ArrowLeft') {
-                        e.preventDefault();
-                        stepCorner(key, -delta, 0);
-                      } else if (e.key === 'ArrowRight') {
-                        e.preventDefault();
-                        stepCorner(key, delta, 0);
-                      } else if (e.key === 'ArrowUp') {
-                        e.preventDefault();
-                        stepCorner(key, 0, -delta);
-                      } else if (e.key === 'ArrowDown') {
-                        e.preventDefault();
-                        stepCorner(key, 0, delta);
-                      } else if (e.key === 'Escape') {
-                        e.preventDefault();
-                        cancelAdjust();
+            {contentRect !== null && (
+              <svg
+                viewBox={`0 0 ${safeW} ${safeH}`}
+                preserveAspectRatio="none"
+                aria-hidden={false}
+                aria-label="Adjustable crop outline"
+                style={overlaySvgStyle}
+                className="pointer-events-none absolute"
+              >
+                <path
+                  d={
+                    `M0 0H${safeW}V${safeH}H0Z ` +
+                    `M${draft.topLeft.x} ${draft.topLeft.y}` +
+                    `L${draft.topRight.x} ${draft.topRight.y}` +
+                    `L${draft.bottomRight.x} ${draft.bottomRight.y}` +
+                    `L${draft.bottomLeft.x} ${draft.bottomLeft.y}Z`
+                  }
+                  fill="rgba(0, 0, 0, 0.55)"
+                  fillRule="evenodd"
+                />
+                <polygon
+                  points={quadPointsAttr(draft)}
+                  fill="none"
+                  stroke="black"
+                  strokeWidth={4}
+                  vectorEffect="non-scaling-stroke"
+                />
+                <polygon
+                  points={quadPointsAttr(draft)}
+                  fill="none"
+                  stroke="white"
+                  strokeWidth={2}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </svg>
+            )}
+            {contentRect !== null && (
+              <div className="absolute inset-0">
+                {(Object.keys(HANDLE_TO_CORNER) as HandleKey[]).map((key) => {
+                  const corner = HANDLE_TO_CORNER[key];
+                  const point = draft[corner];
+                  const pctX = safeW > 0 ? Math.round((point.x / safeW) * 100) : 0;
+                  const pctY = safeH > 0 ? Math.round((point.y / safeH) * 100) : 0;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      data-crop-handle={key}
+                      aria-label={`${CORNER_LABEL[corner]}, ${pctX} percent across, ${pctY} percent down. Use arrow keys to move.`}
+                      style={handlePosStyle(point.x, point.y)}
+                      className="absolute inline-flex h-11 w-11 min-h-[44px] min-w-[44px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-transparent text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
+                      onPointerDown={(e) => downOnHandle(e, key)}
+                      onPointerMove={moveHandle}
+                      onPointerUp={endHandle}
+                      onPointerCancel={endHandle}
+                      onLostPointerCapture={endHandle}
+                      onFocus={() => setFocusedHandle({ kind: 'corner', key })}
+                      onBlur={() =>
+                        setFocusedHandle((prev) =>
+                          prev !== null && prev.kind === 'corner' && prev.key === key ? null : prev,
+                        )
                       }
-                    }}
-                  >
-                    <span
-                      aria-hidden
-                      className="inline-flex items-center justify-center rounded-full border border-solid border-cyan-300/60 bg-white/[0.06] shadow-soft"
-                      style={{ width: handleVisual, height: handleVisual }}
+                      onKeyDown={(e) => {
+                        const delta = e.shiftKey ? 10 : 1;
+                        if (e.key === 'ArrowLeft') {
+                          e.preventDefault();
+                          stepCorner(key, -delta, 0);
+                        } else if (e.key === 'ArrowRight') {
+                          e.preventDefault();
+                          stepCorner(key, delta, 0);
+                        } else if (e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          stepCorner(key, 0, -delta);
+                        } else if (e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          stepCorner(key, 0, delta);
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          cancelAdjust();
+                        }
+                      }}
                     >
                       <span
                         aria-hidden
-                        className="rounded-full bg-cyan-300"
-                        style={{ width: handleDot, height: handleDot }}
-                      />
-                    </span>
-                  </button>
-                );
-              })}
-              {MID_EDGES.map((edge) => {
-                const mid = midPoint(edge);
-                if (mid === null) return null;
-                const pctX = safeW > 0 ? Math.round((mid.x / safeW) * 100) : 0;
-                const pctY = safeH > 0 ? Math.round((mid.y / safeH) * 100) : 0;
-                return (
-                  <button
-                    key={`mid-${edge}`}
-                    type="button"
-                    data-crop-handle-mid={edge}
-                    aria-label={`${MID_LABEL[edge]}, ${pctX} percent across, ${pctY} percent down. Use arrow keys to move.`}
-                    style={handlePosStyle(mid.x, mid.y)}
-                    className="absolute inline-flex h-11 w-11 min-h-[44px] min-w-[44px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md bg-transparent text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
-                    onPointerDown={(e) => downOnHandle(e, edge)}
-                    onPointerMove={moveHandle}
-                    onPointerUp={endHandle}
-                    onPointerCancel={endHandle}
-                    onLostPointerCapture={endHandle}
-                    onFocus={() => setFocusedHandle({ kind: 'mid', key: edge })}
-                    onBlur={() =>
-                      setFocusedHandle((prev) =>
-                        prev !== null && prev.kind === 'mid' && prev.key === edge ? null : prev,
-                      )
-                    }
-                    onKeyDown={(e) => {
-                      const delta = e.shiftKey ? 10 : 1;
-                      if (e.key === 'ArrowLeft') {
-                        e.preventDefault();
-                        stepMid(edge, -delta, 0);
-                      } else if (e.key === 'ArrowRight') {
-                        e.preventDefault();
-                        stepMid(edge, delta, 0);
-                      } else if (e.key === 'ArrowUp') {
-                        e.preventDefault();
-                        stepMid(edge, 0, -delta);
-                      } else if (e.key === 'ArrowDown') {
-                        e.preventDefault();
-                        stepMid(edge, 0, delta);
-                      } else if (e.key === 'Escape') {
-                        e.preventDefault();
-                        cancelAdjust();
+                        className="inline-flex items-center justify-center rounded-full border border-solid border-cyan-300/60 bg-white/[0.06] shadow-soft"
+                        style={{ width: handleVisual, height: handleVisual }}
+                      >
+                        <span
+                          aria-hidden
+                          className="rounded-full bg-cyan-300"
+                          style={{ width: handleDot, height: handleDot }}
+                        />
+                      </span>
+                    </button>
+                  );
+                })}
+                {MID_EDGES.map((edge) => {
+                  const mid = midPoint(edge);
+                  if (mid === null) return null;
+                  const pctX = safeW > 0 ? Math.round((mid.x / safeW) * 100) : 0;
+                  const pctY = safeH > 0 ? Math.round((mid.y / safeH) * 100) : 0;
+                  return (
+                    <button
+                      key={`mid-${edge}`}
+                      type="button"
+                      data-crop-handle-mid={edge}
+                      aria-label={`${MID_LABEL[edge]}, ${pctX} percent across, ${pctY} percent down. Use arrow keys to move.`}
+                      style={handlePosStyle(mid.x, mid.y)}
+                      className="absolute inline-flex h-11 w-11 min-h-[44px] min-w-[44px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md bg-transparent text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
+                      onPointerDown={(e) => downOnHandle(e, edge)}
+                      onPointerMove={moveHandle}
+                      onPointerUp={endHandle}
+                      onPointerCancel={endHandle}
+                      onLostPointerCapture={endHandle}
+                      onFocus={() => setFocusedHandle({ kind: 'mid', key: edge })}
+                      onBlur={() =>
+                        setFocusedHandle((prev) =>
+                          prev !== null && prev.kind === 'mid' && prev.key === edge ? null : prev,
+                        )
                       }
-                    }}
-                  >
-                    <span
-                      aria-hidden
-                      className="inline-flex items-center justify-center rounded-full border border-solid border-cyan-300/60 bg-white/[0.06] shadow-soft"
-                      style={{ width: handleVisual, height: handleVisual }}
+                      onKeyDown={(e) => {
+                        const delta = e.shiftKey ? 10 : 1;
+                        if (e.key === 'ArrowLeft') {
+                          e.preventDefault();
+                          stepMid(edge, -delta, 0);
+                        } else if (e.key === 'ArrowRight') {
+                          e.preventDefault();
+                          stepMid(edge, delta, 0);
+                        } else if (e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          stepMid(edge, 0, -delta);
+                        } else if (e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          stepMid(edge, 0, delta);
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          cancelAdjust();
+                        }
+                      }}
                     >
                       <span
                         aria-hidden
-                        className="rounded-full bg-cyan-300"
-                        style={{ width: handleDot, height: handleDot }}
-                      />
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          {loupeBox !== null && loupeImagePoint !== null && (
-            <div
-              data-loupe
-              aria-hidden="true"
-              className="pointer-events-none absolute z-10 overflow-hidden rounded-full border-2 border-cyan-300/60 bg-ink-950 shadow-soft"
-              style={{
-                left: loupeBox.left,
-                top: loupeBox.top,
-                width: LOUPE_SIZE,
-                height: LOUPE_SIZE,
-              }}
-            >
-              <canvas
-                ref={loupeCanvasRef}
-                width={LOUPE_SIZE}
-                height={LOUPE_SIZE}
-                className="block h-full w-full rounded-full"
-              />
-              <div data-loupe-crosshair className="pointer-events-none absolute inset-0">
-                <div className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-cyan-300/90" />
-                <div className="absolute left-0 top-1/2 h-px w-full -translate-y-1/2 bg-cyan-300/90" />
-                <div className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-300" />
+                        className="inline-flex items-center justify-center rounded-full border border-solid border-cyan-300/60 bg-white/[0.06] shadow-soft"
+                        style={{ width: handleVisual, height: handleVisual }}
+                      >
+                        <span
+                          aria-hidden
+                          className="rounded-full bg-cyan-300"
+                          style={{ width: handleDot, height: handleDot }}
+                        />
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-            </div>
-          )}
-        </div>
+            )}
+            {loupeBox !== null && loupeImagePoint !== null && (
+              <div
+                data-loupe
+                aria-hidden="true"
+                className="pointer-events-none absolute z-10 overflow-hidden rounded-full border-2 border-cyan-300/60 bg-ink-950 shadow-soft"
+                style={{
+                  left: loupeBox.left,
+                  top: loupeBox.top,
+                  width: LOUPE_SIZE,
+                  height: LOUPE_SIZE,
+                }}
+              >
+                <canvas
+                  ref={loupeCanvasRef}
+                  width={LOUPE_SIZE}
+                  height={LOUPE_SIZE}
+                  className="block h-full w-full rounded-full"
+                />
+                <div data-loupe-crosshair className="pointer-events-none absolute inset-0">
+                  <div className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-cyan-300/90" />
+                  <div className="absolute left-0 top-1/2 h-px w-full -translate-y-1/2 bg-cyan-300/90" />
+                  <div className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-300" />
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       ) : preparedPage && !detecting ? (
         <OutputPage image={preparedPage} size={pageSize} />
@@ -1143,7 +1153,8 @@ export default function ScanicReview({
           )}
         </div>
       )}
-      {!invalid && !adjusting &&
+      {!invalid &&
+        !adjusting &&
         (detecting || verdict === 'original' || corners === null || warpedUrl === null) && (
           <p
             data-crop-status
@@ -1152,7 +1163,7 @@ export default function ScanicReview({
                 ? 'status'
                 : undefined
             }
-            className="text-xs font-medium text-white/60 dark:text-white/60"
+            className="text-xs font-medium text-white/65"
           >
             {detecting
               ? 'Detecting crop…'
@@ -1165,10 +1176,10 @@ export default function ScanicReview({
                     : 'Processing auto-crop…'}
           </p>
         )}
-      {!invalid && note !== null && <p className="text-xs text-white/60 dark:text-white/60">{note}</p>}
+      {!invalid && note !== null && <p className="text-xs text-white/65">{note}</p>}
 
       {adjusting && (
-        <p className="text-xs text-white/60 dark:text-white/60">
+        <p className="text-xs text-white/65">
           Drag a handle or focus one and use the arrow keys (Shift for larger steps). Escape
           cancels.
         </p>
@@ -1180,7 +1191,7 @@ export default function ScanicReview({
             type="button"
             onClick={applyDraft}
             disabled={degenerateDims}
-            className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-white/[0.08] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-white/[0.06] disabled:opacity-40 dark:bg-white dark:text-ink-950 dark:hover:bg-white/10"
+            className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-cyan-300 px-5 py-2.5 text-sm font-semibold text-ink-950 transition-colors hover:bg-cyan-200 disabled:opacity-40"
           >
             Apply
           </button>
@@ -1191,7 +1202,7 @@ export default function ScanicReview({
               type="button"
               onClick={applyDraft}
               disabled={degenerateDims}
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl bg-white/[0.08] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-white/[0.06] disabled:opacity-40 dark:bg-white dark:text-ink-950 dark:hover:bg-white/10"
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl bg-cyan-300 px-5 py-2.5 text-sm font-semibold text-ink-950 transition-colors hover:bg-cyan-200 disabled:opacity-40"
             >
               Apply
             </button>
@@ -1213,7 +1224,7 @@ export default function ScanicReview({
                 cancelAdjust();
                 onNextPage?.();
               }}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-white/15 px-4 py-2.5 text-sm font-medium text-white/80 transition-colors hover:bg-white/10 dark:border-white/10 dark:text-white dark:hover:bg-white/10"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-white/15 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-white/10"
             >
               Next page
             </button>
@@ -1223,7 +1234,7 @@ export default function ScanicReview({
           <button
             type="button"
             onClick={cancelAdjust}
-            className="min-h-[44px] w-full text-sm font-medium text-white/80 dark:text-white"
+            className="min-h-[44px] w-full text-sm font-medium text-white"
           >
             Cancel
           </button>
@@ -1239,7 +1250,7 @@ export default function ScanicReview({
               aria-label="Adjust corners"
               disabled={verdictDisabled || degenerateDims}
               onClick={enterAdjust}
-              className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white/80 transition-colors hover:border-cyan-300/40 hover:bg-white/10 disabled:opacity-40 dark:border-white/10 dark:text-white dark:hover:bg-white/10"
+              className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white transition-colors hover:border-cyan-300/40 hover:bg-white/10 disabled:opacity-40"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -1267,7 +1278,7 @@ export default function ScanicReview({
               onClick={() => {
                 if (corners !== null) setDraft(cloneCorners(corners));
               }}
-              className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white/80 transition-colors hover:border-cyan-300/40 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:text-white dark:hover:bg-white/10"
+              className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white transition-colors hover:border-cyan-300/40 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -1291,7 +1302,7 @@ export default function ScanicReview({
             data-redetect
             disabled={redetecting || adjusting}
             onClick={redetect}
-            className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white/80 transition-colors hover:border-cyan-300/40 hover:bg-white/10 disabled:cursor-wait disabled:opacity-40 dark:border-white/10 dark:text-white dark:hover:bg-white/10"
+            className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white transition-colors hover:border-cyan-300/40 hover:bg-white/10 disabled:cursor-wait disabled:opacity-40"
           >
             <svg
               viewBox="0 0 24 24"
@@ -1313,7 +1324,7 @@ export default function ScanicReview({
             aria-label={verdict === 'original' ? 'Use auto-crop' : 'Use original'}
             disabled={verdictDisabled || adjusting}
             onClick={chooseOriginal}
-            className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white/80 transition-colors hover:border-cyan-300/40 hover:bg-white/10 disabled:opacity-40 dark:border-white/10 dark:text-white dark:hover:bg-white/10"
+            className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white transition-colors hover:border-cyan-300/40 hover:bg-white/10 disabled:opacity-40"
           >
             <svg
               viewBox="0 0 24 24"
@@ -1362,23 +1373,37 @@ export default function ScanicReview({
   );
 }
 
-function OutputPage({ image, size }: {
+function OutputPage({
+  image,
+  size,
+}: {
   image: NonNullable<ScanicReviewProps['preparedPage']>;
   size: ScanPageSize;
 }) {
   const page = scanPageLayout(image.width, image.height, size, image.dpi);
   return (
     <div data-crop-result className="grid place-items-center bg-neutral-800 p-4">
-      <div data-output-page={size} className="relative max-w-full bg-white outline outline-1 outline-white/50"
-        style={{ width: `min(100%, ${45 * page.width / page.height}dvh)`, aspectRatio: `${page.width} / ${page.height}` }}>
-        <img data-crop-result-img src={image.url} alt="PDF page preview" draggable={false}
+      <div
+        data-output-page={size}
+        className="relative max-w-full bg-white outline outline-1 outline-white/50"
+        style={{
+          width: `min(100%, ${(45 * page.width) / page.height}dvh)`,
+          aspectRatio: `${page.width} / ${page.height}`,
+        }}
+      >
+        <img
+          data-crop-result-img
+          src={image.url}
+          alt="PDF page preview"
+          draggable={false}
           className="absolute block"
           style={{
-            left: `${100 * page.x / page.width}%`,
-            top: `${100 * page.y / page.height}%`,
-            width: `${100 * page.imageWidth / page.width}%`,
-            height: `${100 * page.imageHeight / page.height}%`,
-          }} />
+            left: `${(100 * page.x) / page.width}%`,
+            top: `${(100 * page.y) / page.height}%`,
+            width: `${(100 * page.imageWidth) / page.width}%`,
+            height: `${(100 * page.imageHeight) / page.height}%`,
+          }}
+        />
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { ToolHeading, DropZone, FileChip } from '../components/ui';
 import { usePdfFiles } from '../hooks/usePdfFiles';
 
@@ -15,9 +15,9 @@ const LEVELS = [
    soft shadow; no paper/ink surfaces and no accent fill — Compress is
    reserved, so it must never look actionable. */
 const PANEL =
-  'relative overflow-hidden rounded-2xl border border-white/[0.12] bg-white/[0.06] backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.32)]';
+  'relative overflow-hidden rounded-2xl border border-white/[0.12] bg-zinc-950/75 shadow-[0_8px_32px_rgba(0,0,0,0.32)]';
 
-const SECTION_LABEL = 'text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55';
+const SECTION_LABEL = 'text-[11px] font-semibold uppercase tracking-[0.16em] text-white/70';
 
 /**
  * Compress tool (Phase 2 placeholder — §37).
@@ -62,7 +62,7 @@ export default function CompressTool() {
 
           {/* Reserved notice: says what this screen is and why nothing moves.
               No accent, no hover — a disabled surface should never invite a tap. */}
-          <motion.section
+          <m.section
             aria-labelledby="compress-reserved-heading"
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
@@ -84,19 +84,19 @@ export default function CompressTool() {
                   >
                     Nothing to run yet
                   </h2>
-                  <span className="inline-flex items-center rounded-full border border-white/10 bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-white/55">
+                  <span className="inline-flex items-center rounded-full border border-white/15 bg-white/[0.08] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-white/70">
                     Soon
                   </span>
                 </div>
-                <p className="mt-1 text-xs leading-relaxed text-white/55">
+                <p className="mt-1 text-xs leading-relaxed text-white/65">
                   Compress is reserved for a future update. This screen shows the planned controls
                   only — no file is being shrunk and no bytes are being written.
                 </p>
               </div>
             </div>
-          </motion.section>
+          </m.section>
 
-          <motion.section
+          <m.section
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.06 }}
@@ -106,14 +106,14 @@ export default function CompressTool() {
               <p id="compress-level-heading" className={SECTION_LABEL}>
                 Compression level
               </p>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-white/55">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-white/70">
                 <LockIcon size={10} /> Locked
               </span>
             </div>
             {/* Levels are preview-only while Compress is reserved: every
                 option is disabled with its reason, so picking one can never
                 pretend to change the (non-existent) output. */}
-            <p id="compress-level-note" className="mb-3 text-xs leading-relaxed text-white/55">
+            <p id="compress-level-note" className="mb-3 text-xs leading-relaxed text-white/65">
               Not available yet — these options do nothing until Compress ships.
             </p>
             <div
@@ -130,11 +130,11 @@ export default function CompressTool() {
                   disabled
                   title="Not available yet — selection does nothing"
                   aria-describedby="compress-level-note"
-                  className="flex min-h-[56px] w-full cursor-not-allowed items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left opacity-60"
+                  className="flex min-h-[56px] w-full cursor-not-allowed items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left"
                 >
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-white/80">{lv.label}</span>
-                    <span className="block text-xs text-white/55">{lv.hint}</span>
+                    <span className="block text-xs text-white/65">{lv.hint}</span>
                   </span>
                   <span
                     aria-hidden
@@ -143,9 +143,9 @@ export default function CompressTool() {
                 </button>
               ))}
             </div>
-          </motion.section>
+          </m.section>
 
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.12 }}
@@ -154,15 +154,15 @@ export default function CompressTool() {
             <button
               type="button"
               disabled
-              className="flex min-h-[44px] w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-dashed border-white/15 bg-white/[0.03] px-5 py-2.5 text-sm font-medium text-white/35"
+              className="flex min-h-[44px] w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-dashed border-white/20 bg-white/[0.04] px-5 py-2.5 text-sm font-medium text-white/65"
             >
               <LockIcon size={14} />
               Compress
             </button>
-            <p className="text-center text-xs text-white/55">
+            <p className="text-center text-xs text-white/65">
               Not available yet. This action stays disabled rather than pretending to work.
             </p>
-          </motion.div>
+          </m.div>
         </div>
       )}
     </div>

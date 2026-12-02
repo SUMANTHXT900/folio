@@ -28,22 +28,24 @@ vi.mock('./ScanicCapture', () => ({
     onPageSizeChange: (size: 'standard') => void;
   }) => (
     <>
-    <button type="button" onClick={() => onPageSizeChange('standard')}>Preview A4</button>
-    <button
-      type="button"
-      onClick={() =>
-        void onCommit([
-          {
-            file: new File(['scan-bytes'], 'scan-001.jpg', { type: 'image/jpeg' }),
-            name: 'scan-001.jpg',
-            width: 640,
-            height: 480,
-          },
-        ])
-      }
-    >
-      Commit scan
-    </button>
+      <button type="button" onClick={() => onPageSizeChange('standard')}>
+        Preview A4
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          void onCommit([
+            {
+              file: new File(['scan-bytes'], 'scan-001.jpg', { type: 'image/jpeg' }),
+              name: 'scan-001.jpg',
+              width: 640,
+              height: 480,
+            },
+          ])
+        }
+      >
+        Commit scan
+      </button>
     </>
   ),
 }));
@@ -74,7 +76,9 @@ afterEach(() => {
 
 describe('camera commit to build', () => {
   it('keeps review available if appending the prepared batch fails', async () => {
-    const append = vi.fn(() => { throw new Error('Unable to open preview'); });
+    const append = vi.fn(() => {
+      throw new Error('Unable to open preview');
+    });
     useImagePagesMock.mockReturnValue({
       pages: [],
       addFiles: vi.fn(),
@@ -91,7 +95,7 @@ describe('camera commit to build', () => {
 
     render(<ImagesTool />);
     fireEvent.click(screen.getByRole('button', { name: /Scan/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Commit scan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Commit scan' }));
 
     await screen.findByText('Unable to open preview');
     expect(screen.getByRole('button', { name: 'Commit scan' })).toBeTruthy();
@@ -141,7 +145,7 @@ describe('camera commit to build', () => {
     render(<ImagesTool />);
     // No camera needed: the scanner is stubbed to one explicit commit.
     fireEvent.click(screen.getByRole('button', { name: /Scan/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Preview A4' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview A4' }));
     fireEvent.click(screen.getByRole('button', { name: 'Commit scan' }));
 
     expect(importFiles).not.toHaveBeenCalled();

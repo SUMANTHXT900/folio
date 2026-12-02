@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { installPrompt, usePwaInstall } from '../pwa/usePwaInstall';
 
 const ease = [0.22, 1, 0.36, 1] as const;
@@ -39,13 +39,13 @@ export default function InstallCard() {
   const busy = state.busy;
 
   return (
-    <motion.section
+    <m.section
       id="install-app"
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, ease }}
       aria-label="Install app"
-      className="relative mb-5 scroll-mt-24 overflow-hidden rounded-3xl border border-white/12 bg-white/[0.06] p-5 shadow-[0_8px_32px_-12px_rgba(0,0,0,0.55)] backdrop-blur-2xl sm:p-6"
+      className="relative mb-5 scroll-mt-24 overflow-hidden rounded-3xl border border-white/12 bg-zinc-950/75 p-5 shadow-[0_8px_32px_-12px_rgba(0,0,0,0.55)] sm:p-6"
     >
       <div className="flex flex-wrap items-start gap-3">
         <span
@@ -106,13 +106,13 @@ export default function InstallCard() {
             // beforeinstallprompt on the first prompt() and never re-fires
             // it in the same visit, so there is no in-place retry here —
             // the browser menu path below is the honest fallback.
-            <p className="mt-1 font-mono text-xs text-white/50">
+            <p className="mt-1 font-mono text-xs text-white/65">
               Install prompt dismissed — install anytime from your browser menu.
             </p>
           )}
         </div>
         {!state.installed && state.canPrompt && (
-          <motion.button
+          <m.button
             type="button"
             onClick={() => void installPrompt.promptInstall()}
             disabled={busy}
@@ -123,7 +123,7 @@ export default function InstallCard() {
           >
             <InstallIcon />
             {busy ? 'Installing…' : 'Install app'}
-          </motion.button>
+          </m.button>
         )}
       </div>
 
@@ -139,6 +139,6 @@ export default function InstallCard() {
           Open your browser menu and choose Install, Install app, or Add to Home Screen.
         </p>
       )}
-    </motion.section>
+    </m.section>
   );
 }
