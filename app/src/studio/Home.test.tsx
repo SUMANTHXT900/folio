@@ -16,17 +16,12 @@ afterEach(() => {
 });
 
 describe('Home network honesty', () => {
-  it('never claims zero servers / nothing uploaded', () => {
+  it('states the docs-accurate guarantee without claiming zero servers', () => {
     render(<Home />);
     const text = document.body.textContent ?? '';
     expect(text).not.toMatch(/servers touched/i);
     expect(text).not.toMatch(/nothing is uploaded/i);
     expect(text).not.toMatch(/never touch(es)? a server/i);
-  });
-
-  it('states the docs-accurate guarantee with the network nuance', () => {
-    render(<Home />);
-    const text = document.body.textContent ?? '';
     expect(text).toMatch(/never leave your device/i);
     expect(text).toMatch(/cookieless visit counting use the network/i);
   });

@@ -14,9 +14,9 @@
 
 <p align="center">
   <a href="https://folio-pdf.pages.dev/" target="_blank" rel="noopener">
-    <img src="https://img.shields.io/badge/Open-folio--pdf.pages.dev-d9902d?style=for-the-badge&logo=cloudflare&logoColor=white" alt="Open Folio" />
+    <img src="https://img.shields.io/badge/Open-folio--pdf.pages.dev-0891b2?style=for-the-badge&logo=cloudflare&logoColor=white" alt="Open Folio" />
   </a>
-  <img src="https://img.shields.io/badge/version-1.12.13-d9902d?style=for-the-badge" alt="Version" />
+  <img src="https://img.shields.io/badge/version-1.12.14-0891b2?style=for-the-badge" alt="Version" />
   <img src="https://img.shields.io/badge/engine-Rust%20WASM-b7410e?style=for-the-badge" alt="Engine" />
   <img src="https://img.shields.io/badge/privacy-no%20uploads-16a34a?style=for-the-badge" alt="Privacy" />
 </p>
@@ -46,7 +46,7 @@ Folio processes documents locally in your browser. The Progressive Web App works
 
 > **Document scanning runs on [scanic](https://github.com/marquaye/scanic) (MIT © marquaye), fully on-device.** ML crop detection runs in workers during review. A miss keeps the full frame. Adjust corners with touch or keyboard controls and a magnifier, then build the PDF in one action. Fast live capture saves the complete video frame at JPEG quality 0.95. Supported hardware zoom, exposure and autofocus controls sit beside the shutter. Refresh the camera list or use the native phone-camera input to reach camera features your browser does not expose.
 >
-> The About page shows a dev-channel card on dev builds only (never on production) with the version, build time (12-hour clock), and per-wave notes — so it answers "did the update land". Update notes are deliberately short: the current release and the one before it, side by side (`v1.12.10`), with the full changelog one link away instead of every older version unfolded on the page.
+> The About page shows a dev-channel card on dev builds only (never on production) with the version, build time (12-hour clock), and per-wave notes — so it answers "did the update land". Update notes are deliberately short: the current release and the one before it, side by side, with the full changelog one link away instead of every older version unfolded on the page.
 
 Every completed file gets a smart name derived from your inputs (or your own custom name) before it downloads. Every tool reports real engine progress, honest cancellation, completion time, and output sizes.
 

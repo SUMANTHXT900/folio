@@ -145,9 +145,11 @@ async function injectAndReview(...files: File[]) {
     expect(bar?.getAttribute('data-build-state')).toBe('ready');
   };
   await waitFor(barReady);
-  // Eager warps start in an effect after the first ready render; give them a
-  // tick, then require the gate to be stable before handing control back.
-  await new Promise((resolve) => setTimeout(resolve, 25));
+  // Eager warps start in an effect after the first ready render; flush microtasks
+  // and re-check the gate without artificial wall-clock sleep.
+  await act(async () => {
+    await Promise.resolve();
+  });
   await waitFor(barReady);
 }
 
@@ -224,7 +226,7 @@ beforeEach(() => {
       onload: (() => void) | null = null;
       onerror: (() => void) | null = null;
       set src(_value: string) {
-        setTimeout(() => this.onload?.(), 0);
+        queueMicrotask(() => this.onload?.());
       }
     },
   );
@@ -634,7 +636,9 @@ describe('eager warp', () => {
     await findQ('[data-crop-result-img]');
     await waitFor(() => expect(mockWarpExtract).toHaveBeenCalled());
     const calls = mockWarpExtract.mock.calls.length;
-    await new Promise((r) => setTimeout(r, 200));
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(mockWarpExtract.mock.calls.length).toBe(calls);
   });
 });
@@ -859,11 +863,28 @@ describe('eager warp paging (no stranded victim)', () => {
       expect((document.querySelector('[data-redetect]') as HTMLButtonElement).disabled).toBe(false);
     });
     const before = mockDetect.mock.calls.length;
+    let resolveSecondDetect: ((v: unknown) => void) | null = null;
+    mockDetect.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSecondDetect = resolve;
+        }),
+    );
     const readyBtn = document.querySelector('[data-redetect]') as HTMLButtonElement;
     fireEvent.click(readyBtn);
     fireEvent.click(readyBtn);
     await waitFor(() => expect(mockDetect.mock.calls.length).toBe(before + 1));
-    await new Promise((r) => setTimeout(r, 100));
+    await act(async () => {
+      resolveSecondDetect?.({
+        success: true,
+        corners: detectedCorners(),
+        confidence: 0.9,
+        detector: 'ml',
+      });
+    });
+    await waitFor(() =>
+      expect((document.querySelector('[data-redetect]') as HTMLButtonElement).disabled).toBe(false),
+    );
     expect(mockDetect.mock.calls.length).toBe(before + 1);
   });
 
@@ -881,6 +902,22 @@ describe('eager warp paging (no stranded victim)', () => {
     unmount();
     expect(stop).toHaveBeenCalled();
     expect(video.srcObject).toBeNull();
+  });
+
+  it('releases active camera tracks on iOS pagehide and resumes on pageshow', async () => {
+    const { stop } = mockLiveCamera();
+    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
+    await findQ('[data-scan-capture]');
+    const video = document.querySelector(
+      'video[aria-label="Camera preview"]',
+    ) as HTMLVideoElement | null;
+    if (!video) throw new Error('missing preview video');
+    expect(video.srcObject).not.toBeNull();
+    fireEvent(window, new Event('pagehide'));
+    expect(stop).toHaveBeenCalled();
+    await waitFor(() => expect(video.srcObject).toBeNull());
+    fireEvent(window, new Event('pageshow'));
+    await waitFor(() => expect(video.srcObject).not.toBeNull());
   });
 });
 
@@ -1021,8 +1058,9 @@ describe('capture mode + gallery cluster', () => {
     expect(auto.getAttribute('aria-pressed')).toBe('true');
     expect(manual.getAttribute('aria-pressed')).toBe('false');
     // jsdom has no readable preview frames — nothing may self-queue.
-    // Short settle only: the tick loop never produces frames here.
-    await new Promise((r) => setTimeout(r, 100));
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(document.querySelector('[data-review-cta]')).toBeNull();
     fireEvent.click(manual);
     expect(manual.getAttribute('aria-pressed')).toBe('true');
@@ -1080,22 +1118,14 @@ describe('deferred review drain', () => {
     HTMLCanvasElement.prototype.toBlob = function (cb: (b: Blob | null) => void) {
       cb(new Blob(['jpeg-bytes'], { type: 'image/jpeg' }));
     };
-    // Slow the worker just enough that the preparing overlay is observable:
-    // the drain itself is fully async (decode + detect per entry).
+    // Defer the worker resolves via controlled promises so the preparing
+    // banner and unlocked review controls are deterministically observable.
+    const pendingDetects: Array<(value: unknown) => void> = [];
     mockDetect.mockImplementation(
       () =>
-        new Promise((resolve) =>
-          setTimeout(
-            () =>
-              resolve({
-                success: true,
-                corners: detectedCorners(),
-                confidence: 0.9,
-                detector: 'ml',
-              }),
-            150,
-          ),
-        ),
+        new Promise((resolve) => {
+          pendingDetects.push(resolve);
+        }),
     );
     render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
     injectFiles(photo('a.jpg', [1, 2]), photo('b.jpg', [3, 4]));
@@ -1118,8 +1148,30 @@ describe('deferred review drain', () => {
     for (const thumb of Array.from(document.querySelectorAll('[data-film-thumb]'))) {
       expect((thumb as HTMLButtonElement).disabled).toBe(false);
     }
-    // …then every page settles ready through the ML detector, once each.
-    await waitForPrepared();
+    await waitFor(() => expect(pendingDetects.length).toBeGreaterThanOrEqual(1));
+    await act(async () => {
+      while (pendingDetects.length > 0) {
+        pendingDetects.shift()?.({
+          success: true,
+          corners: detectedCorners(),
+          confidence: 0.9,
+          detector: 'ml',
+        });
+      }
+      await Promise.resolve();
+    });
+    // Resolve any remaining queued lane detections once spawned.
+    await waitFor(async () => {
+      while (pendingDetects.length > 0) {
+        pendingDetects.shift()?.({
+          success: true,
+          corners: detectedCorners(),
+          confidence: 0.9,
+          detector: 'ml',
+        });
+      }
+      expect(document.querySelector('[data-review-preparing]')).toBeNull();
+    });
     expect(mockDetect).toHaveBeenCalledTimes(2);
     for (const call of mockDetect.mock.calls) {
       expect(call[1]).toBe('ml');

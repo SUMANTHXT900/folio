@@ -146,7 +146,11 @@ function solveUnitSquareToQuad(corners: ScanicCorners): Float64Array {
  * Throws when the corners fail [`validateScanicCorners`] or resolve to a
  * degenerate transform.
  */
-export function warpImageData(image: ImageData, corners: ScanicCorners, maxOutputEdge = Infinity): ImageData {
+export function warpImageData(
+  image: ImageData,
+  corners: ScanicCorners,
+  maxOutputEdge = Infinity,
+): ImageData {
   const cornersError = validateScanicCorners(corners);
   if (cornersError !== null) {
     throw new Error(`warp rejected: ${cornersError}`);

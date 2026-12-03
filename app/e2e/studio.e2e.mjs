@@ -29,6 +29,7 @@ function flag(name, fallback) {
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
 }
 const DEV_URL = flag('--dev', 'http://localhost:5199');
+const DEV_ORIGIN = new URL(DEV_URL).origin;
 const CHROME = resolveChromePath();
 
 // Security: `--no-sandbox` disables the Chrome sandbox — a compromised
@@ -59,6 +60,7 @@ const RICH_6 = writeSyntheticPdf({
 
 const results = [];
 const skipped = [];
+const allFailedRequests = [];
 let lastCheckAt = Date.now();
 function check(name, ok, details) {
   const now = Date.now();
@@ -197,17 +199,31 @@ async function newPage(browser) {
   await installDownloadCapture(page);
   const consoleErrors = [];
   const failedRequests = [];
+  const isIgnoredNoise = (url) =>
+    url.includes('favicon') ||
+    url.includes('/cdn-cgi/rum') ||
+    url.includes('cloudflareinsights.com');
   page.on('console', (msg) => {
     if (msg.type() === 'error') {
       const text = msg.text();
-      if (text.includes('favicon')) return;
-      if (/Failed to load resource.*404/.test(text)) return;
+      if (isIgnoredNoise(text)) return;
       consoleErrors.push(text.slice(0, 200));
     }
   });
+  page.on('response', (res) => {
+    const url = res.url();
+    if (res.status() >= 400 && url.startsWith(DEV_ORIGIN) && !isIgnoredNoise(url)) {
+      const entry = `HTTP ${res.status()} ${url}`;
+      failedRequests.push(entry);
+      allFailedRequests.push(entry);
+    }
+  });
   page.on('requestfailed', (req) => {
-    if (!req.url().includes('favicon')) {
-      failedRequests.push(`${req.url()} :: ${req.failure()?.errorText ?? 'failed'}`);
+    const url = req.url();
+    if (!isIgnoredNoise(url)) {
+      const entry = `${url} :: ${req.failure()?.errorText ?? 'failed'}`;
+      failedRequests.push(entry);
+      allFailedRequests.push(entry);
     }
   });
   page.on('pageerror', (err) => consoleErrors.push(`pageerror: ${String(err).slice(0, 200)}`));
@@ -4285,6 +4301,12 @@ async function main() {
       console.log(`[section-errors] ${consoleErrors.join(' | ').slice(0, 500)}`);
     await page.close();
   }
+
+  check(
+    'zero unexpected same-origin HTTP/request errors',
+    allFailedRequests.length === 0,
+    allFailedRequests.slice(0, 3).join(' | '),
+  );
 
   await browser.close();
   const failed = results.filter((r) => !r.ok);

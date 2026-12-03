@@ -18,6 +18,9 @@ export interface UpdateSnapshot {
   updatedFrom?: string | null;
   offlineReady?: boolean;
 }
+export const isFolioCacheKey = (key: string): boolean =>
+  key.startsWith('workbox-') || key.startsWith('folio-');
+
 export interface UpdateEnv {
   hostname: string;
   secureContext: boolean;
@@ -192,7 +195,9 @@ export async function defaultRegister(hooks: RegistrarHooks): Promise<Registrar>
         } catch {
           keys = [];
         }
-        await Promise.all(keys.map((key) => caches.delete(key).catch(() => false)));
+        await Promise.all(
+          keys.filter(isFolioCacheKey).map((key) => caches.delete(key).catch(() => false)),
+        );
       }
     },
   };
@@ -269,6 +274,25 @@ export function createUpdateManager(options: UpdateManagerOptions = {}) {
    *    on an old build. Falls back to the legacy applyUpdate hook.
    */
   const activateWaiting = (reg: Registrar) => {
+    if (!reg.activateWaiting && !reg.applyUpdate) {
+      waiting = false;
+      setPhase('error');
+      return;
+    }
+    const previousHash = typeof window !== 'undefined' ? window.location.hash : '';
+    let cleanupWatchdog = () => {};
+    const abortActivation = () => {
+      cleanupWatchdog();
+      if (typeof window !== 'undefined' && previousHash && window.location.hash === '#/about') {
+        try {
+          window.location.hash = previousHash;
+        } catch {
+          // Non-DOM test env
+        }
+      }
+      waiting = false;
+      setPhase('error');
+    };
     setPhase('applying');
     if (typeof window !== 'undefined') {
       try {
@@ -279,7 +303,10 @@ export function createUpdateManager(options: UpdateManagerOptions = {}) {
     }
     if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
       const container = navigator.serviceWorker;
+      let settled = false;
       const recoverStuck = () => {
+        if (settled) return;
+        settled = true;
         void (async () => {
           try {
             await reg.unregisterStuck?.();
@@ -292,21 +319,35 @@ export function createUpdateManager(options: UpdateManagerOptions = {}) {
       if (container.controller === null) {
         recoverStuck();
       } else {
-        let settled = false;
         const onController = () => {
+          if (settled) return;
           settled = true;
           clearTimeout(watchdog);
           window.location.reload();
         };
         const watchdog = setTimeout(() => {
           container.removeEventListener('controllerchange', onController);
-          if (!settled) recoverStuck();
+          recoverStuck();
         }, APPLY_STUCK_TIMEOUT_MS);
         container.addEventListener('controllerchange', onController, { once: true });
+        cleanupWatchdog = () => {
+          settled = true;
+          clearTimeout(watchdog);
+          container.removeEventListener('controllerchange', onController);
+        };
       }
     }
-    if (reg.activateWaiting) reg.activateWaiting();
-    else void reg.applyUpdate?.();
+    try {
+      if (reg.activateWaiting) {
+        reg.activateWaiting();
+      } else if (reg.applyUpdate) {
+        Promise.resolve(reg.applyUpdate()).catch(() => {
+          abortActivation();
+        });
+      }
+    } catch {
+      abortActivation();
+    }
   };
   /**
    * Shared entry for the global toast and the About Update button. When a
@@ -315,6 +356,7 @@ export function createUpdateManager(options: UpdateManagerOptions = {}) {
    * reports up-to-date/error like before).
    */
   const applyUpdate = () => {
+    if (phase === 'applying') return;
     const reg = registrar;
     if (reg && (reg.peek?.().waiting ?? waiting)) activateWaiting(reg);
     else void checkForUpdates(true);

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { CameraRange } from './cameraControls';
 
 export default function FinderControls({
-  range, zoom, onZoom,
+  range,
+  zoom,
+  onZoom,
 }: {
   range: CameraRange;
   zoom: number;
@@ -32,11 +34,15 @@ export default function FinderControls({
           }}
         />
       </label>
-      <button type="button" className="min-h-11 px-2 text-cyan-200" onClick={() => {
-        clearTimeout(timer.current);
-        setDraft(range.min);
-        onZoom(range.min);
-      }}>
+      <button
+        type="button"
+        className="min-h-11 px-2 text-cyan-200"
+        onClick={() => {
+          clearTimeout(timer.current);
+          setDraft(range.min);
+          onZoom(range.min);
+        }}
+      >
         Reset
       </button>
     </div>

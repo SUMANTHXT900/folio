@@ -2019,7 +2019,8 @@ export default function ScanicCapture({
     }
   }, [phase, stopTracks]);
 
-  // Tab-hidden pause: stop tracks while hidden, resume on visible.
+  // Tab-hidden & iOS pagehide release: stop tracks while hidden/suspended,
+  // resume on visible or bfcache pageshow restore.
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const onVisibility = () => {
@@ -2030,8 +2031,25 @@ export default function ScanicCapture({
         setPaused(false);
       }
     };
+    const onPageHide = () => {
+      stopTracks();
+      setPaused(true);
+    };
+    const onPageShow = () => {
+      if (!document.hidden) setPaused(false);
+    };
     document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', onPageHide);
+      window.addEventListener('pageshow', onPageShow);
+    }
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pagehide', onPageHide);
+        window.removeEventListener('pageshow', onPageShow);
+      }
+    };
   }, [stopTracks]);
 
   const toggleTorch = useCallback(async () => {

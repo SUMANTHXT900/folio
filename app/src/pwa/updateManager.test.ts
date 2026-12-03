@@ -251,6 +251,34 @@ describe('launch check and one-click apply', () => {
     await vi.waitFor(() => expect(update).toHaveBeenCalled());
     expect(manager.snapshot().phase).toBe('up-to-date');
   });
+
+  it('applyUpdate settles to error and restores hash when activation fails', async () => {
+    const { state, restore: restoreLocation } = stubLocationObject();
+    state.hash = '#/merge';
+    const { restore: restoreSw } = stubSwContainer({ active: true });
+    try {
+      const manager = createUpdateManager({
+        env: () => online,
+        autoCheckDelayMs: 0,
+        register: async () => ({
+          update: async () => {},
+          peek: () => ({ waiting: true, installing: false }),
+          activateWaiting: () => {
+            throw new Error('postMessage failed');
+          },
+        }),
+      });
+      manager.init();
+      await Promise.resolve();
+      await manager.checkForUpdates(true);
+      expect(manager.snapshot().phase).toBe('error');
+      expect(state.hash).toBe('#/merge');
+      expect(state.reload).not.toHaveBeenCalled();
+    } finally {
+      restoreLocation();
+      restoreSw();
+    }
+  });
 });
 
 describe('manual update race fixes', () => {
@@ -403,6 +431,57 @@ describe('manual update race fixes', () => {
     } finally {
       if (previous) Object.defineProperty(navigator, 'serviceWorker', previous);
       else Reflect.deleteProperty(navigator, 'serviceWorker');
+    }
+  });
+
+  it('unregisterStuck deletes only Folio/Workbox caches and leaves unrelated caches intact', async () => {
+    const unregister = vi.fn().mockResolvedValue(true);
+    const register = vi.fn().mockResolvedValue({
+      waiting: null,
+      active: null,
+      installing: null,
+      addEventListener: vi.fn(),
+      update: vi.fn().mockResolvedValue(undefined),
+      unregister,
+    });
+    const deleted: string[] = [];
+    const previousSw = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+    const previousCaches = Object.getOwnPropertyDescriptor(globalThis, 'caches');
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { register, controller: null },
+    });
+    Object.defineProperty(globalThis, 'caches', {
+      configurable: true,
+      value: {
+        keys: vi
+          .fn()
+          .mockResolvedValue([
+            'workbox-precache-v2-https://folio.example/',
+            'folio-runtime-v1',
+            'user-other-app-cache',
+            'unrelated-v3',
+          ]),
+        delete: vi.fn(async (key: string) => {
+          deleted.push(key);
+          return true;
+        }),
+      },
+    });
+    try {
+      const registrar = await defaultRegister({
+        onNeedRefresh: vi.fn(),
+        onOfflineReady: vi.fn(),
+        onRegisterError: vi.fn(),
+      });
+      await registrar.unregisterStuck?.();
+      expect(unregister).toHaveBeenCalledOnce();
+      expect(deleted).toEqual(['workbox-precache-v2-https://folio.example/', 'folio-runtime-v1']);
+    } finally {
+      if (previousSw) Object.defineProperty(navigator, 'serviceWorker', previousSw);
+      else Reflect.deleteProperty(navigator, 'serviceWorker');
+      if (previousCaches) Object.defineProperty(globalThis, 'caches', previousCaches);
+      else Reflect.deleteProperty(globalThis, 'caches');
     }
   });
 });

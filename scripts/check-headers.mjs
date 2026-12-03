@@ -62,3 +62,48 @@ for (const host of [
   if (!csp.includes(host)) throw new Error(`CSP missing analytics host ${host}`);
   console.log(`Verified CSP analytics host ${host}`);
 }
+
+const hasAllTokens = (header, tokens) => {
+  const lower = (header ?? "").toLowerCase();
+  return tokens.every((t) => lower.includes(t));
+};
+
+// Wave 2 cache-control contract: never freeze app shell / SW / manifest,
+// and serve hashed /assets/* (excluding unhashed scanic-ml) as immutable.
+const html = await response.text();
+if (!hasAllTokens(response.headers.get("cache-control"), ["no-cache", "no-store", "must-revalidate"])) {
+  throw new Error(`Unexpected Cache-Control on /: ${response.headers.get("cache-control")}`);
+}
+console.log("Verified Cache-Control on /");
+
+for (const assetPath of ["/sw.js", "/manifest.webmanifest"]) {
+  const assetUrl = new URL(assetPath, url);
+  const res = await fetch(assetUrl, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) throw new Error(`Unexpected HTTP status on ${assetPath}: ${res.status}`);
+  const cc = res.headers.get("cache-control") ?? "";
+  if (!hasAllTokens(cc, ["no-cache", "no-store", "must-revalidate"])) {
+    throw new Error(`Unexpected Cache-Control on ${assetPath}: ${cc}`);
+  }
+  console.log(`Verified Cache-Control on ${assetPath}`);
+}
+
+const hashedMatch = html.match(/\/assets\/(?!scanic-ml\/)[A-Za-z0-9._-]+\.(?:js|css)/);
+if (!hashedMatch) {
+  throw new Error("Could not locate a hashed /assets/*.js|css reference in / HTML");
+}
+const hashedAssetUrl = new URL(hashedMatch[0], url);
+const hashedRes = await fetch(hashedAssetUrl, {
+  redirect: "manual",
+  signal: AbortSignal.timeout(15000),
+});
+if (!hashedRes.ok) {
+  throw new Error(`Unexpected HTTP status on ${hashedMatch[0]}: ${hashedRes.status}`);
+}
+const hashedCc = hashedRes.headers.get("cache-control") ?? "";
+if (!hasAllTokens(hashedCc, ["immutable", "max-age=31536000"])) {
+  throw new Error(`Unexpected Cache-Control on ${hashedMatch[0]}: ${hashedCc}`);
+}
+console.log(`Verified Cache-Control on ${hashedMatch[0]}`);

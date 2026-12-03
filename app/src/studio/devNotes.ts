@@ -17,6 +17,15 @@ export interface DevNote {
 
 export const DEV_NOTES: DevNote[] = [
   {
+    build: 'v1.12.14 Waves 1-3: scanner WYSIWYG, perf & CI hardening',
+    date: '2026-12-03',
+    notes: [
+      'Wave 1: streamlined ScanicCapture finder/sheet, shared Fit/A4 page layout (scanPageLayout), unclipped crop handles, edge-padded loupe, and invalid-page handling.',
+      'Wave 2: immutable /assets/* cache headers, deduplicated Workbox precache (40 entries), Latin-only fonts, lazy ScanicCapture + LazyMotion (domMax), WASM [profile.release], flattened backdrop & pipelined thumbs, AA contrast/44px/modal polish, and dead theme/processor cleanup.',
+      'Wave 3: updateManager unregisterStuck scoped to workbox-/folio- caches + activation failure recovery, iOS pagehide camera track release, zero-warning ESLint/Clippy + Prettier, E2E HTTP error checking, and tightened release guards & CI/header verification.',
+    ],
+  },
+  {
     build: 'v1.12.13 dark-glass overhaul',
     date: '2026-12-01',
     notes: [

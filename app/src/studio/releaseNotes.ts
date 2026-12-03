@@ -18,6 +18,15 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    build: 'v1.12.14 scanner review, speed & reliability',
+    date: '2026-12-03',
+    notes: [
+      'Streamlined document scanning: cleaner camera sheet, WYSIWYG Fit/A4 page review, unclipped corner handles, and safer camera release when leaving Safari.',
+      'Faster startup and smaller offline footprint via immutable asset caching, Latin-only font loading, lazy scanner loading, and tighter WASM builds.',
+      'Accessibility and reliability polish across tools (contrast, touch targets, keyboard dialogs) plus safer update recovery that leaves unrelated browser caches alone.',
+    ],
+  },
+  {
     build: 'v1.12.13 dark interface',
     date: '2026-12-01',
     notes: [
