@@ -465,7 +465,7 @@ export default function RearrangeTool() {
           />
 
           {loading && (
-            <div className="rounded-2xl border border-white/10 bg-zinc-950/75 px-4 py-3">
+            <div className="rounded-2xl border border-white/10 bg-white/[0.05] px-4 py-3 backdrop-blur-xl">
               <div className="flex items-center gap-2 text-sm text-white/60">
                 <Spinner /> Rendering page previews…
               </div>
@@ -481,7 +481,7 @@ export default function RearrangeTool() {
           )}
 
           {!loading && order.length > 0 && (
-            <div className="rounded-3xl border border-white/10 bg-zinc-950/75 p-2 shadow-[0_8px_32px_rgba(0,0,0,0.36)] sm:p-3">
+            <div className="rounded-3xl border border-white/10 bg-white/[0.05] p-2 shadow-[0_8px_32px_rgba(0,0,0,0.36)] backdrop-blur-xl sm:p-3">
               <div className="mb-2 flex items-center justify-between gap-3 px-1.5 pb-1 sm:px-2">
                 <p className="text-[13px] text-white/60">Drag the handle · arrows nudge</p>
                 <span className="shrink-0 rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 font-mono text-[11px] tabular-nums text-white/65">

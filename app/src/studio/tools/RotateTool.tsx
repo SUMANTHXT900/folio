@@ -139,7 +139,7 @@ const RotateTile = memo(function RotateTile({
       aria-label={`Page ${idx + 1}${angle !== 0 ? `, rotated ${angle} degrees clockwise` : ''}`}
       whileHover={{ y: -4 }}
       transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-      className="group flex h-full flex-col justify-between gap-2 rounded-2xl border border-white/10 bg-zinc-950/75 p-2 transition-colors hover:border-cyan-300/40 hover:bg-white/[0.06] sm:p-2.5"
+      className="group flex h-full flex-col justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.05] p-2 transition-colors hover:border-cyan-300/40 hover:bg-white/[0.08] sm:p-2.5"
     >
       <div className="flex flex-1 items-center justify-center">
         <div
@@ -486,7 +486,7 @@ export default function RotateTool() {
               }}
             />
           </div>
-          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-zinc-950/75 p-1.5 sm:gap-2.5 sm:p-2">
+          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.05] p-1.5 backdrop-blur-xl sm:gap-2.5 sm:p-2">
             <span className="hidden shrink-0 px-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-white/55 sm:inline">
               All pages
             </span>

@@ -12,7 +12,7 @@ const ease = [0.22, 1, 0.36, 1] as const;
 
 /** One shared dark-glass surface for every card on this page. */
 const GLASS =
-  'relative overflow-hidden rounded-3xl border border-white/12 bg-zinc-950/75 ' +
+  'relative overflow-hidden rounded-3xl border border-white/12 bg-white/[0.06] backdrop-blur-2xl ' +
   'shadow-[0_8px_32px_-12px_rgba(0,0,0,0.55)]';
 
 /** Nested, darker well for secondary information inside a glass card. */

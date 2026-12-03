@@ -20,7 +20,7 @@ export default function InstallBanner() {
     <div
       role="region"
       aria-label="Install Folio"
-      className="mb-4 flex flex-wrap items-center gap-2.5 rounded-2xl border border-white/15 bg-zinc-950/80 px-4 py-3 sm:flex-nowrap sm:gap-3"
+      className="mb-4 flex flex-wrap items-center gap-2.5 rounded-2xl border border-white/15 bg-white/[0.06] px-4 py-3 backdrop-blur-xl sm:flex-nowrap sm:gap-3"
     >
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <span

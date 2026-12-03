@@ -40,7 +40,7 @@ const ACCEPT = 'image/jpeg,image/png,.jpg,.jpeg,.png';
 
 /* Tinted dark surface, hairline border, one soft shadow (no scroll blur). */
 const PANEL =
-  'relative overflow-hidden rounded-2xl border border-white/[0.12] bg-zinc-950/75 shadow-[0_8px_32px_rgba(0,0,0,0.32)]';
+  'relative overflow-hidden rounded-2xl border border-white/[0.12] bg-white/[0.05] backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.32)]';
 
 const SECTION_LABEL = 'text-[11px] font-semibold uppercase tracking-[0.16em] text-white/65';
 

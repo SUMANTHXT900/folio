@@ -158,7 +158,7 @@ const MergeRow = memo(function MergeRow({
   dragControls: DragControls;
 }) {
   return (
-    <div className="group flex items-center gap-2 rounded-2xl border border-white/10 bg-zinc-950/75 px-2 py-1.5 transition-colors hover:border-white/20 hover:bg-white/[0.06] sm:gap-3 sm:py-2.5 sm:pl-3">
+    <div className="group flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.05] px-2 py-1.5 transition-colors hover:border-white/20 hover:bg-white/[0.08] sm:gap-3 sm:py-2.5 sm:pl-3">
       {/* Drag handle — the ONLY touch point that starts a drag. The rest of
           the row keeps the page's vertical scroll (pan-y). Keyboard: a real
           button (Tab-reachable) — arrows nudge, Enter/Space moves later.
@@ -261,7 +261,7 @@ function MergeDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
         'group relative flex min-h-[300px] w-full flex-col items-center justify-center gap-4 overflow-hidden rounded-3xl border-2 border-dashed p-8 text-center transition-colors sm:min-h-[380px] sm:p-12 ' +
         (over
           ? 'border-cyan-300/60 bg-cyan-400/[0.07]'
-          : 'border-white/25 bg-zinc-950/75 hover:border-cyan-300/40 hover:bg-white/[0.06]')
+          : 'border-white/25 bg-white/[0.04] backdrop-blur-xl hover:border-cyan-300/40 hover:bg-white/[0.07]')
       }
     >
       <span
@@ -349,7 +349,7 @@ function MergeFacts() {
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.08 }}
-      className="flex flex-col rounded-3xl border border-white/10 bg-zinc-950/75 p-5 shadow-[0_8px_32px_rgba(0,0,0,0.28)]"
+      className="flex flex-col rounded-3xl border border-white/10 bg-white/[0.05] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.28)] backdrop-blur-xl"
     >
       <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/65">
         Before you merge
@@ -686,7 +686,7 @@ export default function MergeTool() {
               transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.05 }}
               className="space-y-3 lg:sticky lg:top-24"
             >
-              <div className="rounded-2xl border border-white/10 bg-zinc-950/75 p-4 shadow-[0_8px_32px_rgba(0,0,0,0.3)]">
+              <div className="rounded-2xl border border-white/10 bg-white/[0.05] p-4 shadow-[0_8px_32px_rgba(0,0,0,0.3)] backdrop-blur-xl">
                 <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/65">
                   Batch
                 </h2>

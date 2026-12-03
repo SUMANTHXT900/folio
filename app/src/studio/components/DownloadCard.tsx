@@ -125,7 +125,7 @@ function ModeToggle({
 }
 
 /** Shared tinted dark chrome for the naming panel (single and multi). */
-const PANEL = 'mt-5 rounded-2xl border border-white/12 bg-zinc-950/75 p-4';
+const PANEL = 'mt-5 rounded-2xl border border-white/12 bg-white/[0.05] p-4 backdrop-blur-xl';
 
 const FIELD = `font-mono ${FIELD_INPUT}`;
 

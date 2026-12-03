@@ -45,7 +45,7 @@ export default function InstallCard() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, ease }}
       aria-label="Install app"
-      className="relative mb-5 scroll-mt-24 overflow-hidden rounded-3xl border border-white/12 bg-zinc-950/75 p-5 shadow-[0_8px_32px_-12px_rgba(0,0,0,0.55)] sm:p-6"
+      className="relative mb-5 scroll-mt-24 overflow-hidden rounded-3xl border border-white/12 bg-white/[0.06] p-5 shadow-[0_8px_32px_-12px_rgba(0,0,0,0.55)] backdrop-blur-2xl sm:p-6"
     >
       <div className="flex flex-wrap items-start gap-3">
         <span

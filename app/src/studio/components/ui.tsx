@@ -203,7 +203,7 @@ export function DropZone({
       className={`group relative w-full overflow-hidden rounded-2xl border-2 border-dashed p-8 sm:p-14 flex flex-col items-center justify-center gap-4 text-center transition-colors focus-within:border-cyan-300/70 ${
         over
           ? 'border-cyan-300/70 bg-cyan-400/[0.08] shadow-[0_0_0_5px_rgba(34,211,238,0.15)] scale-[1.005]'
-          : 'border-white/20 bg-zinc-950/75 hover:bg-white/[0.06] hover:border-cyan-300/40'
+          : 'border-white/20 bg-white/[0.04] backdrop-blur-xl hover:bg-white/[0.07] hover:border-cyan-300/40'
       }`}
     >
       {/* sheen sweep on hover — transform/opacity only, same language as
@@ -334,7 +334,7 @@ export function FileChip({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -6, scale: 0.98 }}
       transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-      className="flex items-center gap-3 rounded-xl border border-white/10 bg-zinc-950/75 px-4 py-3 shadow-sm"
+      className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.05] backdrop-blur-xl px-4 py-3 shadow-sm"
     >
       <span className="w-9 h-9 rounded-lg bg-cyan-400/15 text-cyan-200 flex items-center justify-center shrink-0">
         <svg
@@ -480,7 +480,7 @@ export function Card({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-      className={`rounded-2xl border border-white/10 bg-zinc-950/75 p-4 sm:p-6 shadow-[0_8px_32px_rgba(0,0,0,0.36)] ${className}`}
+      className={`rounded-2xl border border-white/10 bg-white/[0.05] backdrop-blur-xl p-4 sm:p-6 shadow-[0_8px_32px_rgba(0,0,0,0.36)] ${className}`}
     >
       {children}
     </m.div>

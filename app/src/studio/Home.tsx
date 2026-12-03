@@ -326,10 +326,8 @@ export default function Home() {
           const disabled = DISABLED_IDS.has(tool.id);
           const shortcut = shortcutFor(tool.id);
           const cardClass =
-            'group relative overflow-hidden rounded-3xl border shadow-[0_8px_32px_rgba(0,0,0,0.36)] transition-colors flex flex-col justify-between h-full w-full min-h-[150px] p-4 sm:p-6 ' +
-            (disabled
-              ? 'border-white/10 bg-zinc-950/60 cursor-not-allowed '
-              : 'border-white/15 bg-zinc-950/75 ') +
+            'group relative overflow-hidden rounded-3xl border border-white/20 bg-white/[0.12] backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.36)] transition-colors flex flex-col justify-between h-full w-full min-h-[150px] p-4 sm:p-6 ' +
+            (disabled ? 'cursor-not-allowed ' : '') +
             (flashId === tool.id ? 'border-cyan-300/60 ' : '');
           const cardBody = (
             <>
@@ -339,8 +337,8 @@ export default function Home() {
                   className={
                     'rounded-2xl flex items-center justify-center border w-11 h-11 transition-transform duration-300 ' +
                     (disabled
-                      ? 'text-white/60 bg-white/[0.04] border-white/10'
-                      : 'text-white bg-white/[0.08] border-white/15 group-hover:scale-110 group-hover:-rotate-6')
+                      ? 'text-white/60 bg-white/[0.04] border-white/10 backdrop-blur-md'
+                      : 'text-white bg-white/[0.08] border-white/15 backdrop-blur-md group-hover:scale-110 group-hover:-rotate-6')
                   }
                 >
                   {Comp}
