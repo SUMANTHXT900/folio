@@ -248,8 +248,10 @@ try {
     await upload(page, [pdfA]);
     await waitTotal(
       page,
-      () => /[1-9][0-9]*\/[0-9]+ kept/.test(document.body.innerText),
-      'split: kept-count readiness',
+      () =>
+        /[1-9][0-9]*\/[0-9]+ kept/.test(document.body.innerText) &&
+        document.querySelectorAll('img').length >= 3,
+      'split: kept-count and 3 thumbnails',
     );
     {
       const imgs = await page.evaluate(() => document.querySelectorAll('img').length);
