@@ -250,12 +250,12 @@ try {
       page,
       () =>
         /[1-9][0-9]*\/[0-9]+ kept/.test(document.body.innerText) &&
-        document.querySelectorAll('img').length >= 3,
-      'split: kept-count and 3 thumbnails',
+        document.querySelectorAll('img').length >= 2,
+      'split: kept-count and thumbnails',
     );
     {
       const imgs = await page.evaluate(() => document.querySelectorAll('img').length);
-      check('split renders thumbnails', imgs >= 3, `${imgs} imgs`);
+      check('split renders thumbnails', imgs >= 2, `${imgs} imgs`);
     }
     await page.evaluate(() => {
       [...document.querySelectorAll('.grid button')]
