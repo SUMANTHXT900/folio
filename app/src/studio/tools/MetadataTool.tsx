@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useState, useRef } from 'react';
-import { motion } from 'framer-motion';
-import { ToolHeading, DropZone, FileChip, Button, Progress, ErrorBlock } from '../components/ui';
+import { m } from 'framer-motion';
+import {
+  ToolHeading,
+  DropZone,
+  FileChip,
+  Button,
+  Progress,
+  ErrorBlock,
+  FIELD_INPUT,
+  IntakeAlert,
+} from '../components/ui';
 import { smartOutputName } from '../components/downloadNaming';
 import { usePdfFiles } from '../hooks/usePdfFiles';
 import ContinueCard from '../components/ContinueCard';
@@ -67,11 +76,11 @@ const MAX_METADATA_TEXT_LENGTH = 500;
 type TextKey = (typeof TEXT_FIELDS)[number]['key'];
 type DateKey = (typeof DATE_FIELDS)[number]['key'];
 
-/* Dark glass surface, hairline border, one soft shadow. */
+/* Tinted dark surface, hairline border, one soft shadow. */
 const PANEL =
-  'relative overflow-hidden rounded-2xl border border-white/[0.12] bg-white/[0.06] backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.32)]';
+  'relative overflow-hidden rounded-2xl border border-white/[0.12] bg-white/[0.05] backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.32)]';
 
-const SECTION_LABEL = 'text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55';
+const SECTION_LABEL = 'text-[11px] font-semibold uppercase tracking-[0.16em] text-white/65';
 
 /* One field cell: label + Clear toggle on the first line, input below. The
    Clear checkbox stays the same native control in the same DOM order (the
@@ -118,8 +127,8 @@ function FieldCell({
       </div>
       <input
         id={id}
-        className={`w-full rounded-xl border bg-white/[0.04] px-3.5 py-2 min-h-[44px] text-sm text-white outline-none transition-colors placeholder:text-white/60 hover:border-white/25 focus:border-cyan-300/60 focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:outline-none focus-visible:ring-offset-1 focus-visible:ring-offset-black ${
-          cleared ? 'border-dashed border-white/20 opacity-45' : 'border-white/10'
+        className={`${FIELD_INPUT} ${
+          cleared ? 'border-dashed border-white/20 opacity-45' : ''
         } ${mono ? 'font-mono text-[13px]' : ''}`}
         value={value}
         placeholder={placeholder}
@@ -387,11 +396,7 @@ export default function MetadataTool() {
           Opening PDF…
         </p>
       )}
-      {filesError && (
-        <p role="alert" className="mt-4 text-sm text-red-400">
-          {filesError}
-        </p>
-      )}
+      {filesError && <IntakeAlert message={filesError} className="mt-4" />}
 
       {!file && (
         <DropZone
@@ -433,7 +438,7 @@ export default function MetadataTool() {
               </p>
             )}
 
-            <motion.section
+            <m.section
               aria-labelledby="studio-meta-current-heading"
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
@@ -450,7 +455,7 @@ export default function MetadataTool() {
               </div>
               {reading ? (
                 <p className="flex items-center gap-2 text-sm text-white/50" role="status">
-                  <motion.span
+                  <m.span
                     aria-hidden
                     animate={{ opacity: [0.35, 1, 0.35] }}
                     transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
@@ -475,9 +480,9 @@ export default function MetadataTool() {
               ) : (
                 <p className="text-xs text-white/55">No metadata yet.</p>
               )}
-            </motion.section>
+            </m.section>
 
-            <motion.section
+            <m.section
               aria-labelledby="studio-meta-edit-heading"
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
@@ -519,7 +524,7 @@ export default function MetadataTool() {
                   />
                 ))}
               </div>
-            </motion.section>
+            </m.section>
           </fieldset>
 
           {!done && (

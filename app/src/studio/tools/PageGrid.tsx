@@ -11,9 +11,8 @@
  * per-card move buttons stay the E2E-asserted guaranteed path.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Reorder, motion, useDragControls, type DragControls } from 'framer-motion';
-import { formatBytes } from '../components/ui';
+import { Reorder, useDragControls, type DragControls } from 'framer-motion';
+import { PreviewDialog, formatBytes } from '../components/ui';
 import type { ImagePage } from './imagePages';
 
 interface PageGridProps {
@@ -24,10 +23,9 @@ interface PageGridProps {
   onRotate: (id: string) => void;
 }
 
-/* Compact desktop controls that still reach 44px on touch: the mobile
-   action row is the coarse-pointer path. */
+/* Always 44px minimum touch targets across mobile and desktop (WCAG 2.5.5). */
 const controlBtn =
-  'flex h-11 w-11 items-center justify-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-cyan-200 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-white/55 sm:h-8 sm:w-8';
+  'flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-white/60 transition-colors hover:bg-white/10 hover:text-cyan-200 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-white/60';
 
 const GripIcon = (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -196,7 +194,7 @@ const PageRow = memo(function PageRow({
           of the row keeps the page's vertical scroll (pan-y). */}
       <span
         onPointerDown={(e) => dragControls.start(e)}
-        className="flex h-11 w-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-white/50 transition-colors hover:text-cyan-200 active:cursor-grabbing sm:h-8 sm:w-8"
+        className="flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-white/60 transition-colors hover:text-cyan-200 active:cursor-grabbing"
         aria-label={`Drag ${page.name} to reorder`}
       >
         {GripIcon}
@@ -376,50 +374,8 @@ export function PageGrid({ pages, onMove, onReorder, onRemove, onRotate }: PageG
   // Viewer keyed by page id, not index: reorder/remove while the modal
   // is open keeps showing the same page instead of sliding to a neighbor.
   const [viewerId, setViewerId] = useState<string | null>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
   const viewerIndex = viewerId === null ? -1 : pages.findIndex((p) => p.id === viewerId);
   const viewing = viewerIndex < 0 ? null : pages[viewerIndex];
-
-  useEffect(() => {
-    if (!viewing) return;
-    const previous = document.activeElement as HTMLElement | null;
-    const dialog = dialogRef.current;
-    dialog?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setViewerId(null);
-      } else if (event.key === 'Tab' && dialog) {
-        const controls = Array.from(
-          dialog.querySelectorAll<HTMLElement>(
-            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-          ),
-        );
-        if (!controls.length) {
-          event.preventDefault();
-          dialog.focus();
-          return;
-        }
-        const first = controls[0];
-        const last = controls[controls.length - 1];
-        if (
-          event.shiftKey &&
-          (document.activeElement === first || document.activeElement === dialog)
-        ) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      previous?.focus();
-    };
-  }, [viewing?.id]);
 
   // Stable preview callback: rows receive this reference (plus their
   // page id) instead of fresh per-row closures, so memo holds.
@@ -451,61 +407,22 @@ export function PageGrid({ pages, onMove, onReorder, onRemove, onRotate }: PageG
         ))}
       </Reorder.Group>
 
-      <>
-        {viewing !== null &&
-          // Portaled to document.body: the tool card above us carries
-          // `backdrop-filter` (glass), which per spec becomes the containing
-          // block for in-tree `fixed` descendants — the backdrop then spans
-          // the tall card and the dialog centers off-screen (F-19). The
-          // portal escapes every ancestor, so `fixed inset-0` is always the
-          // real viewport. `dvh` caps keep the mobile URL bar from cropping.
-          // NOTE: no AnimatePresence here — this framer-motion version
-          // swallows direct createPortal() children (dialog never mounts).
-          // Enter is a 180ms fade+scale via plain motion initial/animate
-          // (transform/opacity only); close unmounts instantly.
-          createPortal(
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
-              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4"
-              onClick={() => setViewerId(null)}
-            >
-              <motion.div
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.98 }}
-                transition={{ duration: 0.18, ease: 'easeOut' }}
-                className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0a0f18]/90 p-3 shadow-[0_24px_80px_rgba(0,0,0,0.6)] backdrop-blur-2xl outline-none sm:p-4"
-                onClick={(e) => e.stopPropagation()}
-                role="dialog"
-                aria-modal="true"
-                ref={dialogRef}
-                tabIndex={-1}
-                style={{ outline: 'none' }}
-                aria-label={`Preview page ${viewerIndex + 1}: ${viewing.name}`}
-              >
-                <div className="mb-2 flex shrink-0 items-center justify-between gap-3 text-white/90">
-                  <span className="min-w-0 font-display text-lg">
-                    Page {viewerIndex + 1}
-                    <span className="ml-2 text-xs font-normal text-white/55">{viewing.name}</span>
-                  </span>
-                  <button
-                    onClick={() => setViewerId(null)}
-                    className="min-h-[44px] shrink-0 rounded-full border border-white/15 bg-white/10 px-4 py-1 text-sm text-white/80 transition-colors hover:bg-white/20"
-                  >
-                    Close
-                  </button>
-                </div>
-                <div className="flex h-[calc(92dvh-7rem)] min-h-0 items-center justify-center overflow-hidden rounded-xl bg-black/30 p-1">
-                  <PreviewFull page={viewing} position={viewerIndex} />
-                </div>
-              </motion.div>
-            </motion.div>,
-            document.body,
-          )}
-      </>
+      {viewing !== null && (
+        <PreviewDialog
+          title={
+            <>
+              Page {viewerIndex + 1}
+              <span className="ml-2 text-xs font-normal text-white/65">{viewing.name}</span>
+            </>
+          }
+          ariaLabel={`Preview page ${viewerIndex + 1}: ${viewing.name}`}
+          onClose={() => setViewerId(null)}
+        >
+          <div className="flex h-[calc(92dvh-7rem)] min-h-0 items-center justify-center overflow-hidden rounded-xl bg-black/30 p-1">
+            <PreviewFull page={viewing} position={viewerIndex} />
+          </div>
+        </PreviewDialog>
+      )}
     </>
   );
 }

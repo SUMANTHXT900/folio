@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, type ReactNode, lazy, Suspense, useMemo } from 'react';
 import React from 'react';
-import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
+import { AnimatePresence, LazyMotion, MotionConfig, m } from 'framer-motion';
 import Home from './Home';
 import HomeBackdrop from './HomeBackdrop';
 import { updateManager, usePwaUpdate } from '../pwa/usePwaUpdate';
@@ -47,7 +47,7 @@ export function ToolFallback({ label = 'Loading tool…' }: { label?: string } =
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="mt-2 rounded-xl bg-white text-ink-950 px-4 py-2 min-h-[44px] text-sm font-medium shadow-sm hover:opacity-90 transition-opacity"
+            className="mt-2 rounded-xl bg-cyan-300 text-ink-950 px-4 py-2 min-h-[44px] text-sm font-semibold shadow-sm hover:bg-cyan-200 transition-colors"
           >
             Reload app
           </button>
@@ -124,13 +124,13 @@ class RouteErrorBoundary extends React.Component<
               onClick={() => {
                 window.location.hash = '#/';
               }}
-              className="rounded-xl border border-white/15 px-4 py-2 text-sm font-medium text-white/70 hover:bg-white/10 transition-colors"
+              className="rounded-xl border border-white/15 px-4 py-2 min-h-[44px] text-sm font-medium text-white/70 hover:bg-white/10 transition-colors"
             >
               Go home
             </button>
             <button
               onClick={() => window.location.reload()}
-              className="rounded-xl bg-white text-ink-950 px-4 py-2 text-sm font-medium shadow-sm hover:opacity-90 transition-opacity"
+              className="rounded-xl bg-cyan-300 text-ink-950 px-4 py-2 min-h-[44px] text-sm font-semibold shadow-sm hover:bg-cyan-200 transition-colors"
             >
               Reload app
             </button>
@@ -193,12 +193,7 @@ function ScrollProgress() {
   );
 }
 
-/* Snapshot layering — old view sits below while the new one is circle-revealed */
-const VT_CSS = `
-::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
-::view-transition-old(root) { z-index: 1; }
-::view-transition-new(root) { z-index: 2; }
-`;
+const loadMotionFeatures = () => import('./motionFeatures').then((mod) => mod.default);
 
 export default function StudioApp() {
   const route = useHashRoute();
@@ -270,41 +265,46 @@ export default function StudioApp() {
   const showMobileNav = !isHome && isTool;
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div className={'min-h-screen flex flex-col' + (showMobileNav ? ' pb-[92px] sm:pb-0' : '')}>
-        {/* Full-viewport aurora backdrop on every route: the background IS the
-            identity, so home and tools share one canvas. Fixed + z-0; every
-            chrome layer above carries its own z-index, and the main + footer
-            below are lifted to z-1 so page content always paints above it. */}
-        <HomeBackdrop fixed />
-        <style>{VT_CSS}</style>
-        {!isHome && <ScrollProgress />}
+    <LazyMotion features={loadMotionFeatures}>
+      <MotionConfig reducedMotion="user">
+        <div
+          className={
+            'relative min-h-screen flex flex-col' + (showMobileNav ? ' pb-[92px] sm:pb-0' : '')
+          }
+        >
+          {/* Full-viewport aurora backdrop on every route: the background IS the
+              identity, so home and tools share one canvas. Fixed + z-0; every
+              chrome layer above carries its own z-index, and the main + footer
+              below are lifted to z-1 so page content always paints above it. */}
+          <HomeBackdrop fixed />
+          {!isHome && <ScrollProgress />}
 
-        {/* Header — transparent over the home backdrop (no scrolled glass
-            there; the background must stay visible). Tools keep the glass. */}
-        <Header overlay={isHome} isAbout={isAbout} />
+          {/* Header — transparent over the home backdrop (no scrolled glass
+              there; the background must stay visible). Tools keep the glass. */}
+          <Header overlay={isHome} isAbout={isAbout} />
 
-        {/* Global update toast — renders on every route, but only while a
-            waiting worker exists, so clean loads and E2E stay untouched. */}
-        <UpdateToast />
+          {/* Global update toast — renders on every route, but only while a
+              waiting worker exists, so clean loads and E2E stay untouched. */}
+          <UpdateToast offsetForMobileNav={showMobileNav} />
 
-        <AnimatePresence mode="wait">
-          <motion.main
-            key={route || 'home'}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-            className="flex-1 relative z-[1]"
-          >
-            <Page>{pageNode}</Page>
-          </motion.main>
-        </AnimatePresence>
+          <AnimatePresence mode="wait">
+            <m.main
+              key={route || 'home'}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+              className="flex-1 relative z-[1]"
+            >
+              <Page>{pageNode}</Page>
+            </m.main>
+          </AnimatePresence>
 
-        <Footer />
-        {showMobileNav && <MobileNav route={route} />}
-      </div>
-    </MotionConfig>
+          <Footer />
+          {showMobileNav && <MobileNav route={route} />}
+        </div>
+      </MotionConfig>
+    </LazyMotion>
   );
 }
 
@@ -320,15 +320,18 @@ function Page({ children }: { children: ReactNode }) {
  * lands on `#/about` (see updateManager.activateWaiting); background checks
  * never reach this button on their own.
  */
-function UpdateToast() {
+function UpdateToast({ offsetForMobileNav = false }: { offsetForMobileNav?: boolean }) {
   const state = usePwaUpdate();
   const [dismissed, setDismissed] = useState(false);
   if (state.phase !== 'waiting' || dismissed) return null;
+  const bottomPos = offsetForMobileNav
+    ? 'bottom-[calc(5.25rem+env(safe-area-inset-bottom))] sm:bottom-6'
+    : 'bottom-[max(1rem,env(safe-area-inset-bottom))] sm:bottom-6';
   return (
     <div
       role="status"
       aria-label="App update ready"
-      className="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:right-6 sm:bottom-6 sm:max-w-sm z-50 rounded-2xl border border-white/15 bg-black/80 backdrop-blur-xl p-4 shadow-[0_8px_32px_rgba(0,0,0,0.5)]"
+      className={`fixed ${bottomPos} inset-x-4 sm:inset-x-auto sm:right-6 sm:max-w-sm z-50 rounded-2xl border border-white/15 bg-black/80 backdrop-blur-xl p-4 shadow-[0_8px_32px_rgba(0,0,0,0.5)]`}
     >
       <p className="text-sm font-medium text-white">A Folio update is ready</p>
       <p className="mt-0.5 text-xs text-white/60 leading-relaxed">
@@ -338,7 +341,7 @@ function UpdateToast() {
         <button
           type="button"
           onClick={() => void updateManager.applyUpdate()}
-          className="rounded-xl bg-white text-ink-950 px-4 py-2 min-h-[44px] text-sm font-medium shadow-sm hover:opacity-90 transition-opacity"
+          className="rounded-xl bg-cyan-300 text-ink-950 px-4 py-2 min-h-[44px] text-sm font-semibold shadow-sm hover:bg-cyan-200 transition-colors"
         >
           Update now
         </button>
@@ -346,7 +349,7 @@ function UpdateToast() {
           type="button"
           aria-label="Dismiss update notification"
           onClick={() => setDismissed(true)}
-          className="rounded-xl border border-white/15 px-3 py-2 min-h-[44px] text-sm text-white/60 hover:bg-white/10 transition-colors"
+          className="rounded-xl border border-white/15 px-3 py-2 min-h-[44px] min-w-[44px] text-sm text-white/60 hover:bg-white/10 transition-colors"
         >
           <span aria-hidden>×</span>
         </button>
@@ -357,63 +360,77 @@ function UpdateToast() {
 
 function Header({ overlay, isAbout }: { overlay: boolean; isAbout: boolean }) {
   const [scrolled, setScrolled] = useState(false);
+  const sentinelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    const sentinel = sentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) setScrolled(!entry.isIntersecting);
+      },
+      { threshold: 0 },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
   }, []);
   return (
-    <header
-      className={
-        'sticky top-0 z-40 border-b transition-colors duration-300 ' +
-        (scrolled
-          ? overlay
-            ? 'bg-black/25 backdrop-blur-2xl border-white/5'
-            : 'glass bg-black/40 backdrop-blur-2xl border-white/10'
-          : 'bg-transparent border-transparent')
-      }
-    >
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
-        <a href="#/" className="flex items-center gap-2.5 group" aria-label="Folio home">
-          <motion.div
-            whileHover={{ rotate: 6, scale: 1.04 }}
-            whileTap={{ scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 15 }}
-            className="w-9 h-9 rounded-xl bg-white flex items-center justify-center shadow-sm ring-1 ring-white/20"
-          >
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-              <rect x="2.5" y="2" width="4" height="16" rx="1" className="fill-cyan-300" />
-              <rect x="8" y="2" width="4" height="16" rx="1" className="fill-cyan-400" />
-              <rect x="13.5" y="2" width="4" height="16" rx="1" className="fill-cyan-600" />
-            </svg>
-          </motion.div>
-          <div className="hidden sm:block">
-            <span className="font-display text-[17px] font-semibold leading-none tracking-tight text-white">
-              Folio
+    <>
+      <div
+        ref={sentinelRef}
+        aria-hidden
+        className="pointer-events-none absolute top-0 left-0 h-2 w-px"
+      />
+      <header
+        className={
+          'sticky top-0 z-40 border-b transition-colors duration-300 ' +
+          (scrolled
+            ? overlay
+              ? 'bg-black/25 backdrop-blur-2xl border-white/5'
+              : 'glass bg-black/40 backdrop-blur-2xl border-white/10'
+            : 'bg-transparent border-transparent')
+        }
+      >
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between">
+          <a href="#/" className="inline-flex min-h-[44px] min-w-[44px] items-center gap-2.5 group">
+            <span className="w-9 h-9 rounded-xl bg-white flex items-center justify-center shadow-sm ring-1 ring-white/20 transition-transform duration-200 group-hover:rotate-6 group-hover:scale-105 group-active:scale-95">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden>
+                <rect x="2.5" y="2" width="4" height="16" rx="1" className="fill-cyan-300" />
+                <rect x="8" y="2" width="4" height="16" rx="1" className="fill-cyan-400" />
+                <rect x="13.5" y="2" width="4" height="16" rx="1" className="fill-cyan-600" />
+              </svg>
             </span>
-            <span className="block text-[11px] text-white/60 leading-none mt-0.5 tracking-wide">
-              private PDF tools
-            </span>
-          </div>
-        </a>
+            <div className="hidden sm:block">
+              <span className="font-display text-[17px] font-semibold leading-none tracking-tight text-white">
+                Folio
+              </span>
+              <span
+                aria-hidden
+                className="block text-[11px] text-white/60 leading-none mt-0.5 tracking-wide"
+              >
+                private PDF tools
+              </span>
+            </div>
+            <span className="sr-only sm:hidden">Folio</span>
+          </a>
 
-        <nav className="flex items-center gap-1.5" aria-label="Primary">
-          <motion.a
-            href="#/about"
-            whileHover={{ y: -1 }}
-            whileTap={{ scale: 0.97 }}
-            aria-current={isAbout ? 'page' : undefined}
-            className={
-              'text-sm transition-colors px-2 py-2 ' +
-              (isAbout ? 'text-white' : 'text-white/60 hover:text-white')
-            }
-          >
-            About
-          </motion.a>
-        </nav>
-      </div>
-    </header>
+          <nav className="flex items-center gap-1.5" aria-label="Primary">
+            <m.a
+              href="#/about"
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.97 }}
+              aria-current={isAbout ? 'page' : undefined}
+              className={
+                'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-sm transition-colors px-3 py-2 ' +
+                (isAbout ? 'text-white' : 'text-white/60 hover:text-white')
+              }
+            >
+              About
+            </m.a>
+          </nav>
+        </div>
+      </header>
+    </>
   );
 }
 
@@ -427,15 +444,18 @@ function Footer() {
           </span>
           <span>100% in-browser — files never leave your device.</span>
         </div>
-        <div className="flex items-center gap-4">
-          <a href="#/about" className="hover:text-white transition-colors">
+        <div className="flex items-center gap-1 sm:gap-2">
+          <a
+            href="#/about"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-2 hover:text-white transition-colors"
+          >
             About
           </a>
           <a
             href="https://www.linkedin.com/in/sai-sumanth-giduthuri-0a9956329/"
             target="_blank"
             rel="noopener noreferrer"
-            className="hover:text-white transition-colors"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-2 hover:text-white transition-colors"
           >
             LinkedIn
           </a>
@@ -443,7 +463,7 @@ function Footer() {
             href="https://github.com/SUMANTHXT900/folio"
             target="_blank"
             rel="noopener noreferrer"
-            className="hover:text-white transition-colors"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-2 hover:text-white transition-colors"
           >
             GitHub
           </a>
@@ -547,7 +567,7 @@ export function MobileNav({ route }: { route: string }) {
               aria-current={isActive ? 'page' : undefined}
             >
               {isActive && (
-                <motion.span
+                <m.span
                   layoutId="mobile-active"
                   className="absolute inset-x-0.5 inset-y-0 rounded-xl bg-cyan-400/15 border border-cyan-300/25"
                   transition={{ type: 'spring', stiffness: 420, damping: 34 }}

@@ -3,8 +3,7 @@
  *
  * The scanner used to prepare every page, then ImagesTool prepared the same
  * pages again, then the user had to press Build PDF a second time. This suite
- * pins the repaired contract: ONE commit call performs ONE import and starts
- * ONE engine build with the imported pages.
+ * pins the contract: append the reviewed bytes directly and start one build.
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -21,24 +20,33 @@ vi.mock('../components/ContinueCard', () => ({
 vi.mock('./ScanicCapture', () => ({
   default: ({
     onCommit,
+    onPageSizeChange,
   }: {
     onCommit: (
       pages: ScanicCommittedPage[],
     ) => Promise<{ ok: true } | { ok: false; message: string } | void>;
+    onPageSizeChange: (size: 'standard') => void;
   }) => (
-    <button
-      type="button"
-      onClick={() =>
-        void onCommit([
-          {
-            file: new File(['scan-bytes'], 'scan-001.jpg', { type: 'image/jpeg' }),
-            name: 'scan-001.jpg',
-          },
-        ])
-      }
-    >
-      Commit scan
-    </button>
+    <>
+      <button type="button" onClick={() => onPageSizeChange('standard')}>
+        Preview A4
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          void onCommit([
+            {
+              file: new File(['scan-bytes'], 'scan-001.jpg', { type: 'image/jpeg' }),
+              name: 'scan-001.jpg',
+              width: 640,
+              height: 480,
+            },
+          ])
+        }
+      >
+        Commit scan
+      </button>
+    </>
   ),
 }));
 
@@ -67,40 +75,19 @@ afterEach(() => {
 });
 
 describe('camera commit to build', () => {
-  it('rolls back a partial import so a retry cannot duplicate pages', async () => {
-    const added = createPage({
-      id: 'partial-1',
-      source: 'camera',
-      file: new File(['partial'], 'scan-001.jpg', { type: 'image/jpeg' }),
-      name: 'scan-001.jpg',
-      width: 640,
-      height: 480,
+  it('keeps review available if appending the prepared batch fails', async () => {
+    const append = vi.fn(() => {
+      throw new Error('Unable to open preview');
     });
-    const removeMany = vi.fn();
-    const importFiles = vi.fn(
-      async (
-        _files: File[],
-        _source: string,
-        callbacks?: { onCommitted?: (pages: ImagePage[]) => void },
-      ) => {
-        callbacks?.onCommitted?.([added]);
-        return {
-          added: 1,
-          skipped: 0,
-          failed: 1,
-          cancelled: false,
-          firstError: 'bad image',
-        };
-      },
-    );
     useImagePagesMock.mockReturnValue({
       pages: [],
       addFiles: vi.fn(),
       addEntries: vi.fn(),
-      importFiles,
+      addEntriesWithPages: append,
+      importFiles: vi.fn(),
       move: vi.fn(),
       remove: vi.fn(),
-      removeMany,
+      removeMany: vi.fn(),
       rotate: vi.fn(),
       clear: vi.fn(),
       reorder: vi.fn(),
@@ -108,13 +95,14 @@ describe('camera commit to build', () => {
 
     render(<ImagesTool />);
     fireEvent.click(screen.getByRole('button', { name: /Scan/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Commit scan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Commit scan' }));
 
-    await waitFor(() => expect(removeMany).toHaveBeenCalledWith([added]));
+    await screen.findByText('Unable to open preview');
+    expect(screen.getByRole('button', { name: 'Commit scan' })).toBeTruthy();
     expect(buildImagesPdfMock).not.toHaveBeenCalled();
   });
 
-  it('imports once and auto-starts exactly one build with the imported pages', async () => {
+  it('exports the prepared pages directly with the selected A4 policy', async () => {
     const added = createPage({
       id: 'scan-1',
       source: 'camera',
@@ -123,20 +111,13 @@ describe('camera commit to build', () => {
       width: 640,
       height: 480,
     });
-    const importFiles = vi.fn(
-      async (
-        _files: File[],
-        _source: string,
-        callbacks?: { onCommitted?: (pages: ImagePage[]) => void },
-      ) => {
-        callbacks?.onCommitted?.([added]);
-        return { added: 1, skipped: 0, failed: 0, cancelled: false, firstError: null };
-      },
-    );
+    const importFiles = vi.fn();
+    const addEntriesWithPages = vi.fn(() => [added]);
     useImagePagesMock.mockReturnValue({
       pages: [],
       addFiles: vi.fn(),
       addEntries: vi.fn(),
+      addEntriesWithPages,
       importFiles,
       move: vi.fn(),
       remove: vi.fn(),
@@ -164,13 +145,16 @@ describe('camera commit to build', () => {
     render(<ImagesTool />);
     // No camera needed: the scanner is stubbed to one explicit commit.
     fireEvent.click(screen.getByRole('button', { name: /Scan/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview A4' }));
     fireEvent.click(screen.getByRole('button', { name: 'Commit scan' }));
 
-    await waitFor(() => expect(importFiles).toHaveBeenCalledTimes(1));
+    expect(importFiles).not.toHaveBeenCalled();
+    expect(addEntriesWithPages).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(buildImagesPdfMock).toHaveBeenCalledTimes(1));
     // The auto-build received the page that the import just committed —
     // no second manual Build PDF press.
     const buildInput = buildImagesPdfMock.mock.calls[0][0];
+    expect(buildInput.pageSize).toBe('standard');
     expect(buildInput.stagedIds).toHaveLength(1);
     expect(buildInput.stagedPixels).toEqual([640 * 480]);
   });

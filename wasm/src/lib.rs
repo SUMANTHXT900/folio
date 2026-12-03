@@ -137,9 +137,9 @@ impl WasmEngine {
         let token = CancellationToken::new();
 
         let lengths: Vec<usize> = views.iter().map(|view| view.length() as usize).collect();
-        let outcome: Result<DispatchOk, (EngineError, Duration)> =
+        let outcome: Result<DispatchOk, DispatchError> =
             match pdf_input_size_error(operation, &lengths) {
-                Some(err) => Err((err, Duration::ZERO)),
+                Some(err) => Err(Box::new((err, Duration::ZERO))),
                 None => {
                     // Dispatch rejects unknown operations and invalid arity without payloads.
                     let multi = operation == "pdf.merge" || operation == "pdf.images_to_pdf";
@@ -202,7 +202,8 @@ impl WasmEngine {
                 });
                 (envelope, outputs_bin)
             }
-            Err((err, engine_duration)) => {
+            Err(boxed) => {
+                let (err, engine_duration) = *boxed;
                 let state = if err.code() == ErrorCode::Cancelled {
                     "cancelled"
                 } else {
@@ -459,14 +460,17 @@ fn decode_pages(value: Option<&Value>) -> Result<Vec<u32>, EngineError> {
     Ok(pages)
 }
 
+/// Boxed error payload for `dispatch` / `decode_background` so Result stays compact (`clippy::result_large_err`).
+type DispatchError = Box<(EngineError, Duration)>;
+
 /// Decodes a `[r, g, b]` background array. Structural problems are
 /// `INVALID_OPTIONS`; the engine owns all image semantics.
-fn decode_background(value: &Value) -> Result<[u8; 3], (EngineError, Duration)> {
+fn decode_background(value: &Value) -> Result<[u8; 3], DispatchError> {
     let fail = |message: &str| {
-        (
+        Box::new((
             EngineError::new(ErrorCode::InvalidOptions, message),
             Duration::ZERO,
-        )
+        ))
     };
     let Some(array) = value.as_array() else {
         return Err(fail(
@@ -644,8 +648,8 @@ fn dispatch(
     mut blobs: Vec<Vec<u8>>,
     options: &Value,
     token: CancellationToken,
-) -> Result<DispatchOk, (EngineError, Duration)> {
-    let fail = |err: EngineError| (err, Duration::ZERO);
+) -> Result<DispatchOk, DispatchError> {
+    let fail = |err: EngineError| Box::new((err, Duration::ZERO));
 
     // Single-document operations require exactly one input; multi-input
     // operations (merge, images_to_pdf) require ≥ 1. (Length mismatches
@@ -701,10 +705,10 @@ fn dispatch(
                     "pages": out.pages.map(|pages| pages.iter().map(page_json).collect::<Vec<_>>()),
                 });
                 (summary, Vec::new(), duration)
-            }).map_err(|err| (err, duration))
+            }).map_err(|err| Box::new((err, duration)))
         }
         "pdf.extract_pages" => {
-            let pages = decode_pages(options.get("pages")).map_err(|err| (err, Duration::ZERO))?;
+            let pages = decode_pages(options.get("pages")).map_err(|err| Box::new((err, Duration::ZERO)))?;
             let (name, data) = take_input(&mut blobs, names, 0);
             let input = ExtractPagesInput {
                 data,
@@ -725,7 +729,7 @@ fn dispatch(
                     let filename = format!("{}-extracted.pdf", stem_of(&name));
                     (summary, vec![(filename, out.document)], duration)
                 })
-                .map_err(|err| (err, duration))
+                .map_err(|err| Box::new((err, duration)))
         }
         "pdf.split" => {
             let parts_value = options
@@ -741,7 +745,7 @@ fn dispatch(
             }
             let mut parts = Vec::with_capacity(parts_value.len());
             for part in &parts_value {
-                let pages = decode_pages(part.get("pages")).map_err(|err| (err, Duration::ZERO))?;
+                let pages = decode_pages(part.get("pages")).map_err(|err| Box::new((err, Duration::ZERO)))?;
                 let name = part.get("name").and_then(Value::as_str).map(str::to_string);
                 parts.push(match name {
                     Some(name) => SplitPart::named(pages, name),
@@ -783,10 +787,10 @@ fn dispatch(
                     }
                     (summary, docs, duration)
                 })
-                .map_err(|err| (err, duration))
+                .map_err(|err| Box::new((err, duration)))
         }
         "pdf.reorder" => {
-            let order = decode_pages(options.get("order")).map_err(|err| (err, Duration::ZERO))?;
+            let order = decode_pages(options.get("order")).map_err(|err| Box::new((err, Duration::ZERO)))?;
             let (name, data) = take_input(&mut blobs, names, 0);
             let input = ReorderInput {
                 data,
@@ -807,10 +811,10 @@ fn dispatch(
                     let filename = format!("{}-reordered.pdf", stem_of(&name));
                     (summary, vec![(filename, out.document)], duration)
                 })
-                .map_err(|err| (err, duration))
+                .map_err(|err| Box::new((err, duration)))
         }
         "pdf.delete_pages" => {
-            let pages = decode_pages(options.get("pages")).map_err(|err| (err, Duration::ZERO))?;
+            let pages = decode_pages(options.get("pages")).map_err(|err| Box::new((err, Duration::ZERO)))?;
             let (name, data) = take_input(&mut blobs, names, 0);
             let input = DeletePagesInput {
                 data,
@@ -834,10 +838,10 @@ fn dispatch(
                     let filename = format!("{}-deleted.pdf", stem_of(&name));
                     (summary, vec![(filename, out.document)], duration)
                 })
-                .map_err(|err| (err, duration))
+                .map_err(|err| Box::new((err, duration)))
         }
         "pdf.rotate" => {
-            let pages = decode_pages(options.get("pages")).map_err(|err| (err, Duration::ZERO))?;
+            let pages = decode_pages(options.get("pages")).map_err(|err| Box::new((err, Duration::ZERO)))?;
             let angle_deg = options
                 .get("angle_deg")
                 .and_then(Value::as_i64)
@@ -862,7 +866,7 @@ fn dispatch(
                     let filename = format!("{}-rotated.pdf", stem_of(&name));
                     (summary, vec![(filename, out.document)], duration)
                 })
-                .map_err(|err| (err, duration))
+                .map_err(|err| Box::new((err, duration)))
         }
         "pdf.merge" => {
             // Parse each input up front (same policy as the merge CLI: a
@@ -876,7 +880,7 @@ fn dispatch(
                     Err(err) => {
                         let prior = err.details().unwrap_or("").to_string();
                         let indexed = err.with_details(format!("document_index={index} {prior}"));
-                        return Err((indexed, Duration::ZERO));
+                        return Err(Box::new((indexed, Duration::ZERO)));
                     }
                 }
             }
@@ -904,7 +908,7 @@ fn dispatch(
                         duration,
                     )
                 })
-                .map_err(|err| (err, duration))
+                .map_err(|err| Box::new((err, duration)))
         }
         "pdf.images_to_pdf" => {
             let page_size = match options.get("page_size").and_then(Value::as_str) {
@@ -912,13 +916,13 @@ fn dispatch(
                 Some(text) => match PageSizePolicy::parse(text) {
                     Some(policy) => policy,
                     None => {
-                        return Err((
+                        return Err(Box::new((
                             EngineError::new(
                                 ErrorCode::InvalidOptions,
                                 format!("unknown page_size: {text} (expected fit|standard)"),
                             ),
                             Duration::ZERO,
-                        ));
+                        )));
                     }
                 },
             };
@@ -932,7 +936,7 @@ fn dispatch(
             for (name, data) in names.iter().zip(blobs) {
                 match ImageInput::new(name.clone(), data) {
                     Ok(image) => images.push(image),
-                    Err(err) => return Err((err, Duration::ZERO)),
+                    Err(err) => return Err(Box::new((err, Duration::ZERO))),
                 }
             }
             let result = engine.execute_with_cancellation(
@@ -955,7 +959,7 @@ fn dispatch(
                         duration,
                     )
                 })
-                .map_err(|err| (err, duration))
+                .map_err(|err| Box::new((err, duration)))
         }
         "pdf.read_metadata" => {
             let (name, data) = take_input(&mut blobs, names, 0);
@@ -979,11 +983,11 @@ fn dispatch(
                     });
                     (summary, Vec::new(), duration)
                 })
-                .map_err(|err| (err, duration))
+                .map_err(|err| Box::new((err, duration)))
         }
         "pdf.set_metadata" => {
-            let patch =
-                decode_metadata_patch(options.get("patch")).map_err(|err| (err, Duration::ZERO))?;
+            let patch = decode_metadata_patch(options.get("patch"))
+                .map_err(|err| Box::new((err, Duration::ZERO)))?;
             let (name, data) = take_input(&mut blobs, names, 0);
             let input = SetMetadataInput {
                 data,
@@ -1004,7 +1008,7 @@ fn dispatch(
                     let filename = format!("{}-metadata.pdf", stem_of(&name));
                     (summary, vec![(filename, out.document)], duration)
                 })
-                .map_err(|err| (err, duration))
+                .map_err(|err| Box::new((err, duration)))
         }
         other => Err(fail(EngineError::new(
             ErrorCode::InvalidOptions,

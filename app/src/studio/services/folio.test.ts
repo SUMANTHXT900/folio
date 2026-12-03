@@ -73,12 +73,6 @@ describe('thumb boxes (F-23)', () => {
   });
 });
 
-
-
-
-
-
-
 describe('studioDownload', () => {
   const revoked: string[] = [];
 
@@ -236,18 +230,6 @@ describe('studioShare', () => {
     expect(seenFiles[0].name).toBe('doc.pdf');
   });
 });
-
-
-
-
-
-
-
-
-
-
-
-
 
 describe('preview cache ownership', () => {
   const revoked: string[] = [];

@@ -1366,9 +1366,73 @@ export function studioThumbWindow(
     if (missing.length === 0) {
       return out;
     }
+    // Pipeline render -> encode: as each rendered canvas completes in order,
+    // encode it on a bounded-2 queue and release its bitmap immediately
+    // instead of buffering 24 full canvases simultaneously.
+    const pipelinedUrls = new Map<number, string>();
+    const pipelinedPages = new Set<number>();
+    const encodeQueue: Array<() => Promise<void>> = [];
+    const encodeTasks: Array<Promise<void>> = [];
+    let encodeActive = 0;
+    let pipelineError: unknown = null;
+    const drainEncodeQueue = (): void => {
+      while (encodeActive < THUMB_ENCODE_CONCURRENCY && encodeQueue.length > 0) {
+        const task = encodeQueue.shift();
+        if (!task) break;
+        encodeActive += 1;
+        const p = task().finally(() => {
+          encodeActive -= 1;
+          drainEncodeQueue();
+        });
+        encodeTasks.push(p);
+      }
+    };
+    const scheduleCanvasEncode = (item: {
+      canvas: HTMLCanvasElement;
+      pageNumber: number;
+    }): void => {
+      pipelinedPages.add(item.pageNumber);
+      encodeQueue.push(async () => {
+        try {
+          if (cancelled) return;
+          const url = await canvasToUrl(item.canvas);
+          if (cancelled) {
+            try {
+              URL.revokeObjectURL(url);
+            } catch {
+              // Best effort.
+            }
+            return;
+          }
+          pipelinedUrls.set(item.pageNumber, url);
+        } catch (err) {
+          if (pipelineError === null) pipelineError = err;
+        } finally {
+          try {
+            item.canvas.width = 0;
+            item.canvas.height = 0;
+          } catch {
+            // Best effort.
+          }
+        }
+      });
+      drainEncodeQueue();
+    };
+    const revokePipelinedUrls = (): void => {
+      for (const url of pipelinedUrls.values()) {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // Best effort.
+        }
+      }
+      pipelinedUrls.clear();
+    };
+
     const job = thumbs.generateThumbnails(renderId, missing, {
       size: { width: box, height: box },
       concurrency: 2,
+      onThumbnail: scheduleCanvasEncode,
     });
     cancelJob = (): void => job.cancel();
     trackThumbJob(docId, cancelJob);
@@ -1377,10 +1441,18 @@ export function studioThumbWindow(
       let results: Awaited<typeof job.promise>;
       try {
         results = await job.promise;
+      } catch (err) {
+        encodeQueue.length = 0;
+        await Promise.allSettled(encodeTasks);
+        revokePipelinedUrls();
+        throw err;
       } finally {
         endRender();
       }
       if (cancelled) {
+        encodeQueue.length = 0;
+        await Promise.allSettled(encodeTasks);
+        revokePipelinedUrls();
         // Cancel-during-render: release every bitmap, write nothing.
         for (const item of results) {
           item.canvas.width = 0;
@@ -1391,33 +1463,38 @@ export function studioThumbWindow(
           'pdf.inspect',
         );
       }
-      // P2 finding 13: bounded-concurrency encodes (render is already
-      // concurrency-2; the old sequential for-await loop is gone). Order is
-      // restored through the input page list below, not completion order.
-      // The encode lanes also observe `cancelled` and abort (revoking
-      // URLs minted before the abort, releasing unclaimed bitmaps).
       const endEncode = beginPerfSpan('studio:thumb-window:encode');
       let urls: string[];
       try {
-        urls = await encodeThumbCanvases(
-          results,
-          THUMB_ENCODE_CONCURRENCY,
-          canvasToUrl,
-          () => cancelled,
-        );
+        // Wait for pipelined encodes that started during render, then encode
+        // any remaining items (e.g. mocks that do not invoke `onThumbnail`).
+        await Promise.all(encodeTasks);
+        if (pipelineError !== null) {
+          throw pipelineError;
+        }
+        const remaining = results.filter((item) => !pipelinedPages.has(item.pageNumber));
+        if (remaining.length > 0) {
+          const remainingUrls = await encodeThumbCanvases(
+            remaining,
+            THUMB_ENCODE_CONCURRENCY,
+            canvasToUrl,
+            () => cancelled,
+          );
+          for (let index = 0; index < remaining.length; index += 1) {
+            pipelinedUrls.set(remaining[index].pageNumber, remainingUrls[index]);
+          }
+        }
+        urls = results.map((item) => pipelinedUrls.get(item.pageNumber) ?? '');
+      } catch (err) {
+        revokePipelinedUrls();
+        throw err;
       } finally {
         endEncode();
       }
       if (cancelled) {
         // Cancel-during-encode: revoke the fresh URLs (nobody owns them
         // yet) and never write the cache.
-        for (const url of urls) {
-          try {
-            URL.revokeObjectURL(url);
-          } catch {
-            // Best effort.
-          }
-        }
+        revokePipelinedUrls();
         throw toStudioError(
           { code: 'CANCELLED', message: 'thumbnail job was cancelled' },
           'pdf.inspect',
@@ -1428,13 +1505,7 @@ export function studioThumbWindow(
       // open documents re-touch as MRU so fresh URLs land in the live map.
       const live = liveThumbCache(docId);
       if (live === null) {
-        for (const url of urls) {
-          try {
-            URL.revokeObjectURL(url);
-          } catch {
-            // Best effort.
-          }
-        }
+        revokePipelinedUrls();
         throw toStudioError(
           { code: 'INVALID_INPUT', message: 'document is no longer open' },
           'pdf.inspect',
@@ -1442,7 +1513,8 @@ export function studioThumbWindow(
       }
       const byPage = new Map<number, string>();
       for (let index = 0; index < results.length; index += 1) {
-        byPage.set(results[index].pageNumber, urls[index]);
+        const url = urls[index];
+        if (url) byPage.set(results[index].pageNumber, url);
       }
       for (const page of missing) {
         const url = byPage.get(page);
@@ -1772,7 +1844,33 @@ export function studioPreview(docId: string, pageNumber: number): StudioPreviewJ
     } catch {
       // Non-DOM (unit tests): fall through at 1×.
     }
-    const scale = Math.min(2, Math.max(1, dpr));
+    let scale = Math.min(2, Math.max(1, dpr));
+    try {
+      const dims = await renders.getPageDimensions(renderId, pageNumber);
+      if (cancelled) {
+        throw toStudioError(
+          { code: 'CANCELLED', message: 'preview job was cancelled' },
+          'pdf.inspect',
+        );
+      }
+      if (dims.width > 0 && dims.height > 0) {
+        const vw =
+          typeof window !== 'undefined' && window.innerWidth > 0 ? window.innerWidth : 1024;
+        const vh =
+          typeof window !== 'undefined' && window.innerHeight > 0 ? window.innerHeight : 768;
+        const maxW = Math.min(1536, Math.max(640, Math.round(Math.min(vw, 768) * dpr)));
+        const maxH = Math.min(1536, Math.max(640, Math.round(vh * 0.85 * dpr)));
+        const MAX_PREVIEW_PIXELS = 2_400_000;
+        const viewportScale = Math.min(maxW / dims.width, maxH / dims.height);
+        const pixelScale = Math.sqrt(MAX_PREVIEW_PIXELS / (dims.width * dims.height));
+        scale = Math.max(0.25, Math.min(2, dpr, viewportScale, pixelScale));
+      }
+    } catch (err) {
+      if ((err as { code?: string } | null | undefined)?.code === 'CANCELLED') {
+        throw err;
+      }
+      // Best effort: fall back to DPR-capped scale if geometry probe is unavailable.
+    }
     const canvas = document.createElement('canvas');
     const job = renders.renderPage(renderId, pageNumber, canvas, { scale });
     cancelActive = (): void => job.cancel();

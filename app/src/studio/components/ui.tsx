@@ -1,7 +1,132 @@
-import React, { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, m } from 'framer-motion';
 import { studioShare } from '../services/folio';
 import { sanitizeFileName } from './downloadNaming';
+
+export const FOCUS_RING =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-1 focus-visible:ring-offset-black';
+
+export const FIELD_INPUT =
+  'w-full rounded-xl border border-white/15 bg-black/25 px-3.5 py-2 min-h-[44px] text-sm text-white outline-none transition-colors placeholder:text-white/60 hover:border-white/25 focus:border-cyan-300/60 ' +
+  FOCUS_RING;
+
+export function IntakeAlert({
+  message,
+  className = 'mb-4',
+}: {
+  message: string;
+  className?: string;
+}) {
+  return (
+    <p
+      role="alert"
+      className={`${className} rounded-xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200`}
+    >
+      {message}
+    </p>
+  );
+}
+
+/**
+ * Portaled preview dialog shared by PageGrid, SplitTool, and RearrangeTool.
+ * Portals to `document.body` so ancestor transforms/filters never capture
+ * `position: fixed`, focuses the Close button on open, traps Tab/Shift+Tab
+ * inside the dialog, closes on Escape or backdrop click, and restores focus.
+ */
+export function PreviewDialog({
+  title,
+  ariaLabel,
+  onClose,
+  children,
+}: {
+  title: React.ReactNode;
+  ariaLabel: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      const dialog = dialogRef.current;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseRef.current();
+      } else if (event.key === 'Tab' && dialog) {
+        const controls = Array.from(
+          dialog.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        );
+        if (!controls.length) {
+          event.preventDefault();
+          dialog.focus();
+          return;
+        }
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (
+          event.shiftKey &&
+          (document.activeElement === first || document.activeElement === dialog)
+        ) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      if (previous && document.contains(previous)) previous.focus();
+    };
+  }, []);
+
+  return createPortal(
+    <m.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.18, ease: 'easeOut' }}
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <m.div
+        ref={dialogRef}
+        initial={{ opacity: 0, scale: 0.98 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.18, ease: 'easeOut' }}
+        className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0a0f18]/95 p-3 shadow-[0_24px_80px_rgba(0,0,0,0.6)] backdrop-blur-2xl outline-none sm:p-4"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
+        aria-label={ariaLabel}
+      >
+        <div className="mb-2 flex shrink-0 items-center justify-between gap-3 text-white/90">
+          <span className="min-w-0 font-display text-lg">{title}</span>
+          <button
+            ref={closeRef}
+            type="button"
+            onClick={onClose}
+            className={`inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 px-4 py-1 text-sm text-white/85 transition-colors hover:border-cyan-300/40 hover:bg-white/20 ${FOCUS_RING}`}
+          >
+            Close
+          </button>
+        </div>
+        {children}
+      </m.div>
+    </m.div>,
+    document.body,
+  );
+}
 
 export function Button({
   children,
@@ -19,14 +144,16 @@ export function Button({
   type?: 'button' | 'submit';
 }) {
   const base =
-    'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-medium transition-colors disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-1 focus-visible:ring-offset-black';
+    'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-colors disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-1 focus-visible:ring-offset-black';
   const styles = {
-    primary: 'bg-white text-ink-950 hover:bg-white/90 shadow-sm hover:shadow-md active:shadow-sm',
-    ghost: 'border border-white/15 text-white/80 hover:bg-white/10 hover:border-cyan-300/40',
-    danger: 'border border-red-500/40 text-red-300 hover:bg-red-500/10',
+    primary:
+      'bg-cyan-300 text-ink-950 hover:bg-cyan-200 shadow-sm hover:shadow-md active:shadow-sm',
+    ghost:
+      'border border-white/15 font-medium text-white/80 hover:bg-white/10 hover:border-cyan-300/40',
+    danger: 'border border-red-500/40 font-medium text-red-300 hover:bg-red-500/10',
   }[variant];
   return (
-    <motion.button
+    <m.button
       type={type}
       onClick={onClick}
       disabled={disabled}
@@ -36,7 +163,7 @@ export function Button({
       className={`${base} ${styles} ${className}`}
     >
       {children}
-    </motion.button>
+    </m.button>
   );
 }
 
@@ -58,7 +185,7 @@ export function DropZone({
   const [over, setOver] = useState(false);
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1], delay: 0.05 }}
@@ -96,7 +223,7 @@ export function DropZone({
         }}
       />
 
-      <motion.div
+      <m.div
         animate={over ? { y: -3, scale: 1.06 } : { y: 0, scale: 1 }}
         transition={{ type: 'spring', stiffness: 400, damping: 17 }}
         className={`relative w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm ring-1 transition-colors ${
@@ -117,21 +244,21 @@ export function DropZone({
           <polyline points="17 8 12 3 7 8" />
           <line x1="12" x2="12" y1="3" y2="15" />
         </svg>
-      </motion.div>
+      </m.div>
 
       <div className="relative">
         <p className="font-display text-lg font-semibold text-white">{title}</p>
         <p className="text-sm text-white/60 mt-1">{hint}</p>
         <AnimatePresence>
           {over && (
-            <motion.p
+            <m.p
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
               className="text-xs font-semibold text-cyan-200 mt-1.5 tracking-wide uppercase"
             >
               release to add
-            </motion.p>
+            </m.p>
           )}
         </AnimatePresence>
       </div>
@@ -140,7 +267,7 @@ export function DropZone({
           single labelled control — one tab-stop, identical mouse behavior. */}
       <span
         aria-hidden
-        className="relative inline-flex items-center gap-2 rounded-xl bg-white text-ink-950 px-5 py-2.5 text-sm font-medium shadow-sm"
+        className="relative inline-flex items-center gap-2 rounded-xl bg-cyan-300 text-ink-950 px-5 py-2.5 text-sm font-semibold shadow-sm"
       >
         <svg
           width="15"
@@ -187,7 +314,7 @@ export function DropZone({
           e.target.value = '';
         }}
       />
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -201,7 +328,7 @@ export function FileChip({
   onRemove: () => void;
 }) {
   return (
-    <motion.div
+    <m.div
       layout
       initial={{ opacity: 0, y: 6, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -228,7 +355,7 @@ export function FileChip({
         <p className="text-sm font-medium text-white truncate">{name}</p>
         <p className="text-xs text-white/60">{formatBytes(size)}</p>
       </div>
-      <motion.button
+      <m.button
         onClick={onRemove}
         whileHover={{ scale: 1.08 }}
         whileTap={{ scale: 0.92 }}
@@ -247,8 +374,8 @@ export function FileChip({
         >
           <path d="M18 6 6 18M6 6l12 12" />
         </svg>
-      </motion.button>
-    </motion.div>
+      </m.button>
+    </m.div>
   );
 }
 
@@ -261,7 +388,7 @@ export function Spinner({ label }: { label?: string }) {
     <div role="status" className="flex flex-col items-center justify-center gap-4 py-10">
       <span aria-hidden className="relative w-10 h-10">
         <span className="absolute inset-0 rounded-full border-[3px] border-white/10" />
-        <motion.span
+        <m.span
           animate={{ rotate: 360 }}
           transition={{ duration: 0.9, repeat: Infinity, ease: 'linear' }}
           className="absolute inset-0 rounded-full border-[3px] border-transparent border-t-cyan-300"
@@ -286,7 +413,7 @@ export function ToolHeading({
   desc: string;
 }) {
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
@@ -295,7 +422,7 @@ export function ToolHeading({
       {/* single back-link (header no longer duplicates it) */}
       <a
         href="#/"
-        className="inline-flex items-center gap-1.5 text-sm text-white/60 hover:text-cyan-200 transition-colors mb-4 group"
+        className="inline-flex min-h-[44px] items-center gap-1.5 text-sm text-white/65 hover:text-cyan-200 transition-colors mb-3 group"
       >
         <span className="w-6 h-6 rounded-full border border-white/15 bg-white/[0.06] flex items-center justify-center group-hover:border-cyan-300/40 group-hover:-translate-x-0.5 transition-[transform,border-color]">
           <svg
@@ -314,14 +441,14 @@ export function ToolHeading({
         All tools
       </a>
       <div className="flex items-start gap-4">
-        <motion.div
+        <m.div
           initial={{ scale: 0.9, rotate: -4 }}
           animate={{ scale: 1, rotate: 0 }}
           transition={{ type: 'spring', stiffness: 400, damping: 18, delay: 0.08 }}
           className="w-12 h-12 rounded-2xl bg-white text-ink-950 flex items-center justify-center shrink-0 shadow-md ring-1 ring-white/20"
         >
           {icon}
-        </motion.div>
+        </m.div>
         <div className="min-w-0">
           <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-white">
             {name}
@@ -329,7 +456,7 @@ export function ToolHeading({
           <p className="text-sm text-white/60 mt-1 leading-relaxed max-w-xl">{desc}</p>
         </div>
       </div>
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -349,14 +476,14 @@ export function Card({
   className?: string;
 }) {
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
       className={`rounded-2xl border border-white/10 bg-white/[0.05] backdrop-blur-xl p-4 sm:p-6 shadow-[0_8px_32px_rgba(0,0,0,0.36)] ${className}`}
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -372,7 +499,7 @@ export function Progress({ value, label }: { value: number; label?: string }) {
       <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
         {/* scaleX keeps the animation compositor-only (#21). The fill is the
             ONLY gradient layer, so determinate progress reads honestly. */}
-        <motion.div
+        <m.div
           className="h-full w-full rounded-full origin-left bg-gradient-to-r from-cyan-400 to-cyan-300"
           initial={{ scaleX: 0 }}
           animate={{ scaleX: pct / 100 }}
@@ -454,7 +581,7 @@ export function ErrorBlock({
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="mt-2 rounded-xl bg-white px-4 py-2 text-sm font-medium text-ink-950 transition-opacity hover:opacity-90"
+          className={`mt-2 min-h-[44px] rounded-xl bg-cyan-300 px-4 py-2 text-sm font-semibold text-ink-950 transition-colors hover:bg-cyan-200 ${FOCUS_RING}`}
         >
           Reload app
         </button>
@@ -503,7 +630,7 @@ export function ErrorBlock({
 export function StageLine({ stage }: { stage: string }) {
   return (
     <div className="mt-4 flex items-center gap-2.5" role="status" aria-live="polite">
-      <motion.span
+      <m.span
         animate={{ opacity: [0.35, 1, 0.35] }}
         transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
         className="w-2 h-2 rounded-full bg-cyan-300"
@@ -554,12 +681,12 @@ export function DoneBanner({
   // names pass through byte-identical).
   const safeName = sanitizeFileName(name);
   return (
-    <motion.div
+    <m.div
       role="status"
       initial={{ opacity: 0, y: 6, scale: 0.99 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ type: 'spring', stiffness: 380, damping: 24 }}
-      className="mt-5 rounded-xl border border-cyan-300/25 bg-cyan-400/[0.07] backdrop-blur-xl px-4 py-3.5"
+      className="mt-5 rounded-xl border border-cyan-300/25 bg-cyan-400/[0.08] px-4 py-3.5"
     >
       <div className="flex items-start gap-3">
         <span className="w-8 h-8 rounded-full bg-cyan-400/15 text-cyan-200 flex items-center justify-center shrink-0 mt-0.5">
@@ -589,7 +716,7 @@ export function DoneBanner({
           <a
             href={url}
             download={safeName}
-            className="inline-flex items-center gap-2 rounded-lg bg-white text-ink-950 px-4 py-2.5 text-sm font-semibold shadow-sm transition-opacity hover:opacity-90 min-h-[44px]"
+            className={`inline-flex items-center gap-2 rounded-lg bg-cyan-300 text-ink-950 px-4 py-2.5 text-sm font-semibold shadow-sm transition-colors hover:bg-cyan-200 min-h-[44px] ${FOCUS_RING}`}
           >
             <svg
               width="14"
@@ -637,7 +764,7 @@ export function DoneBanner({
           </button>
         )}
       </div>
-    </motion.div>
+    </m.div>
   );
 }
 

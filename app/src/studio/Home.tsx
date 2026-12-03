@@ -1,4 +1,4 @@
-import { motion, useMotionValue, useSpring } from 'framer-motion';
+import { m, useMotionValue, useSpring } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import InstallBanner from './InstallBanner';
 import { TOOL_LIST, type ToolId } from './StudioApp';
@@ -183,7 +183,7 @@ function ToolCard({
   const srx = useSpring(rx, { stiffness: 300, damping: 25 });
   const sry = useSpring(ry, { stiffness: 300, damping: 25 });
   return (
-    <motion.a
+    <m.a
       ref={ref}
       href={`#/${tool.id}`}
       title={shortcut !== null ? `${tool.name} (shortcut: ${shortcut})` : tool.name}
@@ -218,7 +218,7 @@ function ToolCard({
         className="pointer-events-none absolute inset-0 -translate-x-[150%] -skew-x-[18deg] bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 group-hover:opacity-100 group-hover:translate-x-[150%] transition-all duration-700 ease-out"
       />
       {body}
-    </motion.a>
+    </m.a>
   );
 }
 
@@ -294,7 +294,7 @@ export default function Home() {
           overflow clipping on this root: it would break sticky
           positioning of the app header above. */}
       <section className="max-w-2xl mb-8 sm:mb-10 px-0.5">
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ type: 'spring', stiffness: 320, damping: 34 }}
@@ -306,14 +306,14 @@ export default function Home() {
             Your documents never leave your device; only the app shell, update check, and cookieless
             visit counting use the network.
           </p>
-        </motion.div>
+        </m.div>
       </section>
 
       {/* install banner — renders only when installable, undismissed, not installed */}
       <InstallBanner />
 
-      {/* glass tool grid */}
-      <motion.ul
+      {/* tinted dark tool grid */}
+      <m.ul
         aria-label="Tools"
         variants={container}
         initial="hidden"
@@ -327,21 +327,27 @@ export default function Home() {
           const shortcut = shortcutFor(tool.id);
           const cardClass =
             'group relative overflow-hidden rounded-3xl border border-white/20 bg-white/[0.12] backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.36)] transition-colors flex flex-col justify-between h-full w-full min-h-[150px] p-4 sm:p-6 ' +
+            (disabled ? 'cursor-not-allowed ' : '') +
             (flashId === tool.id ? 'border-cyan-300/60 ' : '');
           const cardBody = (
             <>
               <div className="relative flex items-start justify-between gap-3">
-                <motion.div
+                <m.div
                   variants={iconV}
-                  className="rounded-2xl flex items-center justify-center text-white bg-white/[0.08] border border-white/15 backdrop-blur-md w-11 h-11 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6"
+                  className={
+                    'rounded-2xl flex items-center justify-center border w-11 h-11 transition-transform duration-300 ' +
+                    (disabled
+                      ? 'text-white/60 bg-white/[0.04] border-white/10 backdrop-blur-md'
+                      : 'text-white bg-white/[0.08] border-white/15 backdrop-blur-md group-hover:scale-110 group-hover:-rotate-6')
+                  }
                 >
                   {Comp}
-                </motion.div>
+                </m.div>
                 <div className="flex items-center gap-1.5">
                   {shortcut !== null && !disabled ? (
                     <span
                       aria-hidden
-                      className="hidden sm:inline-flex rounded-md border border-white/15 bg-white/[0.07] px-1.5 py-0.5 font-mono text-[11px] text-white/60"
+                      className="hidden sm:inline-flex rounded-md border border-white/15 bg-white/[0.07] px-1.5 py-0.5 font-mono text-[11px] text-white/65"
                     >
                       {shortcut}
                     </span>
@@ -360,7 +366,7 @@ export default function Home() {
                       Most used
                     </span>
                   ) : disabled ? (
-                    <span className="inline-flex items-center rounded-full bg-white/[0.07] border border-white/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-white/40">
+                    <span className="inline-flex items-center rounded-full bg-white/10 border border-white/15 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-white/75">
                       Soon
                     </span>
                   ) : null}
@@ -368,12 +374,20 @@ export default function Home() {
               </div>
 
               <div className="relative mt-auto pt-8">
-                <h3 className="font-display font-semibold tracking-tight text-white text-xl">
+                <h2
+                  className={
+                    'font-display font-semibold tracking-tight text-xl ' +
+                    (disabled ? 'text-white/80' : 'text-white')
+                  }
+                >
                   {tool.name}
-                </h3>
+                </h2>
                 <p
                   id={`tool-desc-${tool.id}`}
-                  className="text-sm text-white/60 mt-1.5 leading-relaxed max-w-xs text-pretty"
+                  className={
+                    'text-sm mt-1.5 leading-relaxed max-w-xs text-pretty ' +
+                    (disabled ? 'text-white/65' : 'text-white/65')
+                  }
                 >
                   {DESCRIPTIONS[tool.id] ?? tool.tagline}
                 </p>
@@ -386,15 +400,15 @@ export default function Home() {
             // description via the virtual cursor; Tab skips straight past.
             return (
               <li key={tool.id} className={isHero ? 'col-span-2' : ''}>
-                <motion.div
+                <m.div
                   variants={cardV}
                   aria-disabled="true"
                   aria-describedby={`tool-desc-${tool.id}`}
                   title="Reserved for a future update"
-                  className={cardClass + ' opacity-60 saturate-50 cursor-not-allowed'}
+                  className={cardClass}
                 >
                   {cardBody}
-                </motion.div>
+                </m.div>
               </li>
             );
           }
@@ -410,7 +424,7 @@ export default function Home() {
             </li>
           );
         })}
-      </motion.ul>
+      </m.ul>
     </div>
   );
 }

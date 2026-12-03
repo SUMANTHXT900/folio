@@ -405,20 +405,16 @@ describe('ScanicReview', () => {
 });
 
 describe('ScanicReview handles + loupe', () => {
-  it('handles use thin dotted cyan-ring small circles with a center micro-dot (44px hit preserved)', () => {
+  it('draws a white crop edge with a dark keyline and keeps 44px handle targets', () => {
     const { container } = render(<ScanicReview {...baseProps()} />);
     enterAdjust();
     mockAdjustRect(container);
-    // Single-line outline: thin dotted 1.5–2px cyan.
     const outline = container.querySelector(
       '[data-crop-adjust] polygon',
     ) as unknown as SVGPolygonElement | null;
     expect(outline).not.toBeNull();
-    const strokeWidth = parseFloat(outline!.getAttribute('stroke-width') ?? '');
-    expect(strokeWidth).toBeGreaterThanOrEqual(1.5);
-    expect(strokeWidth).toBeLessThanOrEqual(2);
-    expect(outline!.getAttribute('stroke-dasharray')).not.toBeNull();
-    expect(outline!.getAttribute('stroke-dasharray')!.trim().length).toBeGreaterThan(0);
+    expect(outline!.getAttribute('stroke')).toBe('black');
+    expect(outline!.nextElementSibling?.getAttribute('stroke')).toBe('white');
     for (const key of ['tl', 'tr', 'br', 'bl']) {
       const h = document.querySelector(`[data-crop-handle="${key}"]`) as HTMLElement;
       expect(h.tagName).toBe('BUTTON');

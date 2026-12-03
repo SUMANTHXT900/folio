@@ -30,13 +30,6 @@ export type {
   ScanicClientErrorCode,
   ScanicClientOptions,
 } from './scanicClient';
-export { useScanicProcessor } from './useScanicProcessor';
-export type {
-  ScanicEntry,
-  ScanicEntryPhase,
-  ScanicProcessor,
-  ScanicProcessorOptions,
-} from './useScanicProcessor';
 export {
   DEFAULT_DETECTOR,
   ML_ASSET_BASE_URL,

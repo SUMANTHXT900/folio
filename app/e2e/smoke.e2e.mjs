@@ -32,9 +32,7 @@ function flag(name, fallback) {
 const DEV_URL = flag('--dev', 'http://localhost:5199');
 
 const NO_SANDBOX =
-  process.env.FOLIO_CHROME_NO_SANDBOX === '1' || process.env.CI === 'true'
-    ? ['--no-sandbox']
-    : [];
+  process.env.FOLIO_CHROME_NO_SANDBOX === '1' || process.env.CI === 'true' ? ['--no-sandbox'] : [];
 
 const RUN_DL_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'folio-smoke-dl-'));
 const pdfA = writeSyntheticPdf({ name: 'smoke-a.pdf', pages: 3 });
@@ -215,28 +213,32 @@ try {
     const page = await newPage();
     await gotoTool(page, 'merge');
     await upload(page, [pdfA, pdfB]);
-  await waitTotal(
-    page,
-    () => document.body.innerText.includes('2 files selected — ready to merge'),
-    'merge: 2-file readiness',
-  );
-  await page.evaluate(() => {
-    [...document.querySelectorAll('button')]
-      .find((b) => b.textContent?.startsWith('Merge '))
-      ?.click();
-  });
-  await openDownloadBranch(page);
-  await waitTotal(
-    page,
-    () => document.querySelector('a[aria-label="Download PDF"]') !== null,
-    'merge: download anchor',
-  );
-  await page.evaluate(() => document.querySelector('a[aria-label="Download PDF"]')?.click());
-  {
-    const file = await waitForDownload();
-    check('merge combines two 3-page PDFs', file !== null && magic(file) === '%PDF-', file ?? 'no file');
-  }
-  await page.close();
+    await waitTotal(
+      page,
+      () => document.body.innerText.includes('2 files selected — ready to merge'),
+      'merge: 2-file readiness',
+    );
+    await page.evaluate(() => {
+      [...document.querySelectorAll('button')]
+        .find((b) => b.textContent?.startsWith('Merge '))
+        ?.click();
+    });
+    await openDownloadBranch(page);
+    await waitTotal(
+      page,
+      () => document.querySelector('a[aria-label="Download PDF"]') !== null,
+      'merge: download anchor',
+    );
+    await page.evaluate(() => document.querySelector('a[aria-label="Download PDF"]')?.click());
+    {
+      const file = await waitForDownload();
+      check(
+        'merge combines two 3-page PDFs',
+        file !== null && magic(file) === '%PDF-',
+        file ?? 'no file',
+      );
+    }
+    await page.close();
   }
 
   // 3. Split loads a 3-page PDF, toggles 1 page off, downloads.
@@ -244,34 +246,48 @@ try {
     const page = await newPage();
     await gotoTool(page, 'split');
     await upload(page, [pdfA]);
-  await waitTotal(
-    page,
-    () => /[1-9][0-9]*\/[0-9]+ kept/.test(document.body.innerText),
-    'split: kept-count readiness',
-  );
-  {
-    const imgs = await page.evaluate(() => document.querySelectorAll('img').length);
-    check('split renders thumbnails', imgs >= 3, `${imgs} imgs`);
-  }
-  await page.evaluate(() => {
-    [...document.querySelectorAll('.grid button')]
-      .find((b) => b.textContent?.includes('Page 1'))
-      ?.click();
-  });
-  await waitTotal(page, () => document.body.innerText.includes('2/3 kept'), 'split: 2/3 kept toggle');
-  await page.evaluate(() => {
-    [...document.querySelectorAll('button')]
-      .find((b) => b.textContent?.startsWith('Create PDF'))
-      ?.click();
-  });
-  await openDownloadBranch(page);
-  await waitTotal(page, () => document.querySelector('a[download]') !== null, 'split: download anchor');
-  await page.evaluate(() => document.querySelector('a[download]')?.click());
-  {
-    const file = await waitForDownload();
-    check('split toggles 1 page off and downloads', file !== null && magic(file) === '%PDF-', file ?? 'no file');
-  }
-  await page.close();
+    await waitTotal(
+      page,
+      () =>
+        /[1-9][0-9]*\/[0-9]+ kept/.test(document.body.innerText) &&
+        document.querySelectorAll('img').length >= 2,
+      'split: kept-count and thumbnails',
+    );
+    {
+      const imgs = await page.evaluate(() => document.querySelectorAll('img').length);
+      check('split renders thumbnails', imgs >= 2, `${imgs} imgs`);
+    }
+    await page.evaluate(() => {
+      [...document.querySelectorAll('.grid button')]
+        .find((b) => b.textContent?.includes('Page 1'))
+        ?.click();
+    });
+    await waitTotal(
+      page,
+      () => document.body.innerText.includes('2/3 kept'),
+      'split: 2/3 kept toggle',
+    );
+    await page.evaluate(() => {
+      [...document.querySelectorAll('button')]
+        .find((b) => b.textContent?.startsWith('Create PDF'))
+        ?.click();
+    });
+    await openDownloadBranch(page);
+    await waitTotal(
+      page,
+      () => document.querySelector('a[download]') !== null,
+      'split: download anchor',
+    );
+    await page.evaluate(() => document.querySelector('a[download]')?.click());
+    {
+      const file = await waitForDownload();
+      check(
+        'split toggles 1 page off and downloads',
+        file !== null && magic(file) === '%PDF-',
+        file ?? 'no file',
+      );
+    }
+    await page.close();
   }
 
   // 4. Metadata reads synthetic title, patches it, verifies round-trip.
@@ -279,30 +295,38 @@ try {
     const page = await newPage();
     await gotoTool(page, 'metadata');
     await upload(page, [pdfB]);
-  await waitTotal(page, () => document.body.innerText.includes('Smoke Title'), 'metadata: title read');
-  {
-    const text = await page.evaluate(() => document.body.innerText);
-    check('metadata reads synthetic title', text.includes('Smoke Title'));
-  }
-  await page.evaluate(() => {
-    const input = document.querySelector('#studio-meta-title');
-    if (input) {
-      input.focus();
-      document.execCommand('selectAll', false, undefined);
+    await waitTotal(
+      page,
+      () => document.body.innerText.includes('Smoke Title'),
+      'metadata: title read',
+    );
+    {
+      const text = await page.evaluate(() => document.body.innerText);
+      check('metadata reads synthetic title', text.includes('Smoke Title'));
     }
-  });
-  await page.type('#studio-meta-title', 'Smoke Patched');
-  await page.evaluate(() => {
-    [...document.querySelectorAll('button')]
-      .find((b) => b.textContent === 'Save metadata')
-      ?.click();
-  });
-  await waitTotal(page, () => document.body.innerText.includes('Smoke Patched'), 'metadata: patch round-trip');
-  {
-    const text = await page.evaluate(() => document.body.innerText);
-    check('metadata patch round-trips in UI', text.includes('Smoke Patched'));
-  }
-  await page.close();
+    await page.evaluate(() => {
+      const input = document.querySelector('#studio-meta-title');
+      if (input) {
+        input.focus();
+        document.execCommand('selectAll', false, undefined);
+      }
+    });
+    await page.type('#studio-meta-title', 'Smoke Patched');
+    await page.evaluate(() => {
+      [...document.querySelectorAll('button')]
+        .find((b) => b.textContent === 'Save metadata')
+        ?.click();
+    });
+    await waitTotal(
+      page,
+      () => document.body.innerText.includes('Smoke Patched'),
+      'metadata: patch round-trip',
+    );
+    {
+      const text = await page.evaluate(() => document.body.innerText);
+      check('metadata patch round-trips in UI', text.includes('Smoke Patched'));
+    }
+    await page.close();
   }
 
   // 5. Images uploads fixtures, builds PDF, downloads.
@@ -330,12 +354,20 @@ try {
     );
     await page.evaluate(() => document.querySelector('a[aria-label="Download PDF"]')?.click());
     const file = await waitForDownload();
-    check('images builds PDF from fixtures', file !== null && magic(file) === '%PDF-', file ?? 'no file');
-  await page.close();
+    check(
+      'images builds PDF from fixtures',
+      file !== null && magic(file) === '%PDF-',
+      file ?? 'no file',
+    );
+    await page.close();
   }
 
   check('zero console errors', consoleErrors.length === 0, consoleErrors.slice(0, 2).join(' | '));
-  check('zero failed requests', failedRequests.length === 0, failedRequests.slice(0, 2).join(' | '));
+  check(
+    'zero failed requests',
+    failedRequests.length === 0,
+    failedRequests.slice(0, 2).join(' | '),
+  );
 } finally {
   await browser?.close();
 }

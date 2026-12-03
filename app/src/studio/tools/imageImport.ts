@@ -135,6 +135,8 @@ export interface PrepareImportResult {
 export interface PrepareImportOptions {
   maxLongEdge?: number;
   quality?: number;
+  /** Bake browser-oriented pixels into the scanner's export artifact. */
+  forceJpeg?: boolean;
 }
 
 /**
@@ -710,7 +712,7 @@ export async function prepareImportFile(
     // path for PNG — retained PNG bytes embed as raw RGB).
     const pngByMeta = isPngFile(file);
     const pngByMagic = pngByMeta ? false : await sniffPngMagic(file);
-    if (target === null && !pngByMeta && !pngByMagic) {
+    if (target === null && !options.forceJpeg && !pngByMeta && !pngByMagic) {
       return {
         file,
         name: file.name,

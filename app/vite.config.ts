@@ -98,7 +98,6 @@ const jsdomFiles = [
   'src/**/*.test.tsx',
   'src/pwa/updateManager.test.ts',
   'src/pwa/installPrompt.test.ts',
-  'src/studio/tools/scan/useScanicProcessor.test.ts',
   'src/studio/tools/useImagePages.test.ts',
   'src/studio/hooks/usePageThumbs.test.ts',
   'src/studio/hooks/usePdfFiles.test.ts',
@@ -112,7 +111,8 @@ const jsdomFiles = [
 ];
 
 export default defineConfig({
-  plugins: [    react(),
+  plugins: [
+    react(),
     tailwindcss(),
     scanicMlDevLoader(),
     VitePWA({
@@ -123,7 +123,7 @@ export default defineConfig({
       filename: 'sw.js',
       registerType: 'prompt',
       injectRegister: null,
-      includeAssets: ['favicon.svg'],
+      includeManifestIcons: false,
       manifest: {
         // PWA installability: Chromium requires raster 192 + 512 icons,
         // a standalone display, and a fetching service worker before it
@@ -202,6 +202,14 @@ export default defineConfig({
     // (protocol/policy). Shared chunks require ES worker output — the
     // default iife build fails with "not supported for code-splitting".
     format: 'es',
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        // Merge tiny interop stubs (< 2 KB) instead of emitting standalone precache entries.
+        experimentalMinChunkSize: 2048,
+      },
+    },
   },
   server: {
     port: 5173,

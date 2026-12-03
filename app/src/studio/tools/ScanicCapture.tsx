@@ -78,14 +78,14 @@
  *   `[data-page-dot]` (the visible 44px filmstrip buttons, `aria-current` on current), finder
  *   `[data-finder-frame]` + `[data-finder-status]` (rendered ONLY when
  *   actionable: starting / paused / captured-flash / Auto hold-steady /
- *   denied-retry help — quiet Manual idle renders NO pill), mirror
- *   `[data-mirror-toggle]` (aria-pressed, lives in the overflow sheet),
+ *   denied-retry help — quiet Manual idle renders NO pill),
  *   filmstrip `[data-scan-filmstrip]` + `[data-film-thumb]` (numbered, tap
  *   jumps) + `[data-scan-add]` (back to camera), batch bar
  *   `[data-batch-bar]` (`Discard scans` / `Build PDF`, gated on readiness),
  *   overflow `[data-scan-more]` (trigger, `aria-expanded`) +
  *   `[data-scan-sheet]` (always mounted in the camera phase, hidden when
- *   closed — flash, flip, mirror, camera select, mode, import rows).
+ *   closed — torch, zoom, camera select, mode, import rows; Flip & Mirror
+ *   were retired in Wave 1).
  * - Additive (VF-BUILD, E2E-safe): gallery `[data-gallery-count]` visible
  *   count badge, mirror `[data-mirror-note]` inline back-camera reason,
  *   non-blocking `[data-review-preparing]` slim banner (same text + role —
@@ -138,8 +138,12 @@ import ScanicReview from './ScanicReview';
 import {
   MAX_IMAGE_BATCH_BYTES,
   MAX_IMAGE_INPUT_BYTES,
+  planNormalization,
+  prepareImportFile,
+  type ImageDimensions,
   validateImageDecodeBudget,
 } from './imageImport';
+import type { ScanPageSize } from './scan/scanPageLayout';
 import FinderControls from './scan/FinderControls';
 import {
   applyTrackControl,
@@ -231,85 +235,6 @@ function initialCameraChoice(): string | null {
   return readStoredCameraId();
 }
 
-/** Minimal ImageCapture surface used here (avoids lib.dom version skew). */
-interface TakePhotoCapabilities {
-  imageWidth?: { max?: number };
-  imageHeight?: { max?: number };
-}
-interface ImageCaptureInstance {
-  getPhotoCapabilities?: () => Promise<TakePhotoCapabilities>;
-  takePhoto: (settings?: { imageWidth?: number; imageHeight?: number }) => Promise<Blob>;
-}
-type ImageCaptureCtor = new (track: MediaStreamTrack) => ImageCaptureInstance;
-
-function getImageCaptureCtor(): ImageCaptureCtor | undefined {
-  try {
-    const ctor = (globalThis as unknown as { ImageCapture?: ImageCaptureCtor }).ImageCapture;
-    return typeof ctor === 'function' ? ctor : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Platform limit (documented, never worked around by fabrication): browsers
- * expose LOGICAL cameras only — hidden physical lenses (wide / ultra-wide /
- * tele behind one logical device) can never be enumerated. `enumerateDevices`
- * returns exactly what the platform exposes; this file never fabricates a
- * third entry when two are listed.
- *
- * Likewise no getUserMedia constraint distinguishes wide vs ultra-wide: the
- * W3C `focalLength` / lens-selection extension (mediacapture-extensions#20,
- * open since 2020) never shipped, so "best camera" must be PROBED (per-device
- * max photo resolution) never constrained.
- */
-function capabilitiesMaxPixels(caps: unknown): number | null {
-  try {
-    const c = caps as { width?: unknown; height?: unknown } | null | undefined;
-    if (!c || typeof c !== 'object') return null;
-    const maxOf = (v: unknown): number | null => {
-      if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v;
-      if (v !== null && typeof v === 'object') {
-        const m = (v as { max?: unknown }).max;
-        if (typeof m === 'number' && Number.isFinite(m) && m > 0) return m;
-      }
-      return null;
-    };
-    const w = maxOf(c.width);
-    const h = maxOf(c.height);
-    if (w !== null && h !== null) return w * h;
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-/** Max photo pixels for a live track: ImageCapture photo caps, else track caps. */
-async function maxPixelsForTrack(track: MediaStreamTrack): Promise<number | null> {
-  const Ctor = getImageCaptureCtor();
-  if (Ctor) {
-    try {
-      const capture = new Ctor(track);
-      if (typeof capture.getPhotoCapabilities === 'function') {
-        const caps = await capture.getPhotoCapabilities();
-        const w = caps.imageWidth?.max;
-        const h = caps.imageHeight?.max;
-        if (typeof w === 'number' && typeof h === 'number' && w > 0 && h > 0) {
-          return w * h;
-        }
-      }
-    } catch {
-      // Fall through to the track-capabilities fallback below.
-    }
-  }
-  try {
-    const caps = (track as { getCapabilities?: () => unknown }).getCapabilities?.();
-    return capabilitiesMaxPixels(caps);
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Main-lens default scoring (best-effort heuristic, NOT a lens constraint).
  *
@@ -368,29 +293,6 @@ export function hasZoomCapability(caps: unknown): boolean {
   } catch {
     return false;
   }
-}
-
-/** Zoom signal for a live track: track caps first, ImageCapture photo caps as fallback. */
-async function hasZoomForTrack(track: MediaStreamTrack): Promise<boolean> {
-  try {
-    const caps = (track as { getCapabilities?: () => unknown }).getCapabilities?.();
-    if (hasZoomCapability(caps)) return true;
-  } catch {
-    // Fall through to the ImageCapture check below.
-  }
-  const Ctor = getImageCaptureCtor();
-  if (Ctor) {
-    try {
-      const capture = new Ctor(track);
-      if (typeof capture.getPhotoCapabilities === 'function') {
-        const photoCaps = (await capture.getPhotoCapabilities()) as unknown;
-        if (hasZoomCapability(photoCaps)) return true;
-      }
-    } catch {
-      // Capability-gated: treat as no zoom.
-    }
-  }
-  return false;
 }
 
 /**
@@ -598,6 +500,9 @@ function samplePreviewGrayscale(video: HTMLVideoElement): Uint8Array | null {
 export interface ScanicCommittedPage {
   file: File;
   name: string;
+  width: number;
+  height: number;
+  thumb?: Blob | null;
 }
 
 /**
@@ -619,6 +524,8 @@ export interface ScanicCaptureProps {
   onExit: () => void;
   /** Offset for `scan-NNN.jpg` numbering (existing camera pages). */
   startIndex?: number;
+  pageSize?: ScanPageSize;
+  onPageSizeChange?: (size: ScanPageSize) => void;
 }
 
 type CameraState = 'requesting' | 'live' | 'denied' | 'unavailable' | 'insecure';
@@ -649,7 +556,10 @@ const SCAN_TIMEOUT_ERROR = 'scan-work-timeout';
 interface QueueEntry {
   id: number;
   original: File;
+  liveFrame: boolean;
   photoUrl: string;
+  originalPreview?: { url: string; width: number; height: number };
+  cropPreview?: { width: number; height: number };
   imageWidth: number;
   imageHeight: number;
   /** Detection baseline in image-space pixels; null while queued/detecting/failed. */
@@ -668,7 +578,7 @@ interface QueueEntry {
    * photo thumb (shutter never decodes, never touches a worker);
    * `detecting` runs deferred in review; `ready` settles the verdict.
    */
-  status: 'queued' | 'detecting' | 'ready';
+  status: 'queued' | 'detecting' | 'ready' | 'invalid';
   /**
    * Render verdict only (no pending — every queued page is implicitly
    * accepted): `warped` uses the warped JPEG when available else the
@@ -878,23 +788,40 @@ async function decodeFileForDetection(file: File): Promise<{
  * keep `scan-NNN.jpg` names with `image/jpeg` type. Full-res means the warp
  * output pixels as-is (no downscale); only the container changes.
  */
-function imageDataToJpeg(image: ImageData, quality = 0.97): Promise<Blob | null> {
+function imageDataToJpeg(
+  image: ImageData,
+  size: ImageDimensions,
+  quality = 0.97,
+): Promise<Blob | null> {
   return new Promise((resolve) => {
+    let source: HTMLCanvasElement | null = null;
+    let output: HTMLCanvasElement | null = null;
+    const finish = (blob: Blob | null) => {
+      if (source) source.width = source.height = 0;
+      if (output && output !== source) output.width = output.height = 0;
+      resolve(blob);
+    };
     try {
-      const canvas = makeCanvas(image.width, image.height);
-      const ctx = canvas?.getContext('2d');
-      if (!canvas || !ctx) {
-        resolve(null);
-        return;
-      }
+      source = makeCanvas(image.width, image.height);
+      const ctx = source?.getContext('2d');
+      if (!source || !ctx) return finish(null);
       ctx.putImageData(image, 0, 0);
-      if (typeof canvas.toBlob !== 'function') {
-        resolve(null);
-        return;
+      output = source;
+      if (size.width !== image.width || size.height !== image.height) {
+        output = makeCanvas(size.width, size.height);
+        const target = output?.getContext('2d');
+        if (!output || !target) return finish(null);
+        target.fillStyle = '#fff';
+        target.fillRect(0, 0, size.width, size.height);
+        target.drawImage(source, 0, 0, size.width, size.height);
+      } else {
+        ctx.globalCompositeOperation = 'destination-over';
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, size.width, size.height);
       }
-      canvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
+      output.toBlob(finish, 'image/jpeg', quality);
     } catch {
-      resolve(null);
+      finish(null);
     }
   });
 }
@@ -928,20 +855,26 @@ interface FinderChromeProps {
  */
 function FinderChrome({ onExit, sheetOpen, onToggleSheet, sheet }: FinderChromeProps) {
   const chromeButton =
-    'pointer-events-auto relative inline-flex min-h-[44px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-xl border border-white/20 bg-ink-950/60 px-2 py-1 text-white backdrop-blur transition-colors hover:bg-ink-950/80';
+    'pointer-events-auto relative inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border border-white/20 bg-black/80 px-3 text-sm font-medium text-white';
   return (
     <div
       data-scanner-topbar
       className="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-col gap-1 px-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]"
     >
       <div className="relative flex w-full items-center gap-1">
-        <button type="button" aria-label="Close scanner" onClick={onExit} className={chromeButton}>
+        <button
+          type="button"
+          aria-label="Close scanner"
+          disabled={sheetOpen}
+          onClick={onExit}
+          className={chromeButton}
+        >
           <span aria-hidden className="text-sm leading-none">
             ✕
           </span>
           <span className="text-[10px] font-medium leading-none">Close</span>
         </button>
-        <p className="relative min-w-0 flex-1 truncate rounded-xl bg-ink-950/60 px-3 py-1 text-center font-display text-sm font-semibold tracking-tight text-white backdrop-blur">
+        <p className="relative min-w-0 flex-1 truncate text-center font-display text-sm font-semibold text-white [text-shadow:0_1px_4px_black]">
           Scan documents
         </p>
         {sheet !== null ? (
@@ -963,18 +896,30 @@ function FinderChrome({ onExit, sheetOpen, onToggleSheet, sheet }: FinderChromeP
           <span aria-hidden className="min-h-[44px] min-w-[44px]" />
         )}
       </div>
-      {sheet !== null && (
-        <div
-          data-scan-sheet
-          id="scan-sheet"
-          className={
-            sheetOpen
-              ? 'pointer-events-auto relative w-full max-w-sm self-end rounded-xl border border-white/15 bg-black/85 backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.5)]'
-              : 'hidden'
-          }
-        >
-          {sheet}
-        </div>
+      {sheet !== null && sheetOpen && (
+        <>
+          <div
+            aria-hidden
+            className="pointer-events-auto fixed inset-0 bg-black/60"
+            onClick={onToggleSheet}
+          />
+          <div
+            data-scan-sheet
+            id="scan-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Camera options"
+            className="pointer-events-auto fixed inset-x-0 bottom-0 mx-auto w-full max-w-md rounded-t-2xl border border-white/15 bg-neutral-950 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          >
+            <div className="flex items-center justify-between px-3">
+              <h2 className="font-semibold">Camera options</h2>
+              <button type="button" onClick={onToggleSheet} className="min-h-11 px-3 text-cyan-200">
+                Done
+              </button>
+            </div>
+            {sheet}
+          </div>
+        </>
       )}
     </div>
   );
@@ -1022,16 +967,14 @@ function SheetRowButton({
       title={title}
       {...dataAttr}
       onClick={onClick}
-      className="pointer-events-auto inline-flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 dark:text-white dark:hover:bg-white/10"
+      className="pointer-events-auto inline-flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
     >
       <span aria-hidden className="text-base leading-none">
         {icon}
       </span>
       <span>{label}</span>
       {state !== undefined && (
-        <span className="ml-auto text-xs font-normal text-white/60 dark:text-white/60">
-          {state}
-        </span>
+        <span className="ml-auto text-xs font-normal text-white/65">{state}</span>
       )}
     </button>
   );
@@ -1045,7 +988,13 @@ function SheetRowButton({
 /* ScanicCapture                                                       */
 /* ------------------------------------------------------------------ */
 
-export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: ScanicCaptureProps) {
+export default function ScanicCapture({
+  onCommit,
+  onExit,
+  startIndex = 0,
+  pageSize = 'fit',
+  onPageSizeChange,
+}: ScanicCaptureProps) {
   const [entries, setEntries] = useState<QueueEntry[]>([]);
   const [phase, setPhase] = useState<Phase>('camera');
   const [reviewIndex, setReviewIndex] = useState(0);
@@ -1073,9 +1022,6 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(() =>
     initialCameraChoice(),
   );
-  /** One-tap upgrade when a probed back camera is clearly sharper (>25%). Never auto-switches. */
-  const [suggestedDeviceId, setSuggestedDeviceId] = useState<string | null>(null);
-  const [mirrored, setMirrored] = useState(true);
   const [torchOn, setTorchOn] = useState(false);
   /** Honest flash note for transient torch failures (toggle stays mounted). */
   const [torchNote, setTorchNote] = useState<string | null>(null);
@@ -1083,7 +1029,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
   // getCapabilities, throws, or no `torch` field) default to SHOWING the
   // flash toggle — only an explicit `torch: false` (or a failed
   // applyConstraints) hides it.
-  const [torchSupported, setTorchSupported] = useState(true);
+  const [torchSupported, setTorchSupported] = useState(false);
   const [paused, setPaused] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
   const [captureError, setCaptureError] = useState<string | null>(null);
@@ -1096,11 +1042,20 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
   /** Manual (default) vs self-timed stability shutter. Manual NEVER auto-fires. */
   const [mode, setMode] = useState<'manual' | 'auto'>('manual');
   /**
-   * Overflow sheet (More): flash, flip, mirror, camera select, capture
-   * mode, and import all live here so the finder stays clean. The sheet
-   * panel stays mounted while closed (hooks hold, nothing unmounts).
+   * Overflow sheet (More): torch, zoom, camera select, capture mode,
+   * and import live here so the finder stays clean. The sheet panel
+   * stays mounted while closed (hooks hold, nothing unmounts).
    */
   const [sheetOpen, setSheetOpen] = useState(false);
+  const autoSnapshot = useRef<Uint8Array | null>(null);
+  useEffect(() => {
+    if (!sheetOpen) return;
+    const opener = dialogRef.current?.querySelector<HTMLButtonElement>('[data-scan-more]');
+    dialogRef.current?.querySelector<HTMLButtonElement>('[data-scan-sheet] button')?.focus();
+    return () => {
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [sheetOpen]);
   /**
    * Visited tracking (implicit-accept progress): viewing a page marks it
    * visited. `visitedTick` forces a rerender when the set grows (refs don't
@@ -1137,7 +1092,11 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
   }, [confirmAction]);
   const trapFocus = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Tab') return;
-    const root = confirmAction ? confirmRef.current : dialogRef.current;
+    const root = confirmAction
+      ? confirmRef.current
+      : sheetOpen
+        ? dialogRef.current?.querySelector('[data-scan-sheet]')
+        : dialogRef.current;
     const items = Array.from(
       root?.querySelectorAll<HTMLElement>(
         'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
@@ -1188,10 +1147,6 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
   const fileInputRef = useRef<HTMLInputElement>(null);
   const nativeCameraInputRef = useRef<HTMLInputElement>(null);
   const mountedRef = useRef(true);
-  /** Best-camera probe guards: fire once per mount, generation-checked. */
-  const probeFiredRef = useRef(false);
-  const probeGenRef = useRef(0);
-  const probeStreamRef = useRef<MediaStream | null>(null);
   /**
    * Scan worker clients: detection runs on the mount-lifetime retained client
    * (warm ORT session, released on unmount only) plus per-drain pool-owned
@@ -1237,7 +1192,20 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
   const redetectingIdsRef = useRef(new Set<number>());
   /** Bumped to refire the eager warp after an interrupted attempt. */
   const [warpRetryTick, setWarpRetryTick] = useState(0);
-  const warpedBlobsRef = useRef(new Map<number, Blob>());
+  const warpedBlobsRef = useRef(
+    new Map<number, Omit<ScanicCommittedPage, 'file' | 'name'> & { file: Blob }>(),
+  );
+  const originalsRef = useRef(new Map<number, Awaited<ReturnType<typeof prepareImportFile>>>());
+  const preparingOriginalsRef = useRef(new Set<number>());
+  const workTail = useRef(Promise.resolve());
+  const runPixelWork = useCallback(<T,>(work: () => Promise<T>): Promise<T> => {
+    const next = workTail.current.then(work);
+    workTail.current = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }, []);
   const objectUrlsRef = useRef(new Set<string>());
   /** Last shutter time (manual or auto) — the auto cooldown gates on this. */
   const lastFireRef = useRef<number | null>(null);
@@ -1249,11 +1217,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
    * shutter paint before the first await yields) and drops in `finally`,
    * so overlapping taps no-op instead of serializing on the sensor.
    */
-  const [cameraControls, setCameraControls] = useState<{
-    exposure?: CameraRange;
-    zoom?: CameraRange;
-    focusModes: string[];
-  }>({ focusModes: [] });
+  const [zoomRange, setZoomRange] = useState<CameraRange>();
   const [zoom, setZoom] = useState(1);
   const [previewBox, setPreviewBox] = useState<{
     left: number;
@@ -1262,7 +1226,6 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
     height: number;
   } | null>(null);
   const [frameSize, setFrameSize] = useState<{ width: number; height: number } | null>(null);
-  const [exposure, setExposure] = useState(0);
   const [cameraControlNote, setCameraControlNote] = useState<string | null>(null);
   const applyCameraControl = async (constraint: Record<string, unknown>) => {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -1282,30 +1245,13 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
         }
       }
       if ('zoom' in constraint && typeof settings?.zoom === 'number') setZoom(settings.zoom);
-      if (
-        'exposureCompensation' in constraint &&
-        typeof settings?.exposureCompensation === 'number'
-      )
-        setExposure(settings.exposureCompensation);
-      setCameraControlNote(
-        'focusMode' in constraint ? 'Autofocus requested — hold the page steady.' : null,
-      );
+      setCameraControlNote(null);
     } catch {
       if (!mountedRef.current || streamRef.current?.getVideoTracks()[0] !== track) return;
       const settings = track.getSettings?.() as Record<string, unknown> | undefined;
       if (typeof settings?.zoom === 'number') setZoom(settings.zoom);
-      if (typeof settings?.exposureCompensation === 'number')
-        setExposure(settings.exposureCompensation);
       setCameraControlNote('This camera could not apply that setting. Try another camera.');
     }
-  };
-  const requestFocus = () => {
-    const mode = cameraControls.focusModes.includes('continuous')
-      ? 'continuous'
-      : cameraControls.focusModes.includes('single-shot')
-        ? 'single-shot'
-        : null;
-    if (mode) void applyCameraControl({ focusMode: mode });
   };
   const refreshCameras = useCallback(async () => {
     const stream = streamRef.current;
@@ -1509,11 +1455,6 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
     }
   }, [safeIndex, phase]);
   const visitedCount = queue.filter((e) => visitedIdsRef.current.has(e.id)).length;
-  // Front-camera preview is mirrored by default (industry standard); the back
-  // camera is never mirrored. Captured frames ignore this entirely (see
-  // captureFrame: takePhoto is sensor-native = unmirrored; the canvas
-  // fallback drawImage reads raw pixels, never the CSS transform).
-  const previewMirrored = facing === 'user' && mirrored;
 
   /* ---------------- detection (ML only, worker) ---------------- */
 
@@ -1577,7 +1518,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
    * `./scan/index`).
    */
   const enqueueCapture = useCallback(
-    (file: File): number => {
+    (file: File, liveFrame = false): number => {
       const queuedBytes = entriesRef.current.reduce(
         (total, entry) => total + entry.original.size,
         0,
@@ -1600,6 +1541,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
         {
           id,
           original: file,
+          liveFrame,
           photoUrl,
           imageWidth: 0,
           imageHeight: 0,
@@ -1647,6 +1589,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
       // only the post-redetect warp may commit. The warp worker itself is
       // NOT terminated — other entries' warps are never victims.
       warpSeqRef.current.set(entry.id, (warpSeqRef.current.get(entry.id) ?? 0) + 1);
+      if (warpInflightRef.current.has(entry.id)) warpClientRef.current?.terminate();
       revokeUrl(snap.warpedUrl);
       warpedBlobsRef.current.delete(entry.id);
       lastWarpedQuadRef.current.delete(entry.id);
@@ -1676,7 +1619,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
             typeof performance !== 'undefined' && typeof performance.now === 'function'
               ? performance.now()
               : Date.now();
-          decoded = await withTimeout(decodeFileForDetection(entry.original), DETECT_TIMEOUT_MS);
+          decoded = await runPixelWork(() => decodeFileForDetection(entry.original));
           const decodeEnd =
             typeof performance !== 'undefined' && typeof performance.now === 'function'
               ? performance.now()
@@ -1687,12 +1630,9 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
           } catch {
             exif = null;
           }
-        } catch (error) {
+        } catch {
           if (!mountedRef.current) return;
-          const note =
-            error instanceof Error && error.message === SCAN_TIMEOUT_ERROR
-              ? DETECT_TIMEOUT_NOTE
-              : 'Could not decode this image — the full frame will be used.';
+          const note = 'Could not decode this image. Remove it and add a replacement.';
           setEntries((prev) =>
             prev.map((e) =>
               e.id === entry.id
@@ -1700,7 +1640,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                     ...e,
                     imageWidth: 0,
                     imageHeight: 0,
-                    status: 'ready' as const,
+                    status: 'invalid' as const,
                     warpFailed: false,
                     note,
                   }
@@ -1782,7 +1722,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
         if (mountedRef.current) setRedetecting(false);
       }
     },
-    [getScanClient, logDetectTelemetryDev, revokeUrl],
+    [getScanClient, logDetectTelemetryDev, revokeUrl, runPixelWork],
   );
 
   /* ---------------- camera session ---------------- */
@@ -1805,7 +1745,6 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
       // camera change starts with the torch off and no stale note/suggestion.
       setTorchOn(false);
       setTorchNote(null);
-      setSuggestedDeviceId(null);
       if (next === null) clearStoredCameraId();
       stopTracks();
     },
@@ -1924,48 +1863,24 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
           },
           { once: true },
         );
-        setCameraControls({ focusModes: [] });
+        setZoomRange(undefined);
         setCameraControlNote(null);
         try {
           const caps = track?.getCapabilities?.() as MediaTrackCapabilities & {
-            zoom?: { min: number; max: number };
-            exposureCompensation?: { min: number; max: number; step?: number };
+            zoom?: unknown;
             focusMode?: string[];
-            exposureMode?: string[];
           };
-          const focusModes = caps?.focusMode ?? [];
-          const range = cameraRange(caps?.exposureCompensation);
-          const zoomRange = cameraRange(caps?.zoom);
-          if (!cancelled) {
-            setCameraControls({
-              focusModes,
-              exposure: range,
-              zoom: zoomRange,
-            });
-            setExposure(range ? Math.max(range.min, Math.min(0, range.max)) : 0);
-          }
-          const initial: Record<string, unknown> = {};
-          // Start at the widest exposed view, including values below 1.
-          if (zoomRange) initial.zoom = zoomRange.min;
-          if (focusModes.includes('continuous')) initial.focusMode = 'continuous';
-          if (caps?.exposureMode?.includes('continuous')) initial.exposureMode = 'continuous';
-          if (Object.keys(initial).length) {
-            // Isolate failures: unsupported zoom must not prevent autofocus.
-            for (const [key, value] of Object.entries(initial)) {
-              if (cancelled) return;
-              try {
-                await applyTrackControl(track, { [key]: value });
-              } catch {
-                /* Keep other controls working. */
-              }
-            }
-          }
+          const range = cameraRange(caps?.zoom);
+          if (caps?.focusMode?.includes('continuous'))
+            await applyTrackControl(track, { focusMode: 'continuous' }).catch(() => undefined);
           if (cancelled) return;
-          const settings = track?.getSettings?.() as Record<string, unknown> | undefined;
-          if (typeof settings?.zoom === 'number') setZoom(settings.zoom);
-          else if (zoomRange) setZoom(zoomRange.min);
-          if (typeof settings?.exposureCompensation === 'number')
-            setExposure(settings.exposureCompensation);
+          if (range) await applyTrackControl(track, { zoom: range.min }).catch(() => undefined);
+          if (cancelled) return;
+          const settings = track?.getSettings?.() as { zoom?: number } | undefined;
+          if (range && typeof settings?.zoom === 'number' && Number.isFinite(settings.zoom)) {
+            setZoom(settings.zoom);
+            setZoomRange(range);
+          }
         } catch {
           // Hardware controls vary across browsers; the preview remains usable.
         }
@@ -2027,28 +1942,19 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
         } catch {
           // Enumeration failure leaves the facing quick-flip working.
         }
-        let supportsTorch = true;
+        let torch: boolean | undefined;
         try {
-          const caps = track?.getCapabilities?.() as
-            (MediaTrackCapabilities & { torch?: boolean }) | undefined;
-          // Hard-unsupported ONLY when the track explicitly reports
-          // `torch: false`. Missing API, throws, or a caps object without
-          // the torch field is inconclusive — keep the toggle visible.
-          // A transient applyConstraints({torch}) failure later must NEVER
-          // hide the toggle either (honest note instead) — see toggleTorch.
-          if (caps && 'torch' in caps) {
-            supportsTorch = caps?.torch === true;
-          } else {
-            supportsTorch = true;
-          }
+          const caps = track?.getCapabilities?.() as { torch?: boolean } | undefined;
+          const settings = track?.getSettings?.() as { torch?: boolean } | undefined;
+          if (caps?.torch === true && typeof settings?.torch === 'boolean') torch = settings.torch;
         } catch {
-          supportsTorch = true;
+          // No capability/readback: no control.
         }
         if (!cancelled) {
-          setTorchSupported(supportsTorch);
+          setTorchSupported(torch !== undefined);
           // Every camera change starts torch-off (stale ON explains phantom
           // behavior) with no stale flash note.
-          setTorchOn(false);
+          setTorchOn(torch === true);
           setTorchNote(null);
           // Persist the eventual pick on every successful exact-device start;
           // the session ref already wins within the session.
@@ -2105,129 +2011,6 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
     };
   }, [phase, facing, selectedDeviceId, paused, retryNonce, stopTracks]);
 
-  /**
-   * Best-camera background probe: after the DEFAULT stream is live,
-   * fire-and-forget probe every other enumerated device for max photo
-   * resolution (never a constraint — focalLength never shipped). Each
-   * candidate opens video-only (`deviceId: { exact }`, muted, never attached
-   * to any element), resolves `ImageCapture.getPhotoCapabilities()` max
-   * pixels (fallback: track `getCapabilities()` width×height max) plus the
-   * PTZ zoom signal, scores via `scoreBackCamera` (ultra-wide/macro label
-   * penalty, zoom bonus, megapixel tiebreak), then stops its tracks
-   * immediately. The highest SCORE wins the default back-camera choice, gated
-   * by a clearly-sharper pixel rule (>25% more pixels) — a one-tap
-   * `[data-camera-suggest]` note, never an auto-switch. Skipped when
-   * <2 cameras are listed, on any error, or once the user has picked (the
-   * persisted pick wins overall). StrictMode-safe: `probeFiredRef` is set
-   * inside the timer callback (never before it), so the double-effect
-   * cleanup — which clears the first timer — cannot poison the remount's
-   * probe; the generation guard drops any late double-mount result.
-   */
-  useEffect(() => {
-    if (phase !== 'camera' || paused) return;
-    if (camState !== 'live') return;
-    if (cameras.length < 2) return;
-    const activePick = chosenDeviceIdRef.current ?? selectedDeviceId;
-    if (activePick !== null && activePick !== '') return;
-    if (probeFiredRef.current) return;
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices) return;
-    // F-22: never contend with shooting — the probe opens every other
-    // camera one by one, which can stall the live track on phones. Skip
-    // once the user is already capturing, and start 600ms past live so the
-    // mount burst and the first tap never race it.
-    if (entriesRef.current.length > 0 || capturingRef.current) return;
-    const gen = (probeGenRef.current += 1);
-    let alive = true;
-    const timer = window.setTimeout(() => {
-      if (!alive || probeGenRef.current !== gen) return;
-      if (entriesRef.current.length > 0 || capturingRef.current) return;
-      if (probeFiredRef.current) return;
-      probeFiredRef.current = true;
-      void (async () => {
-        try {
-          const liveTrack = streamRef.current?.getVideoTracks()[0] ?? null;
-          if (!liveTrack) return;
-          const currentPixels = await maxPixelsForTrack(liveTrack);
-          if (currentPixels === null) return;
-          const currentLabel =
-            typeof (liveTrack as { label?: unknown }).label === 'string'
-              ? ((liveTrack as { label?: string }).label ?? '')
-              : '';
-          const currentHasZoom = await hasZoomForTrack(liveTrack);
-          const currentScore = scoreBackCamera({
-            label: currentLabel,
-            maxPixels: currentPixels,
-            hasZoom: currentHasZoom,
-          });
-          // Default stream's device is unknown, so every listed input is a
-          // candidate; with an explicit pick this effect never runs (guarded).
-          const candidates = cameras.filter((c) => c.deviceId !== '' && c.deviceId !== activePick);
-          if (candidates.length === 0) return;
-          let bestId: string | null = null;
-          let bestPixels = 0;
-          let bestScore = Number.NEGATIVE_INFINITY;
-          for (const candidate of candidates) {
-            if (!alive || probeGenRef.current !== gen) return;
-            let probeStream: MediaStream | null = null;
-            try {
-              probeStream = await navigator.mediaDevices.getUserMedia({
-                video: { deviceId: { exact: candidate.deviceId } },
-                audio: false,
-              });
-              if (!alive || probeGenRef.current !== gen || capturingRef.current) continue;
-              probeStreamRef.current = probeStream;
-              const probeTrack = probeStream.getVideoTracks()[0];
-              if (!probeTrack) continue;
-              const pixels = await maxPixelsForTrack(probeTrack);
-              if (pixels === null) continue;
-              const hasZoom = await hasZoomForTrack(probeTrack);
-              const score = scoreBackCamera({
-                label: candidate.label ?? '',
-                maxPixels: pixels,
-                hasZoom,
-              });
-              if (score > bestScore) {
-                bestScore = score;
-                bestPixels = pixels;
-                bestId = candidate.deviceId;
-              }
-            } catch {
-              // Unopenable candidate — try the next one.
-              continue;
-            } finally {
-              try {
-                if (probeStreamRef.current === probeStream) probeStreamRef.current = null;
-                if (probeStream) for (const t of probeStream.getTracks()) t.stop();
-              } catch {
-                // Stop is best-effort.
-              }
-            }
-          }
-          if (!alive || probeGenRef.current !== gen) return;
-          if (!mountedRef.current) return;
-          // Still on the default pick? Never auto-switch — suggest only.
-          const stillDefault =
-            (chosenDeviceIdRef.current ?? selectedDeviceId) === null ||
-            (chosenDeviceIdRef.current ?? selectedDeviceId) === '';
-          if (!stillDefault) return;
-          if (bestId !== null && bestPixels > currentPixels * 1.25 && bestScore > currentScore) {
-            setSuggestedDeviceId(bestId);
-          }
-        } catch {
-          // Probe is advisory — any failure stays silent.
-        }
-      })();
-    }, 600);
-    return () => {
-      alive = false;
-      probeGenRef.current += 1;
-      const probe = probeStreamRef.current;
-      probeStreamRef.current = null;
-      if (probe) for (const track of probe.getTracks()) track.stop();
-      window.clearTimeout(timer);
-    };
-  }, [phase, paused, camState, cameras, selectedDeviceId]);
-
   // Leaving the camera view (review/done) releases the camera; returning resumes.
   useEffect(() => {
     if (phase !== 'camera') {
@@ -2236,7 +2019,8 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
     }
   }, [phase, stopTracks]);
 
-  // Tab-hidden pause: stop tracks while hidden, resume on visible.
+  // Tab-hidden & iOS pagehide release: stop tracks while hidden/suspended,
+  // resume on visible or bfcache pageshow restore.
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const onVisibility = () => {
@@ -2247,8 +2031,25 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
         setPaused(false);
       }
     };
+    const onPageHide = () => {
+      stopTracks();
+      setPaused(true);
+    };
+    const onPageShow = () => {
+      if (!document.hidden) setPaused(false);
+    };
     document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', onPageHide);
+      window.addEventListener('pageshow', onPageShow);
+    }
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pagehide', onPageHide);
+        window.removeEventListener('pageshow', onPageShow);
+      }
+    };
   }, [stopTracks]);
 
   const toggleTorch = useCallback(async () => {
@@ -2258,24 +2059,21 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
     try {
       await applyTrackControl(track, { torch: next });
       if (!mountedRef.current || streamRef.current?.getVideoTracks()[0] !== track) return;
-      setTorchOn(next);
+      const settings = track.getSettings?.() as { torch?: boolean } | undefined;
+      if (settings?.torch !== next) throw new Error('Torch change was not confirmed');
+      setTorchOn(settings.torch);
       setTorchNote(null);
     } catch {
       if (!mountedRef.current || streamRef.current?.getVideoTracks()[0] !== track) return;
       // Transient failure: NEVER unmount the toggle — keep it visible with an
       // honest note. Only `torch: false` capabilities (above) may hide it.
-      setTorchNote("Flash isn't available on this camera");
+      setTorchNote('This camera did not confirm the torch change.');
     }
   }, [torchOn]);
 
   /** Capture the live, unmirrored video frame as a JPEG. */
   const captureFrame = useCallback(async () => {
     if (capturingRef.current) return;
-    // Abort a secondary-camera probe before drawing the active camera frame.
-    probeGenRef.current += 1;
-    const probe = probeStreamRef.current;
-    probeStreamRef.current = null;
-    if (probe) for (const probeTrack of probe.getTracks()) probeTrack.stop();
     capturingRef.current = true;
     setCapturing(true);
     const video = videoRef.current;
@@ -2333,7 +2131,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
       }
       // Untouched original from here on: the queue never re-encodes it.
       const file = new File([blob], `capture-${idRef.current + 1}.jpg`, { type: 'image/jpeg' });
-      enqueueCapture(file);
+      enqueueCapture(file, true);
     } finally {
       capturingRef.current = false;
       if (mountedRef.current) setCapturing(false);
@@ -2342,32 +2140,50 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
 
   /** Shutter tap: records the fire time so auto mode never double-fires. */
   const manualCapture = useCallback(() => {
+    if (sheetOpen || confirmAction || checkingFilesRef.current || capturingRef.current) return;
     lastFireRef.current = Date.now();
+    if (mode === 'auto' && videoRef.current)
+      autoSnapshot.current = samplePreviewGrayscale(videoRef.current);
     void captureFrame();
-  }, [captureFrame]);
+  }, [captureFrame, confirmAction, mode, sheetOpen]);
 
   // Auto capture: SAD-based stability shutter over tiny downscaled preview
   // frames. Armed ONLY in auto mode on the live camera view — manual mode
   // never reaches the sampler, so it can never auto-fire. Static previews
   // (SAD 0) count as steady but stay cooldown-bounded like any other fire.
   useEffect(() => {
-    if (phase !== 'camera' || mode !== 'auto' || camState !== 'live') return;
+    if (
+      phase !== 'camera' ||
+      mode !== 'auto' ||
+      camState !== 'live' ||
+      sheetOpen ||
+      confirmAction ||
+      paused
+    )
+      return;
     let cancelled = false;
     let prev: Uint8Array | null = null;
     let stable = 0;
     const id = window.setInterval(() => {
       if (cancelled || document.hidden) return;
-      if (capturingRef.current) return;
+      if (capturingRef.current || checkingFilesRef.current) return;
       const video = videoRef.current;
       if (!video || video.videoWidth === 0 || video.videoHeight === 0) return;
       const gray = samplePreviewGrayscale(video);
       if (!gray) return;
+      if (autoSnapshot.current) {
+        if (isStableFrame(grayscaleSAD(autoSnapshot.current, gray), gray.length)) return;
+        autoSnapshot.current = null;
+        prev = null;
+        stable = 0;
+      }
       if (prev !== null) {
         const sad = grayscaleSAD(prev, gray);
         stable = isStableFrame(sad, gray.length) ? stable + 1 : 0;
         if (shouldAutoFire(stable, Date.now(), lastFireRef.current)) {
           lastFireRef.current = Date.now();
           stable = 0;
+          autoSnapshot.current = gray;
           void captureFrame();
         }
       }
@@ -2377,7 +2193,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [phase, mode, camState, captureFrame]);
+  }, [phase, mode, camState, captureFrame, sheetOpen, confirmAction, paused]);
 
   // Keyboard: Space fires the shutter on the live camera view (unless focus
   // sits on an interactive control, where native activation already covers
@@ -2408,14 +2224,13 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
       const t = e.target as HTMLElement | null;
       const tag = t?.tagName ?? '';
       if (/^(BUTTON|INPUT|SELECT|TEXTAREA|A)$/.test(tag) || t?.isContentEditable === true) return;
-      if (sheetOpen || camState !== 'live') return;
+      if (sheetOpen || confirmAction || camState !== 'live' || e.repeat) return;
       e.preventDefault();
-      lastFireRef.current = Date.now();
-      void captureFrame();
+      manualCapture();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase, sheetOpen, camState, captureFrame, requestExit, reviewAdjusting, confirmAction]);
+  }, [phase, sheetOpen, camState, manualCapture, requestExit, reviewAdjusting, confirmAction]);
 
   // The sheet belongs to the camera phase: leaving it parks the sheet
   // closed so returning to the camera always reopens on a clean finder.
@@ -2535,7 +2350,10 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
               typeof performance !== 'undefined' && typeof performance.now === 'function'
                 ? performance.now()
                 : Date.now();
-            decoded = await withTimeout(decodeFileForDetection(entry.original), DETECT_TIMEOUT_MS);
+            decoded = await runPixelWork(async () => {
+              if (drainGenRef.current !== gen || !mountedRef.current) throw new Error('cancelled');
+              return decodeFileForDetection(entry.original);
+            });
             const decodeEnd =
               typeof performance !== 'undefined' && typeof performance.now === 'function'
                 ? performance.now()
@@ -2546,13 +2364,10 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
             } catch {
               exif = null;
             }
-          } catch (error) {
+          } catch {
             if (drainGenRef.current !== gen || !mountedRef.current) return;
             if (!entriesRef.current.some((e) => e.id === entry.id)) return;
-            const note =
-              error instanceof Error && error.message === SCAN_TIMEOUT_ERROR
-                ? DETECT_TIMEOUT_NOTE
-                : 'Could not decode this image — the full frame will be used.';
+            const note = 'Could not decode this image. Remove it and add a replacement.';
             setEntries((prev) =>
               prev.map((e) =>
                 e.id === entry.id
@@ -2560,7 +2375,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                       ...e,
                       imageWidth: 0,
                       imageHeight: 0,
-                      status: 'ready' as const,
+                      status: 'invalid' as const,
                       warpFailed: false,
                       note,
                     }
@@ -2656,7 +2471,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
         // Best-effort only.
       }
     }
-  }, [logDetectTelemetryDev]);
+  }, [logDetectTelemetryDev, runPixelWork]);
 
   /**
    * Preparing-overlay Cancel: stops the drain (owned lanes released,
@@ -2698,6 +2513,50 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
     setEntries(next);
   }, []);
 
+  const prepareOriginal = useCallback(
+    async (entry: QueueEntry) => {
+      const { id, original } = entry;
+      if (preparingOriginalsRef.current.has(id) || originalsRef.current.has(id)) return;
+      preparingOriginalsRef.current.add(id);
+      const current = () => mountedRef.current && entriesRef.current.some((page) => page.id === id);
+      try {
+        const prepared = await runPixelWork(async () => {
+          if (!current()) return null;
+          return prepareImportFile(original, undefined, { forceJpeg: !entry.liveFrame });
+        });
+        if (!prepared || !current()) return;
+        const url = trackUrl(URL.createObjectURL(prepared.file));
+        originalsRef.current.set(id, prepared);
+        setEntries((prev) =>
+          prev.map((page) =>
+            page.id === id
+              ? {
+                  ...page,
+                  originalPreview: { url, width: prepared.width, height: prepared.height },
+                }
+              : page,
+          ),
+        );
+      } catch {
+        if (current())
+          setEntries((prev) =>
+            prev.map((page) =>
+              page.id === id
+                ? {
+                    ...page,
+                    status: 'invalid',
+                    note: 'Could not prepare this image. Remove it and add a replacement.',
+                  }
+                : page,
+            ),
+          );
+      } finally {
+        preparingOriginalsRef.current.delete(id);
+      }
+    },
+    [runPixelWork, trackUrl],
+  );
+
   /**
    * Re-warp after an adjust Apply (or any corner change): the fresh
    * `warpedUrl` re-renders the result preview reactively. The verdict stays
@@ -2712,11 +2571,15 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
    * The detection client is never touched: other entries keep detecting.
    */
   const rewrapEntry = useCallback(
-    async (id: number, corners: ScanicCorners) => {
+    async (id: number, corners: ScanicCorners, selectCrop = false) => {
       const entry = entriesRef.current.find((e) => e.id === id);
-      if (!entry) return;
+      if (!entry || entry.status !== 'ready') return;
       const quadKey = JSON.stringify(corners);
-      if (lastWarpedQuadRef.current.get(id) === quadKey) return;
+      if (lastWarpedQuadRef.current.get(id) === quadKey) {
+        if (selectCrop)
+          setEntries((prev) => prev.map((e) => (e.id === id ? { ...e, decision: 'warped' } : e)));
+        return;
+      }
       const seq = (warpSeqRef.current.get(id) ?? 0) + 1;
       warpSeqRef.current.set(id, seq);
       // Cancel the ACTUAL in-flight warp for THIS entry only (eager or an
@@ -2731,55 +2594,58 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
       setCardError(null);
       setEntries((prev) =>
         prev.map((e) =>
-          e.id === id ? { ...e, corners, warpedUrl: null, warping: true, warpFailed: false } : e,
+          e.id === id
+            ? {
+                ...e,
+                corners,
+                decision: selectCrop ? 'warped' : e.decision,
+                warpedUrl: null,
+                warping: true,
+                warpFailed: false,
+              }
+            : e,
         ),
       );
-      let image: ImageData;
+      const current = () => mountedRef.current && warpSeqRef.current.get(id) === seq;
       try {
-        // Fresh full-res copy per warp: the worker transfers (neuters) the
-        // pixels, and nothing decoded is retained between warps.
-        image = await withTimeout(decodeFileToImageData(entry.original), WARP_TIMEOUT_MS);
-      } catch (error) {
-        if (mountedRef.current && warpSeqRef.current.get(id) === seq) {
-          setEntries((prev) =>
-            prev.map((e) => (e.id === id ? { ...e, warping: false, warpFailed: true } : e)),
-          );
-          setCardError(
-            error instanceof Error && error.message === SCAN_TIMEOUT_ERROR
-              ? WARP_TIMEOUT_NOTE
-              : 'Warp failed on this page — nothing changed. Use the original instead.',
-          );
-        }
-        return;
-      }
-      if (!mountedRef.current) return;
-      if (warpSeqRef.current.get(id) !== seq) return;
-      if (!entriesRef.current.some((e) => e.id === id)) return;
-      warpInflightRef.current.set(id, seq);
-      try {
-        const warpClient = getWarpClient();
-        const warped = await withTimeout(warpClient.extract(image, corners), WARP_TIMEOUT_MS).catch(
-          (error: unknown) => {
+        const prepared = await runPixelWork(async () => {
+          if (!current()) return null;
+          const image = await decodeFileToImageData(entry.original);
+          if (!current()) return null;
+          const warpClient = getWarpClient();
+          warpInflightRef.current.set(id, seq);
+          let warped: ImageData;
+          try {
+            warped = await withTimeout(warpClient.extract(image, corners), WARP_TIMEOUT_MS);
+          } catch (error) {
             if (error instanceof Error && error.message === SCAN_TIMEOUT_ERROR)
               warpClient.terminate();
             throw error;
-          },
-        );
-        if (!mountedRef.current) return;
-        if (warpSeqRef.current.get(id) !== seq) return;
-        if (!entriesRef.current.some((e) => e.id === id)) return;
-        const blob = await withTimeout(imageDataToJpeg(warped), WARP_TIMEOUT_MS);
-        if (!blob) throw new Error('no jpeg');
-        if (!mountedRef.current) return;
-        if (warpSeqRef.current.get(id) !== seq) return;
-        if (!entriesRef.current.some((e) => e.id === id)) return;
-        warpedBlobsRef.current.set(id, blob);
-        revokeUrl(entriesRef.current.find((e) => e.id === id)?.warpedUrl ?? null);
-        const url = trackUrl(URL.createObjectURL(blob));
+          } finally {
+            warpInflightRef.current.delete(id);
+          }
+          if (!current()) return null;
+          const { width, height } = planNormalization(warped) ?? warped;
+          const file = await imageDataToJpeg(warped, { width, height });
+          if (!file) throw new Error('Could not encode the crop');
+          return { file, width, height };
+        });
+        if (!prepared || !current()) return;
+        const url = trackUrl(URL.createObjectURL(prepared.file));
+        warpedBlobsRef.current.set(id, prepared);
         lastWarpedQuadRef.current.set(id, quadKey);
         setEntries((prev) =>
           prev.map((e) =>
-            e.id === id ? { ...e, corners, warpedUrl: url, warping: false, warpFailed: false } : e,
+            e.id === id
+              ? {
+                  ...e,
+                  corners,
+                  warpedUrl: url,
+                  cropPreview: { width: prepared.width, height: prepared.height },
+                  warping: false,
+                  warpFailed: false,
+                }
+              : e,
           ),
         );
       } catch (error) {
@@ -2810,11 +2676,9 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
             ? WARP_TIMEOUT_NOTE
             : 'Warp failed on this page — nothing changed. Use the original instead.',
         );
-      } finally {
-        if (warpInflightRef.current.get(id) === seq) warpInflightRef.current.delete(id);
       }
     },
-    [getWarpClient, revokeUrl, trackUrl],
+    [getWarpClient, revokeUrl, runPixelWork, trackUrl],
   );
 
   const discardEntry = useCallback(
@@ -2828,6 +2692,9 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
       if (target) {
         revokeUrl(target.photoUrl);
         revokeUrl(target.warpedUrl);
+        revokeUrl(target.originalPreview?.url ?? null);
+        originalsRef.current.delete(id);
+        if (warpInflightRef.current.has(id)) warpClientRef.current?.terminate();
         warpedBlobsRef.current.delete(id);
         warpSeqRef.current.delete(id);
         warpInflightRef.current.delete(id);
@@ -2862,9 +2729,12 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
     for (const entry of entriesRef.current) {
       revokeUrl(entry.photoUrl);
       revokeUrl(entry.warpedUrl);
+      revokeUrl(entry.originalPreview?.url ?? null);
       warpedBlobsRef.current.delete(entry.id);
     }
     warpSeqRef.current.clear();
+    originalsRef.current.clear();
+    if (warpInflightRef.current.size > 0) warpClientRef.current?.terminate();
     warpInflightRef.current.clear();
     redetectingIdsRef.current.clear();
     lastWarpedQuadRef.current.clear();
@@ -2891,8 +2761,9 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
     if (phase !== 'review') return;
     // One crop at a time bounds full-resolution decode and worker memory.
     if (entries.some((entry) => entry.warping)) return;
-    const next = entries.find(
+    const next = [entries[reviewIndex], ...entries].find(
       (entry) =>
+        entry &&
         entry.status === 'ready' &&
         entry.decision !== 'original' &&
         entry.corners !== null &&
@@ -2900,10 +2771,20 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
         lastWarpedQuadRef.current.get(entry.id) !== JSON.stringify(entry.corners) &&
         eagerAttemptRef.current.get(entry.id) !== JSON.stringify(entry.corners),
     );
-    if (!next || !next.corners) return;
-    eagerAttemptRef.current.set(next.id, JSON.stringify(next.corners));
-    void rewrapEntry(next.id, next.corners);
-  }, [phase, entries, rewrapEntry, warpRetryTick]);
+    const original = [entries[reviewIndex], ...entries].find(
+      (entry) =>
+        entry?.status === 'ready' &&
+        (entry.decision === 'original' || entry.corners === null) &&
+        !entry.originalPreview &&
+        !preparingOriginalsRef.current.has(entry.id),
+    );
+    if (original && (original === entries[reviewIndex] || !next)) {
+      void prepareOriginal(original);
+    } else if (next?.corners) {
+      eagerAttemptRef.current.set(next.id, JSON.stringify(next.corners));
+      void rewrapEntry(next.id, next.corners);
+    }
+  }, [phase, entries, prepareOriginal, reviewIndex, rewrapEntry, warpRetryTick]);
 
   /**
    * Visited marking: viewing a page (reviewIndex change incl. filmstrip tap,
@@ -2943,11 +2824,12 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
     if (
       entriesNow.some(
         (entry) =>
-          entry.decision !== 'original' &&
-          entry.corners !== null &&
-          (entry.warping ||
-            !warpedBlobsRef.current.has(entry.id) ||
-            lastWarpedQuadRef.current.get(entry.id) !== JSON.stringify(entry.corners)),
+          entry.status !== 'ready' ||
+          (entry.decision === 'original' || entry.corners === null
+            ? !originalsRef.current.has(entry.id)
+            : entry.warping ||
+              !warpedBlobsRef.current.has(entry.id) ||
+              lastWarpedQuadRef.current.get(entry.id) !== JSON.stringify(entry.corners)),
       )
     ) {
       setBuildError('Wait for the crop previews to finish, or choose Use original.');
@@ -2958,15 +2840,16 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
     setBuildError(null);
     const pages: ScanicCommittedPage[] = entriesNow.map((entry, i) => {
       const name = formatScanName(startIndex + i);
-      if (entry.decision !== 'original') {
-        const blob = warpedBlobsRef.current.get(entry.id);
-        if (blob) return { file: new File([blob], name, { type: 'image/jpeg' }), name };
-      }
+      const artifact =
+        entry.decision === 'original' || entry.corners === null
+          ? originalsRef.current.get(entry.id)!
+          : warpedBlobsRef.current.get(entry.id)!;
       return {
-        file: new File([entry.original], name, {
-          type: entry.original.type || 'image/jpeg',
-        }),
+        file: new File([artifact.file], name, { type: 'image/jpeg' }),
         name,
+        width: artifact.width,
+        height: artifact.height,
+        thumb: artifact.thumb ?? null,
       };
     });
     try {
@@ -3010,8 +2893,9 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
    * until they settle `ready`; eager warp still waits for it.
    */
   const preparingTotal = queue.length;
-  const preparingDone = queue.filter((e) => e.status === 'ready').length;
+  const preparingDone = queue.filter((e) => e.status === 'ready' || e.status === 'invalid').length;
   const preparing = phase === 'review' && queue.length > 0 && preparingDone < preparingTotal;
+  const hasInvalidPages = queue.some((entry) => entry.status === 'invalid');
   /**
    * A page still rendering its crop would commit the original if Build ran
    * now. Keep the build gated until every warped verdict owns its render;
@@ -3020,20 +2904,22 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
   const cropsPending = queue.some(
     (e) =>
       e.status === 'ready' &&
-      e.decision !== 'original' &&
-      e.corners !== null &&
-      (e.warping ||
-        !e.warpedUrl ||
-        lastWarpedQuadRef.current.get(e.id) !== JSON.stringify(e.corners)),
+      (e.decision === 'original' || e.corners === null
+        ? !e.originalPreview
+        : e.warping ||
+          !e.warpedUrl ||
+          lastWarpedQuadRef.current.get(e.id) !== JSON.stringify(e.corners)),
   );
   /** Data hook for tests/E2E: the review can only build from `ready`. */
   const buildState = building
     ? 'building'
-    : preparing
-      ? 'preparing'
-      : cropsPending
-        ? 'crops'
-        : 'ready';
+    : hasInvalidPages
+      ? 'invalid'
+      : preparing
+        ? 'preparing'
+        : cropsPending
+          ? 'crops'
+          : 'ready';
 
   /**
    * ONE status pill, rendered ONLY when actionable (minimal finder — a quiet
@@ -3072,14 +2958,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
   // label on a 44px row (L-24 label visibility lives here while the finder
   // stays clean). The panel stays mounted while closed (hooks hold, nothing
   // unmounts) — camera phase only; review/done chrome is Close + title.
-  const sheetNote = 'px-3 py-1 text-center text-[11px] text-white/60 dark:text-white/60';
-  const flipFacing = useCallback(() => {
-    // Quick flip alongside the picker: clears any explicit
-    // device pick (exact selection would otherwise ignore
-    // facingMode) so the flip always takes effect.
-    chooseCamera(null);
-    setFacing((f) => (f === 'environment' ? 'user' : 'environment'));
-  }, [chooseCamera]);
+  const sheetNote = 'px-3 py-1 text-center text-[11px] text-white/65';
   const pickCamera = useCallback(
     (id: string | null) => {
       // Keep the mirror semantics honest when the OS label
@@ -3098,120 +2977,79 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
   );
   const cameraSheet = (
     <div className="flex max-h-[60dvh] flex-col gap-0.5 overflow-y-auto p-1.5">
-      {torchSupported && (
+      {camState === 'live' && torchSupported && (
         <SheetRowButton
           icon="↯"
-          label="Flash"
+          label="Torch"
           state={torchOn ? 'On' : 'Off'}
           ariaLabel="Toggle torch"
           pressed={torchOn}
           onClick={() => void toggleTorch()}
         />
       )}
-      <SheetRowButton icon="⇄" label="Flip" ariaLabel="Switch camera" onClick={flipFacing} />
-      <SheetRowButton
-        icon={mirrored ? '◐' : '◑'}
-        label="Mirror"
-        state={facing !== 'user' ? 'Front only' : mirrored ? 'On' : 'Off'}
-        ariaLabel="Mirror front-camera preview"
-        title={
-          facing !== 'user'
-            ? 'Mirror applies to the front camera only'
-            : mirrored
-              ? 'Front preview mirrored (captures stay unmirrored)'
-              : 'Front preview unmirrored'
-        }
-        pressed={mirrored}
-        disabled={facing !== 'user'}
-        dataAttr={{ 'data-mirror-toggle': '' }}
-        onClick={() => setMirrored((v) => !v)}
-      />
-      {facing !== 'user' && (
-        <p data-mirror-note role="note" className={sheetNote}>
-          Mirror applies to the front camera only
+      {camState === 'live' && zoomRange && sheetOpen && (
+        <FinderControls
+          range={zoomRange}
+          zoom={zoom}
+          key={selectedDeviceId ?? 'default'}
+          onZoom={(value) => void applyCameraControl({ zoom: clampCameraValue(value, zoomRange) })}
+        />
+      )}
+      {cameraControlNote && (
+        <p role="status" className={sheetNote}>
+          {cameraControlNote}
         </p>
       )}
-      <div
-        data-camera-select-row
-        className="pointer-events-auto flex w-full flex-col gap-1 px-1 py-1"
-      >
-        <label
-          htmlFor="scan-camera-select"
-          className="px-2 text-[10px] font-semibold uppercase tracking-wide text-white/60 dark:text-white/60"
-        >
-          Camera
-        </label>
-        <select
-          id="scan-camera-select"
-          data-camera-select
-          aria-label="Choose camera"
-          value={selectedDeviceId ?? ''}
-          onChange={(e) => {
-            const id = e.target.value === '' ? null : e.target.value;
-            pickCamera(id);
-          }}
-          className="camera-select-compact pointer-events-auto inline-flex max-h-[44px] min-h-[44px] w-full truncate rounded-lg border border-white/15 bg-white/[0.06] px-2 py-1 text-xs text-white/80 transition-colors hover:bg-white/10 dark:border-white/10 dark:bg-white/[0.06] dark:text-white dark:hover:bg-white/10"
-        >
-          <option value="">Default camera</option>
-          {cameras.map((c, i) => (
-            <option key={c.deviceId} value={c.deviceId}>
-              {cameraDisplayName(c, i)}
-            </option>
-          ))}
-        </select>
-        <div className="flex items-center justify-between gap-2 px-2">
-          <p className="text-xs text-white/60 dark:text-white/60">
-            {cameras.length} browser cameras
-          </p>
-          <button
-            type="button"
-            onClick={() => void refreshCameras()}
-            className="min-h-[44px] px-3 text-xs font-medium text-white dark:text-white"
-          >
-            Refresh cameras
-          </button>
-        </div>
-        <p className={sheetNote}>
-          All cameras shared by your browser are listed. Some phone lenses are only available in the
-          phone camera app. Zoom values are camera units, not optical magnification.
+      {torchNote && (
+        <p role="status" className={sheetNote}>
+          {torchNote}
         </p>
-        {deviceFallbackNote !== null && (
-          <p data-camera-fallback-note role="status" className={sheetNote}>
-            {deviceFallbackNote}
-          </p>
-        )}
-        {suggestedDeviceId !== null && (
-          <div
-            data-camera-suggest
-            role="status"
-            className="pointer-events-auto flex max-w-full items-center gap-2 rounded-xl border border-white/15 px-3 py-1 text-[11px] text-white/80 dark:border-white/10 dark:text-white"
+      )}
+      {cameras.length > 1 && (
+        <div
+          data-camera-select-row
+          className="pointer-events-auto flex w-full flex-col gap-1 px-1 py-1"
+        >
+          <label
+            htmlFor="scan-camera-select"
+            className="px-2 text-[10px] font-semibold uppercase tracking-wide text-white/65"
           >
-            <span>Sharper camera found — switch</span>
-            <button
-              type="button"
-              aria-label="Switch to sharper camera"
-              onClick={() => chooseCamera(suggestedDeviceId)}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-white/[0.08] px-3 text-[11px] font-semibold text-white dark:bg-white dark:text-ink-950"
-            >
-              Switch
-            </button>
-          </div>
-        )}
-        {torchNote !== null && torchSupported && (
-          <p data-torch-note role="status" className={sheetNote}>
-            {torchNote}
-          </p>
-        )}
-      </div>
+            Camera
+          </label>
+          <select
+            id="scan-camera-select"
+            data-camera-select
+            aria-label="Choose camera"
+            value={selectedDeviceId ?? ''}
+            onChange={(e) => {
+              const id = e.target.value === '' ? null : e.target.value;
+              pickCamera(id);
+            }}
+            className="camera-select-compact pointer-events-auto inline-flex max-h-[44px] min-h-[44px] w-full truncate rounded-lg border border-white/10 bg-white/[0.06] px-2 py-1 text-xs text-white transition-colors hover:bg-white/10"
+          >
+            <option value="">Default camera</option>
+            {cameras.map((c, i) => (
+              <option key={c.deviceId} value={c.deviceId}>
+                {cameraDisplayName(c, i)}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {deviceFallbackNote && (
+        <p data-camera-fallback-note role="status" className={sheetNote}>
+          {deviceFallbackNote}
+        </p>
+      )}
       <div className="px-1 py-1">
-        <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-white/60 dark:text-white/60">
+        <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-white/65">
           Capture mode
         </p>
         <div
           data-scan-mode
           role="group"
           aria-label="Capture mode"
-          className="inline-flex w-full rounded-full border border-white/15 p-1 dark:border-white/10"
+          className="inline-flex w-full rounded-full border border-white/10 p-1"
         >
           <button
             type="button"
@@ -3219,8 +3057,8 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
             onClick={() => setMode('manual')}
             className={`inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full px-5 text-sm font-medium transition-colors ${
               mode === 'manual'
-                ? 'bg-white/[0.08] text-white dark:bg-white dark:text-ink-950'
-                : 'text-white/60 dark:text-white/60'
+                ? 'bg-cyan-300 text-ink-950 font-semibold hover:bg-cyan-200'
+                : 'text-white/65 hover:text-white'
             }`}
           >
             Manual
@@ -3231,8 +3069,8 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
             onClick={() => setMode('auto')}
             className={`inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full px-5 text-sm font-medium transition-colors ${
               mode === 'auto'
-                ? 'bg-white/[0.08] text-white dark:bg-white dark:text-ink-950'
-                : 'text-white/60 dark:text-white/60'
+                ? 'bg-cyan-300 text-ink-950 font-semibold hover:bg-cyan-200'
+                : 'text-white/65 hover:text-white'
             }`}
           >
             Auto capture
@@ -3249,13 +3087,8 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
         For finer text or lenses the browser cannot access, use your phone camera. Live capture
         stays fast.
       </p>
-      {frameSize && (
-        <p className={sheetNote}>
-          Live frame: {frameSize.width} × {frameSize.height} · JPEG quality 95%
-          {frameSize.width * frameSize.height < 1_000_000
-            ? ' · Limited live detail; use phone camera for small text.'
-            : ''}
-        </p>
+      {frameSize && frameSize.width * frameSize.height < 1_000_000 && (
+        <p className={sheetNote}>Limited live detail; use phone camera for small text.</p>
       )}
       <SheetRowButton
         icon="▦"
@@ -3336,11 +3169,6 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                   playsInline
                   autoPlay
                   aria-label="Camera preview"
-                  style={{
-                    touchAction: 'manipulation',
-                    ...(previewMirrored ? { transform: 'scaleX(-1)' } : {}),
-                  }}
-                  onClick={requestFocus}
                   className="absolute inset-0 h-full w-full object-contain"
                 />
                 {/* Finder guidance frame: rounded-rect overlay with corner
@@ -3356,10 +3184,10 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                   className="pointer-events-none absolute inset-0 flex items-center justify-center p-6 pt-[var(--finder-clear)] sm:p-10 sm:pt-[var(--finder-clear)]"
                 >
                   <div className="absolute" style={previewBox ?? { inset: '6rem 1.5rem 12rem' }}>
-                    <span className="absolute left-1 top-1 h-5 w-5 border-l border-t border-white/20" />
-                    <span className="absolute right-1 top-1 h-5 w-5 border-r border-t border-white/20" />
-                    <span className="absolute bottom-1 left-1 h-5 w-5 border-b border-l border-white/20" />
-                    <span className="absolute bottom-1 right-1 h-5 w-5 border-b border-r border-white/20" />
+                    <span className="absolute left-1 top-1 h-5 w-5 border-l-2 border-t-2 border-white/85 drop-shadow-[0_1px_2px_black]" />
+                    <span className="absolute right-1 top-1 h-5 w-5 border-r-2 border-t-2 border-white/85 drop-shadow-[0_1px_2px_black]" />
+                    <span className="absolute bottom-1 left-1 h-5 w-5 border-b-2 border-l-2 border-white/85 drop-shadow-[0_1px_2px_black]" />
+                    <span className="absolute bottom-1 right-1 h-5 w-5 border-b-2 border-r-2 border-white/85 drop-shadow-[0_1px_2px_black]" />
                   </div>
                 </div>
                 {/* Status pill rides top-center below the slim top bar
@@ -3381,12 +3209,8 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                 {/* No-preview fallback fills the same full-bleed slot (lifted
                     above the slim bottom overlay) so the controls never move
                     between camera states. */}
-                <div className="rounded-xl border border-dashed border-white/15 bg-white/[0.06] px-4 py-6 text-center dark:border-white/10 dark:bg-white/[0.08]">
-                  <p
-                    data-finder-status
-                    role="status"
-                    className="text-sm text-white/60 dark:text-white/60"
-                  >
+                <div className="rounded-xl border border-dashed border-white/15 bg-white/[0.06] px-4 py-6 text-center">
+                  <p data-finder-status role="status" className="text-sm text-white/70">
                     {cameraHelp}
                   </p>
                   {/* Recovery is never a dead end: retry when denial may be
@@ -3397,7 +3221,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                       <button
                         type="button"
                         onClick={() => setRetryNonce((n) => n + 1)}
-                        className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 px-5 py-2.5 text-sm font-medium text-white/80 transition-colors hover:bg-white/10 dark:border-white/10 dark:text-white dark:hover:bg-white/10"
+                        className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-white/10"
                       >
                         Retry camera
                       </button>
@@ -3405,7 +3229,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-white/[0.08] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-white/[0.06] dark:bg-white dark:text-ink-950 dark:hover:bg-white/10"
+                      className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-cyan-300 px-5 py-2.5 text-sm font-semibold text-ink-950 transition-colors hover:bg-cyan-200"
                     >
                       Add image files instead
                     </button>
@@ -3422,110 +3246,50 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
               controls (mode, import) live in the More sheet — the bottom
               holds ONE primary action (72px shutter, thumb zone) plus the
               bottom-right count entry into review. */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink-950/80 via-ink-950/40 to-transparent"
-            />
-            <div className="pointer-events-auto relative flex flex-col gap-2 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-10">
-              {camState === 'live' && (
-                <FinderControls
-                  key={selectedDeviceId ?? facing}
-                  zoomRange={cameraControls.zoom}
-                  exposureRange={cameraControls.exposure}
-                  zoom={zoom}
-                  exposure={exposure}
-                  focus={cameraControls.focusModes.some(
-                    (mode) => mode === 'continuous' || mode === 'single-shot',
-                  )}
-                  disabled={capturing || sheetOpen}
-                  onZoom={(value) => {
-                    if (!cameraControls.zoom) return;
-                    void applyCameraControl({ zoom: clampCameraValue(value, cameraControls.zoom) });
-                  }}
-                  onExposure={(value) => {
-                    if (!cameraControls.exposure) return;
-                    void applyCameraControl({
-                      exposureCompensation: clampCameraValue(value, cameraControls.exposure),
-                    });
-                  }}
-                  onFocus={requestFocus}
-                />
-              )}
-              {cameraControlNote && (
-                <p
-                  role="status"
-                  className="mx-auto max-w-sm rounded-lg bg-ink-950/90 px-3 py-2 text-center text-xs text-white"
-                >
-                  {cameraControlNote}
-                </p>
-              )}
-              <div data-scan-strip className="flex h-12 shrink-0 items-center justify-center">
-                {queue.length === 0 ? (
-                  <span aria-hidden="true" className="block h-full w-full" />
-                ) : (
-                  <button
-                    type="button"
-                    data-review-cta
-                    disabled={checkingFiles}
-                    onClick={() => goToReview()}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-white/[0.06] px-5 py-2 text-sm font-medium text-white backdrop-blur transition-colors hover:bg-white/10"
-                  >
-                    {`View ${queue.length} pages`}
-                  </button>
-                )}
-              </div>
-
-              {/* Bottom cluster: balance spacer · shutter · count entry */}
-              <div className="flex items-center justify-between gap-4 px-2">
-                <span aria-hidden className="w-14 shrink-0" />
+          <div
+            inert={sheetOpen || confirmAction !== null}
+            className="absolute inset-x-0 bottom-0 z-20 bg-black/85"
+          >
+            <div className="mx-auto flex max-w-lg flex-col gap-2 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+              <div data-scan-strip className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                <span aria-hidden />
                 {camState === 'live' ? (
                   <button
                     type="button"
                     data-scan-capture
                     aria-label="Capture page"
-                    autoFocus
-                    disabled={capturing}
+                    disabled={capturing || checkingFiles || sheetOpen || confirmAction !== null}
                     onClick={manualCapture}
-                    className="inline-flex h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-cyan-300/60 bg-white/[0.08] text-white shadow-soft transition-transform active:scale-95 disabled:opacity-60 dark:bg-white dark:text-ink-950"
+                    className="inline-flex size-[72px] items-center justify-center rounded-full border-4 border-cyan-300/70 bg-white/10 transition-transform active:scale-90 disabled:opacity-60"
                   >
                     <span aria-hidden className="h-12 w-12 rounded-full bg-cyan-300" />
                   </button>
                 ) : (
                   <span aria-hidden className="h-[72px] w-[72px] shrink-0" />
                 )}
-                <button
-                  type="button"
-                  data-scan-gallery
-                  aria-label={
-                    queue.length > 0 ? `Open review, ${queue.length} pages` : 'Open review'
-                  }
-                  disabled={queue.length === 0}
-                  onClick={() => goToReview(queue.length - 1)}
-                  className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-ink-950/60 text-white backdrop-blur transition-colors disabled:opacity-40"
-                >
-                  {lastQueued?.photoUrl ? (
-                    <img
-                      src={lastQueued.photoUrl}
-                      alt=""
-                      decoding="async"
-                      className="h-full w-full rounded-xl object-cover"
-                    />
-                  ) : (
-                    <span aria-hidden className="text-lg">
-                      ▦
+                {queue.length > 0 && (
+                  <button
+                    type="button"
+                    data-scan-gallery
+                    data-review-cta
+                    disabled={capturing || checkingFiles || sheetOpen || confirmAction !== null}
+                    onClick={() => goToReview()}
+                    className="relative flex min-h-11 items-center justify-self-end gap-2 rounded-lg border border-white/20 bg-white/10 p-1.5 text-xs font-medium text-white"
+                  >
+                    {lastQueued?.photoUrl ? (
+                      <img
+                        src={lastQueued.photoUrl}
+                        alt=""
+                        decoding="async"
+                        className="size-7 rounded-sm object-cover"
+                      />
+                    ) : null}
+                    <span>
+                      View <span data-gallery-count>{queue.length}</span>{' '}
+                      {queue.length === 1 ? 'page' : 'pages'}
                     </span>
-                  )}
-                  {queue.length > 0 && (
-                    <span
-                      data-gallery-count
-                      aria-hidden
-                      className="absolute -right-1.5 -top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-cyan-300 px-1 text-[11px] font-bold tabular-nums text-ink-950"
-                    >
-                      {queue.length}
-                    </span>
-                  )}
-                </button>
+                  </button>
+                )}
               </div>
               {captureError !== null && (
                 <p role="alert" className="text-center text-xs text-red-300">
@@ -3580,27 +3344,27 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
               <div
                 data-review-preparing
                 role="status"
-                className="sticky top-0 z-10 flex items-center justify-center gap-3 rounded-xl border border-cyan-300/60 bg-white/[0.08] px-4 py-2.5 text-center dark:border-cyan-300/60 dark:bg-white/[0.06]"
+                className="sticky top-0 z-10 flex items-center justify-center gap-3 rounded-xl border border-cyan-300/60 bg-zinc-950/85 px-4 py-2.5 text-center"
               >
                 <span
                   aria-hidden
                   className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-cyan-300 motion-reduce:animate-none"
                 />
-                <p className="min-w-0 flex-1 text-sm font-medium text-white/80 dark:text-white">
+                <p className="min-w-0 flex-1 text-sm font-medium text-white">
                   {`Preparing pages… ${preparingDone} of ${preparingTotal}`}
                 </p>
                 <button
                   type="button"
                   data-review-preparing-cancel
                   onClick={cancelPreparing}
-                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border border-white/15 px-5 py-2.5 text-sm font-medium text-white/80 transition-colors hover:bg-white/10 dark:border-white/10 dark:text-white dark:hover:bg-white/10"
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border border-white/15 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-white/10"
                 >
                   Cancel
                 </button>
               </div>
             )}
             {cardError !== null && (
-              <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+              <p role="alert" className="text-xs text-red-300">
                 {cardError}
               </p>
             )}
@@ -3612,7 +3376,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                 aria-label="Go to previous page"
                 disabled={safeIndex <= 0 || reviewAdjusting}
                 onClick={() => setReviewIndex((i) => Math.max(0, i - 1))}
-                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl px-2 text-lg font-medium text-white/80 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 dark:text-white dark:hover:bg-white/10"
+                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl px-2 text-lg font-medium text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <span aria-hidden>‹</span>
                 <span className="sr-only">Previous page</span>
@@ -3624,7 +3388,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                 aria-label="Go to next page"
                 disabled={safeIndex >= queue.length - 1 || reviewAdjusting}
                 onClick={() => setReviewIndex((i) => Math.min(queue.length - 1, i + 1))}
-                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl px-2 text-lg font-medium text-white/80 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 dark:text-white dark:hover:bg-white/10"
+                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl px-2 text-lg font-medium text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <span aria-hidden>›</span>
                 <span className="sr-only">Next page</span>
@@ -3637,12 +3401,22 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
               imageHeight={current.imageHeight}
               corners={current.corners}
               warpedUrl={current.warpedUrl}
+              preparedPage={
+                current.decision === 'original' || current.corners === null
+                  ? current.originalPreview
+                  : current.warpedUrl && current.cropPreview
+                    ? { url: current.warpedUrl, ...current.cropPreview }
+                    : undefined
+              }
+              pageSize={pageSize}
+              onPageSizeChange={onPageSizeChange}
+              invalid={current.status === 'invalid'}
               warpFailed={current.warpFailed}
-              detecting={current.status !== 'ready'}
+              detecting={current.status === 'queued' || current.status === 'detecting'}
               note={current.note}
               pageLabel={`Page ${safeIndex + 1} of ${queue.length}`}
               progressLabel={`${visitedCount} of ${queue.length} viewed`}
-              onAdjustApply={(corners) => void rewrapEntry(current.id, corners)}
+              onAdjustApply={(corners) => void rewrapEntry(current.id, corners, true)}
               onUseOriginal={() => toggleVerdict(current.id)}
               onDiscard={() => discardEntry(current.id)}
               onRedetect={() => void redetectEntry(current)}
@@ -3657,7 +3431,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
               onAdjustingChange={setReviewAdjusting}
             />
             {reviewAdjusting && (
-              <p role="status" className="text-sm text-white/60 dark:text-white/60">
+              <p role="status" className="text-sm text-white/65">
                 Apply or cancel the crop before switching pages or building.
               </p>
             )}
@@ -3681,7 +3455,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                   disabled={reviewAdjusting}
                   onClick={() => setReviewIndex(i)}
                   className={`relative h-12 w-11 min-h-[44px] min-w-[44px] shrink-0 overflow-hidden rounded-lg border-2 transition-colors ${
-                    i === safeIndex ? 'border-cyan-300/60' : 'border-white/10 dark:border-white/10'
+                    i === safeIndex ? 'border-cyan-300/60' : 'border-white/10'
                   }`}
                 >
                   {entry.photoUrl ? (
@@ -3692,7 +3466,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <span className="flex h-full w-full items-center justify-center bg-white/10 text-[10px] text-white/60 dark:bg-white/10 dark:text-white/60">
+                    <span className="flex h-full w-full items-center justify-center bg-white/10 text-[10px] text-white/65">
                       {i + 1}
                     </span>
                   )}
@@ -3712,7 +3486,7 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                 aria-label="Back to camera"
                 disabled={reviewAdjusting}
                 onClick={() => setPhase('camera')}
-                className="inline-flex h-12 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-dashed border-white/15 px-3 text-sm font-medium text-white/60 transition-colors hover:bg-white/10 dark:border-white/10 dark:text-white/60 dark:hover:bg-white/10"
+                className="inline-flex h-12 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-dashed border-white/15 px-3 text-sm font-medium text-white/70 transition-colors hover:bg-white/10"
               >
                 + Add pages
               </button>
@@ -3724,13 +3498,13 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
             <div
               data-batch-bar
               data-build-state={buildState}
-              className="flex items-center justify-between gap-2 border-t border-white/10 pt-3 dark:border-white/10"
+              className="flex items-center justify-between gap-2 border-t border-white/10 pt-3"
             >
               <button
                 type="button"
                 disabled={building || reviewAdjusting}
                 onClick={() => setConfirmAction('discard')}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 py-2.5 text-sm font-medium text-white/60 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 dark:text-white/60 dark:hover:bg-white/10"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 py-2.5 text-sm font-medium text-white/70 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Discard scans
               </button>
@@ -3738,27 +3512,34 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
                 type="button"
                 data-build-pdf
                 disabled={
-                  queue.length === 0 || preparing || cropsPending || building || reviewAdjusting
+                  queue.length === 0 ||
+                  hasInvalidPages ||
+                  preparing ||
+                  cropsPending ||
+                  building ||
+                  reviewAdjusting
                 }
                 onClick={() => void buildPdf()}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-white/[0.08] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-ink-950 dark:hover:bg-white/10"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-cyan-300 px-5 py-2.5 text-sm font-semibold text-ink-950 transition-colors hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {building
                   ? 'Building PDF…'
                   : preparing
                     ? `Preparing pages… ${preparingDone} of ${preparingTotal}`
-                    : cropsPending
-                      ? 'Finishing crops…'
-                      : `Build PDF · ${accepted.length} page${accepted.length === 1 ? '' : 's'}`}
+                    : hasInvalidPages
+                      ? 'Remove unreadable pages'
+                      : cropsPending
+                        ? 'Finishing crops…'
+                        : `Build PDF · ${accepted.length} page${accepted.length === 1 ? '' : 's'}`}
               </button>
             </div>
             {queue.some((entry) => entry.warpFailed && entry.decision !== 'original') && (
-              <p role="alert" className="text-sm text-red-600">
+              <p role="alert" className="text-sm text-red-300">
                 A crop failed. Open that page and choose Use original, or adjust the crop.
               </p>
             )}
             {buildError !== null && (
-              <p data-build-error role="alert" className="text-xs text-red-600 dark:text-red-400">
+              <p data-build-error role="alert" className="text-xs text-red-300">
                 {buildError}
               </p>
             )}
@@ -3815,16 +3596,16 @@ export default function ScanicCapture({ onCommit, onExit, startIndex = 0 }: Scan
           data-build-overlay
           role="status"
           aria-live="polite"
-          className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-white/[0.06] px-6 text-center backdrop-blur-sm dark:bg-white/[0.08]"
+          className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-black/75 px-6 text-center backdrop-blur-sm"
         >
           <span
             aria-hidden
             className="h-9 w-9 animate-spin rounded-full border-2 border-cyan-300/60 border-t-transparent motion-reduce:animate-none"
           />
-          <p className="font-display text-lg font-semibold tracking-tight text-white dark:text-white">
+          <p className="font-display text-lg font-semibold tracking-tight text-white">
             Building PDF…
           </p>
-          <p className="max-w-xs text-sm text-white/60 dark:text-white/60">
+          <p className="max-w-xs text-sm text-white/70">
             {`Adding ${accepted.length} page${accepted.length === 1 ? '' : 's'}, then creating the PDF.`}
           </p>
         </div>

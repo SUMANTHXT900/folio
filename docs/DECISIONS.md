@@ -461,3 +461,27 @@ Each entry records the decision, its reason, alternatives considered where known
 - **Constraints.** Background checks never reload — only the explicit tap applies. The toast renders only in the `waiting` phase, so clean loads and E2E runs (which assert no `[role="alert"]`) are unaffected. `updateManager.init` owns registration only; the host owns the launch check, keeping manager tests deterministic.
 - **Consequences.** `sw.js` pairs with this via `cleanupOutdatedCaches()` + `clientsClaim()` on activate so superseded precaches can't serve after a swap. The About Update button and the toast share `applyUpdate()`.
 - **Status.** Implemented on `dev` as v1.12.12 (2026-12-01).
+
+## D62 — Single dark-glass identity + PWA icon refresh (2026-12-01)
+
+- **Decision.** Retire the paper/ink/brass light theme and theme toggle in favor of a single dark-glass surface system with cyan accents (`bg-cyan-300` / `text-cyan-200`) across the shell, all 7 tools, About, and scanner surfaces, paired with a refreshed raster icon set (192/512/maskable-512 `any`, solid 180px apple-touch) derived from the cyan-bars mark and dark manifest screenshots.
+- **Reason.** Dual light/dark token branching left warm leftovers and visual inconsistency across cards, modals, and the scanner; unifying on one system eliminates theme drift.
+- **Status.** Shipped as `v1.12.13` (`dev` → `main`, `0a0f6aa`, deploy `4c6d6516`).
+
+## D63 — Wave 1 streamlined viewfinder + WYSIWYG Fit/A4 review & unclipped cropper (2026-12-02)
+
+- **Decision.** Streamline `ScanicCapture` to a single review entry (`View N pages`) and an options-gated More sheet (dropping unused autofocus/brightness/flip/mirror/background-probe paths), share the Fit/A4 page size policy between Images and review, prepare each page once (`prepareScanPage`) so preview and export use identical pixels over an outlined WYSIWYG output mat, unclip the corner-editor drag gutter, add an edge-padded loupe, serialize heavy scan worker pixels, and handle unreadable/invalid pages explicitly.
+- **Reason.** Preview/export parity and unobstructed corner handles eliminate crop surprises, while removing unsupported browser camera heuristics simplifies mobile capture.
+- **Status.** Landed on `dev` (`9d485e0`); releases with `v1.12.14`.
+
+## D64 — Wave 2 immutable caching, Latin fonts, LazyMotion, WASM release tuning & dark-glass polish (2026-12-03)
+
+- **Decision.** Split Cloudflare Pages cache headers between immutable hashed `/assets/*` (1 year) and 1-day revalidated `/assets/scanic-ml/*` & `/icons/*` with `no-store` shell/manifest/worker/deploy metadata; deduplicate Workbox precache (40 entries / 7672.98 KiB, keeping all 4 `scanic-ml` assets precached under the D46 9 MiB budget); subset fonts to Latin-only WOFF2 (`fonts.css`); pre-mark `<html class="dark">`; lazy-load `ScanicCapture` and async `LazyMotion` (`domMax` deferred so drag/reorder still works); add `[profile.release]` + `wasm-opt` flags in `wasm/Cargo.toml`; flatten `HomeBackdrop` and drop stacked scrolling `backdrop-blur-*`; pipeline `studioThumbWindow` canvas encoding and cap `studioPreview` pixels; and align contrast, heading hierarchy, 44px touch targets, shared `PreviewDialog` / `IntakeAlert`, and dead CSS/code cleanup (`useScanicProcessor`, `VT_CSS`, `dark:` prefixes).
+- **Reason.** Trim first-load JS/WASM/font bytes and mobile GPU overdraw without weakening D46 offline guarantees or E2E contracts.
+- **Status.** Landed on `dev` (`cc4c1ea`); releases with `v1.12.14`.
+
+## D65 — Wave 3 scoped PWA cache cleanup, iOS pagehide release & CI/release-guard hardening (2026-12-03)
+
+- **Decision.** Scope `updateManager`'s `unregisterStuck()` cache deletion to `workbox-` and `folio-` keys (leaving unrelated origin caches untouched), guard `activateWaiting()` against loops/activation failures so `#/about` redirect never strands on error, release camera tracks on `pagehide` (with `pageshow` resume) for iOS Safari alongside `visibilitychange`, enforce `eslint --max-warnings=0`, `prettier --check`, and zero-warning `clippy` (boxing `DispatchError` in `wasm/src/lib.rs`), tighten `scripts/check-release-guards.mjs` (to check `package-lock.json` and top `RELEASE_NOTES`/`DEV_NOTES` entries) and `scripts/check-headers.mjs` (to check Wave 2 `Cache-Control` headers), and harden `ci-dev.yml` (`before..sha` + `alias_stale` scope propagation, `wasm-pack` `0.13.1` cache key) and `deploy-prod.yml` (`refs/heads/main` dispatch guard, matching cache key).
+- **Reason.** Close cross-origin/cache collateral risk, iOS Safari camera suspend edge cases, and multi-commit CI/release drift before promoting `v1.12.14` to production.
+- **Status.** Implemented on `dev` for `v1.12.14`.

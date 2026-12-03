@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { updateManager, usePwaUpdate } from '../pwa/usePwaUpdate';
 import { formatIso } from '../utils/format';
 import InstallCard from './InstallCard';
@@ -10,19 +10,19 @@ declare const __FOLIO_BUILD_TIME__: string;
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
-/** One shared glass surface for every card on this page. */
+/** One shared dark-glass surface for every card on this page. */
 const GLASS =
   'relative overflow-hidden rounded-3xl border border-white/12 bg-white/[0.06] backdrop-blur-2xl ' +
   'shadow-[0_8px_32px_-12px_rgba(0,0,0,0.55)]';
 
 /** Nested, darker well for secondary information inside a glass card. */
-const WELL = 'rounded-2xl border border-white/10 bg-black/20';
+const WELL = 'rounded-2xl border border-white/10 bg-black/25';
 
 const ENTRANCE = { initial: { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 } };
 
 const BADGE =
-  'inline-flex items-center rounded-full border border-white/12 bg-white/[0.05] ' +
-  'px-3 py-1 font-mono text-[11px] tabular-nums text-white/50';
+  'inline-flex items-center rounded-full border border-white/12 bg-white/[0.06] ' +
+  'px-3 py-1 font-mono text-[11px] tabular-nums text-white/70';
 
 const ACCENT_BADGE =
   'inline-flex items-center rounded-full border border-cyan-300/30 bg-cyan-400/10 ' +
@@ -92,7 +92,7 @@ function DevChannelCard() {
   const version = typeof __FOLIO_VERSION__ !== 'undefined' ? __FOLIO_VERSION__ : '1.1.0';
   const buildTime = typeof __FOLIO_BUILD_TIME__ !== 'undefined' ? __FOLIO_BUILD_TIME__ : '';
   return (
-    <motion.section
+    <m.section
       data-dev-channel={channel}
       id="build-channel"
       initial={ENTRANCE.initial}
@@ -128,40 +128,40 @@ function DevChannelCard() {
           dateTime={buildTime || undefined}
           className={`${BADGE} inline-flex items-center gap-1.5`}
         >
-          <ClockIcon className="text-white/50" />
+          <ClockIcon className="text-white/65" />
           Built {buildTime ? formatIso(buildTime) : '— time unavailable'}
         </time>
       </div>
 
       <div className={`mt-3 px-3.5 py-3 ${WELL}`}>
-        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/50">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/65">
           Service worker
         </p>
-        <p className="mt-1 text-xs leading-relaxed text-white/60" role="status">
+        <p className="mt-1 text-xs leading-relaxed text-white/70" role="status">
           {state.statusText}
         </p>
       </div>
 
       <div className="mt-4">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/50">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/65">
           Shipped waves — this build and the one before
         </p>
         <NotesPair entries={DEV_NOTES} changelogBranch="dev" />
       </div>
 
-      <p className="mt-4 text-xs leading-relaxed text-white/50">
+      <p className="mt-4 text-xs leading-relaxed text-white/65">
         This preview build may change daily. Production is{' '}
         <a
           href="https://folio-pdf.pages.dev"
           target="_blank"
           rel="noopener noreferrer"
-          className="text-white/60 underline decoration-white/20 underline-offset-4 transition-colors hover:text-cyan-200 hover:decoration-cyan-300/40"
+          className="text-white/75 underline decoration-white/20 underline-offset-4 transition-colors hover:text-cyan-200 hover:decoration-cyan-300/40"
         >
           folio-pdf.pages.dev
         </a>
         .
       </p>
-    </motion.section>
+    </m.section>
   );
 }
 
@@ -226,7 +226,7 @@ function NoteCard({ entry, tone }: { entry: NotesEntry; tone: 'current' | 'previ
         <span
           className={
             'inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] ' +
-            (isCurrent ? 'text-cyan-200' : 'text-white/50')
+            (isCurrent ? 'text-cyan-200' : 'text-white/65')
           }
         >
           {isCurrent && (
@@ -234,13 +234,13 @@ function NoteCard({ entry, tone }: { entry: NotesEntry; tone: 'current' | 'previ
           )}
           {isCurrent ? 'Current' : 'Previous'}
         </span>
-        <span className="ml-auto font-mono text-[11px] tabular-nums text-white/60">
+        <span className="ml-auto font-mono text-[11px] tabular-nums text-white/65">
           {formatNoteDate(entry.date)}
         </span>
       </div>
       <p
         className={
-          'mt-1 font-mono text-xs ' + (isCurrent ? 'font-semibold text-cyan-100' : 'text-white/50')
+          'mt-1 font-mono text-xs ' + (isCurrent ? 'font-semibold text-cyan-100' : 'text-white/65')
         }
       >
         {entry.build}
@@ -296,7 +296,7 @@ function NotesPair({
         href={`${CHANGELOG_BASE}/${changelogBranch}/docs/CHANGELOG.md`}
         target="_blank"
         rel="noopener noreferrer"
-        className="mt-2 inline-flex min-h-[44px] items-center gap-1 text-xs text-white/50 underline decoration-white/15 underline-offset-4 transition-colors hover:text-cyan-200 hover:decoration-cyan-300/40"
+        className="mt-2 inline-flex min-h-[44px] items-center gap-1 text-xs text-white/65 underline decoration-white/20 underline-offset-4 transition-colors hover:text-cyan-200 hover:decoration-cyan-300/40"
       >
         Every earlier release is in the changelog
         <svg
@@ -369,7 +369,7 @@ function UpdateNotes({ channel }: { channel: FolioChannel }) {
   }
   return (
     <div aria-label="What changed" className={`${WELL} mt-4 px-4 py-3.5`}>
-      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/50">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/65">
         What changed — this release and the one before
       </p>
       <NotesPair entries={notes} changelogBranch="main" />
@@ -404,7 +404,7 @@ function UpdateCard() {
     state.phase === 'checking' ? 'Checking…' : state.phase === 'applying' ? 'Updating…' : 'Update';
 
   return (
-    <motion.section
+    <m.section
       id="app-updates"
       initial={ENTRANCE.initial}
       animate={ENTRANCE.animate}
@@ -437,7 +437,7 @@ function UpdateCard() {
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <motion.button
+        <m.button
           type="button"
           onClick={() => void updateManager.applyUpdate()}
           disabled={disabled}
@@ -469,12 +469,12 @@ function UpdateCard() {
             </svg>
           )}
           {label}
-        </motion.button>
+        </m.button>
         <time
           dateTime={buildTime || undefined}
           className={`${BADGE} inline-flex items-center gap-1.5`}
         >
-          <ClockIcon className="text-white/50" />
+          <ClockIcon className="text-white/65" />
           Built {buildTime ? formatIso(buildTime) : '— time unavailable'}
         </time>
       </div>
@@ -482,7 +482,7 @@ function UpdateCard() {
       <UpdateNotes
         channel={folioChannel(typeof window !== 'undefined' ? window.location.hostname : '')}
       />
-    </motion.section>
+    </m.section>
   );
 }
 
@@ -491,7 +491,7 @@ export default function About() {
     <div className="mx-auto max-w-2xl py-2">
       {/* Header — a single back-link, then the name and the one promise the
           page is actually about. No landing chrome on a references page. */}
-      <motion.header
+      <m.header
         initial={ENTRANCE.initial}
         animate={ENTRANCE.animate}
         transition={{ duration: 0.4, ease }}
@@ -499,7 +499,7 @@ export default function About() {
       >
         <a
           href="#/"
-          className="group inline-flex min-h-[44px] items-center gap-2 text-sm text-white/50 transition-colors hover:text-white"
+          className="group inline-flex min-h-[44px] items-center gap-2 text-sm text-white/65 transition-colors hover:text-white"
         >
           <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/12 bg-white/[0.05] transition-[transform,border-color] group-hover:-translate-x-0.5 group-hover:border-cyan-300/40">
             <svg
@@ -521,10 +521,10 @@ export default function About() {
         <h1 className="mt-2 font-display text-2xl font-semibold tracking-tight text-white sm:text-3xl">
           About Folio
         </h1>
-        <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-white/60 text-pretty">
+        <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-white/65 text-pretty">
           Private PDF tools that run entirely on this device.
         </p>
-      </motion.header>
+      </m.header>
 
       {/* App updates — one Update button (F-13). The worker check runs on
           every launch and auto-applies; the button runs the same check on
@@ -543,7 +543,7 @@ export default function About() {
 
       {/* Privacy — the note stays a note: what leaves the device, and what
           does not. Files never leave the device. */}
-      <motion.section
+      <m.section
         initial={ENTRANCE.initial}
         animate={ENTRANCE.animate}
         transition={{ duration: 0.45, ease, delay: 0.1 }}
@@ -577,37 +577,37 @@ export default function About() {
             </p>
           </div>
         </div>
-        <div className="mt-3 border-t border-white/8 pt-3 text-xs leading-relaxed text-white/50">
+        <div className="mt-3 border-t border-white/8 pt-3 text-xs leading-relaxed text-white/65">
           When you&apos;re online, Folio loads a cookieless Cloudflare analytics script that counts
           visits only — no cookies, no personal data, and nothing about your documents.{' '}
           <a
             href="https://github.com/SUMANTHXT900/folio"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-white/60 underline decoration-white/20 underline-offset-4 transition-colors hover:text-cyan-200 hover:decoration-cyan-300/40"
+            className="text-white/75 underline decoration-white/20 underline-offset-4 transition-colors hover:text-cyan-200 hover:decoration-cyan-300/40"
           >
             Open source
           </a>
           .
         </div>
-      </motion.section>
+      </m.section>
 
       {/* developer strip — credit and the one attribution that has to be
           here; the global footer already carries the profile links. */}
-      <motion.footer
+      <m.footer
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.5, delay: 0.2 }}
         className="mt-8 flex flex-col items-center gap-2 border-t border-white/10 pt-5 text-center"
       >
-        <p className="text-xs text-white/50">
-          Built by <span className="font-medium text-white/70">Sai Sumanth Giduthuri</span> · ECE @
+        <p className="text-xs text-white/65">
+          Built by <span className="font-medium text-white/80">Sai Sumanth Giduthuri</span> · ECE @
           GITAM
         </p>
-        <p className="text-[11px] text-white/60">
+        <p className="text-[11px] text-white/65">
           Scanning by scanic (MIT) — detector assets self-hosted, runs on-device.
         </p>
-      </motion.footer>
+      </m.footer>
     </div>
   );
 }

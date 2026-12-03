@@ -91,6 +91,7 @@ function seedCollection(overrides: { clear?: () => void } = {}): ImagePage[] {
     pages,
     addFiles: vi.fn(),
     addEntries: vi.fn(),
+    addEntriesWithPages: vi.fn(),
     importFiles: vi.fn(),
     move: vi.fn(),
     remove: vi.fn(),

@@ -245,6 +245,7 @@ export function useImagePages() {
   }, []);
 
   return {
+    addEntriesWithPages,
     pages,
     addFiles,
     addEntries,

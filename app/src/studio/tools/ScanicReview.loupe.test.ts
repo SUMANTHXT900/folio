@@ -10,21 +10,21 @@ import { describe, expect, it } from 'vitest';
 import { LOUPE_SIZE, LOUPE_ZOOM, loupePosition, loupeSourceRect } from './ScanicReview';
 
 describe('loupe math (node)', () => {
-  it('loupe uses the calm 0.6x zoom with a 96px lens', () => {
-    expect(LOUPE_ZOOM).toBe(0.6);
+  it('magnifies the displayed image with a 96px lens', () => {
+    expect(LOUPE_ZOOM).toBeGreaterThan(1);
     expect(LOUPE_SIZE).toBe(96);
   });
 
-  it('loupe source rect centers exactly on the active corner (0.6x zoom)', () => {
-    const r = loupeSourceRect(500, 400, 1000, 1000);
+  it('keeps the sample centered even when most of the patch lies outside the image', () => {
+    const r = loupeSourceRect(500, 400);
     expect(r.sw).toBeCloseTo(LOUPE_SIZE / LOUPE_ZOOM, 10);
     expect(r.sh).toBeCloseTo(LOUPE_SIZE / LOUPE_ZOOM, 10);
     expect(r.sx + r.sw / 2).toBeCloseTo(500, 10);
     expect(r.sy + r.sh / 2).toBeCloseTo(400, 10);
-    const edge = loupeSourceRect(0, 0, 100, 100);
-    expect(edge.sx).toBe(0);
-    expect(edge.sy).toBe(0);
-    expect(edge.sw).toBe(100);
+    const edge = loupeSourceRect(0, 100);
+    expect(edge.sx).toBeLessThan(0);
+    expect(edge.sx + edge.sw / 2).toBe(0);
+    expect(edge.sy + edge.sh / 2).toBe(100);
   });
 
   it('loupe parks above-left of the point and stays inside the hero frame', () => {

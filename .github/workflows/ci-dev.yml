@@ -69,8 +69,10 @@ jobs:
           fi
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             BASE="origin/${{ github.base_ref }}"
+          elif [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${{ github.event.before }}^{commit}" 2>/dev/null; then
+            BASE="${{ github.event.before }}"
           else
-            BASE="$(git rev-parse HEAD~1 2>/dev/null || echo '')"
+            BASE=""
           fi
           if [ -z "$BASE" ]; then
             echo "no base commit: enabling full scope"
@@ -80,11 +82,12 @@ jobs:
             echo "bundle_changed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          FILES="$(git diff --name-only "$BASE" HEAD || true)"
-          echo "changed files:"; echo "$FILES"
+          FILES="$(git diff --name-only "$BASE" "${{ github.sha }}" || true)"
+          echo "changed files ($BASE..${{ github.sha }}):"; echo "$FILES"
           rust_changed=false; scanner_changed=false; e2e_changed=false; bundle_changed=false
+          SCANNER_REGEX='^(app/src/studio/tools/Scanic|app/src/studio/tools/scan/|app/public/assets/scanic-ml/|app/e2e/studio\.e2e\.mjs)'
           echo "$FILES" | grep -Eq '^(engine/|wasm/)' && rust_changed=true || true
-          echo "$FILES" | grep -Eq '^(app/src/studio/tools/Scanic|app/src/studio/tools/scan/|app/public/assets/scanic-ml/|app/e2e/studio\.e2e\.mjs)' && scanner_changed=true || true
+          echo "$FILES" | grep -Eq "$SCANNER_REGEX" && scanner_changed=true || true
           echo "$FILES" | grep -Eq '^app/e2e/' && e2e_changed=true || true
           # Production bundle = runtime files, never tests/e2e/docs.
           if echo "$FILES" | grep -Eq '^(engine/src/|engine/Cargo|wasm/|scripts/verify-vendor\.mjs|app/)'; then
@@ -107,7 +110,7 @@ jobs:
             if [ -z "${LIVE_SHA:-}" ]; then
               echo "alias has no deploy.json (or is unreachable): treating as stale"
               alias_stale=true
-            elif ! git cat-file -e "$LIVE_SHA" 2>/dev/null; then
+            elif ! git cat-file -e "${LIVE_SHA}^{commit}" 2>/dev/null; then
               echo "alias sha $LIVE_SHA not in history: treating as stale"
               alias_stale=true
             elif [ "$LIVE_SHA" = "$GITHUB_SHA" ]; then
@@ -118,6 +121,9 @@ jobs:
                 if echo "$LIVE_FILES" | grep -Ev '\.test\.tsx?$|/e2e/|\.md$' | grep -Eq '.'; then
                   echo "alias serves $LIVE_SHA with undeployed source changes: stale"
                   alias_stale=true
+                  echo "$LIVE_FILES" | grep -Eq '^(engine/|wasm/)' && rust_changed=true || true
+                  echo "$LIVE_FILES" | grep -Eq "$SCANNER_REGEX" && scanner_changed=true || true
+                  echo "$LIVE_FILES" | grep -Eq '^app/e2e/' && e2e_changed=true || true
                 fi
               fi
             fi
@@ -145,7 +151,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: wasm/pkg
-          key: wasm-pkg-${{ runner.os }}-${{ hashFiles('engine/**', 'wasm/**') }}
+          key: wasm-pkg-0.13.1-${{ runner.os }}-${{ hashFiles('engine/**', 'wasm/**') }}
 
       - uses: Swatinem/rust-cache@v2
         if: steps.wasm-cache.outputs.cache-hit != 'true' || steps.scope.outputs.rust_changed == 'true'
@@ -183,8 +189,9 @@ jobs:
           fi
         working-directory: .
 
+      - run: npm run format:check
       - run: npm run typecheck
-      - run: npm run lint
+      - run: npm run lint -- --max-warnings=0
       - run: npm test
 
       - name: Build + E2E

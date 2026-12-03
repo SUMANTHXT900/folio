@@ -504,14 +504,12 @@ describe('generateDocumentThumbnails', () => {
     const { fake, thumbs } = makeEngines({ pageCount: 15 });
     const spy = vi.spyOn(thumbs, 'generateThumbnails');
     const seen: Array<{ completed: number; total: number }> = [];
-    const results = await thumbs
-      .generateDocumentThumbnails(fake.id, {
-        windowSize: 10,
-        onProgress: (progress) => {
-          seen.push({ completed: progress.completed, total: progress.total });
-        },
-      })
-      .promise;
+    const results = await thumbs.generateDocumentThumbnails(fake.id, {
+      windowSize: 10,
+      onProgress: (progress) => {
+        seen.push({ completed: progress.completed, total: progress.total });
+      },
+    }).promise;
     expect(results.map((result) => result.pageNumber)).toEqual(
       Array.from({ length: 15 }, (_, i) => i + 1),
     );

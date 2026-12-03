@@ -5,6 +5,8 @@
 
 ## Current phase
 
+**v1.12.14 Waves 1–3 (`dev`, 2026-12-03, pre-`main` promotion).** Streamlined viewfinder + WYSIWYG Fit/A4 scanner review & cropper (`9d485e0`, Wave 1 / D63), immutable asset caching + Workbox deduplication + Latin WOFF2 fonts + lazy scanner/`LazyMotion` + WASM `[profile.release]` + dark-glass GPU/a11y/cleanup (`cc4c1ea`, Wave 2 / D64), and scoped `workbox-`/`folio-` cache cleanup, iOS `pagehide` camera release, zero-warning ESLint/Prettier/Clippy, and hardened CI/release guards (Wave 3 / D65). Verified locally: `check-release-guards` PASS v1.12.14, Clippy 0 warnings, Rust `423/423`, Prettier/TypeScript/ESLint 0 warnings, Vitest `60` files / `763` tests, `vite build` `40` entries / `7674.52 KiB`, `smoke.e2e.mjs` `9/9`, `studio.e2e.mjs` `103/103`.
+
 **v1.12.13 dark-glass overhaul + PWA refresh (promoted `dev` → `main` 2026-12-01).** Single dark identity app-wide (theme toggle removed; shared glass primitives consumed by all 7 tools, About, install/completion flows), scanner rethemed to the same system, Home utility makeover (usage ordering, dense rows), About build chips with full date + time, and a rebuilt PWA icon set (header-mark icons, fresh manifest screenshots, black theme/background). Guards PASS v1.12.13; Vitest 60/60 files, 769/769 tests; canonical E2E 103/103; production build green. Visual/device acceptance is the user's playtest.
 
 **v1.12.12 automatic app update prompt (D61; promoted `dev` → `main` 2026-12-01).** StudioApp mount runs an immediate passive update check, a waiting worker surfaces a global UpdateToast on every route, and one-click apply navigates to `#/about`, posts `SKIP_WAITING` behind a one-shot `controllerchange` reload, with unregister + cache-drop + reload when stuck. Guards PASS v1.12.12, full Vitest 59/59 files with zero deprecation warnings, production build green, smoke 9/9.
@@ -52,6 +54,10 @@
 
 ## Current work
 
+- **Wave 3: PWA safety, zero warnings, CI/CD hardening & `v1.12.14` prep (`dev`, 2026-12-03).** Scoped `updateManager.unregisterStuck()` cache deletion to `workbox-`/`folio-` prefixes + `#/about` loop/error recovery; added iOS `pagehide`/`pageshow` camera release in `ScanicCapture`; enabled `eslint --max-warnings=0`, formatted all app files (`prettier --check .`), and boxed `DispatchError` in `wasm/src/lib.rs` (0 Clippy warnings); replaced `ScanicCapture.test.tsx` sleeps with microtask/deferred-promise checks, merged duplicate `Home.test.tsx` assertions, and flagged unexpected same-origin HTTP 4xx/5xx responses in `studio.e2e.mjs`; hardened `check-release-guards.mjs`, `check-headers.mjs`, `ci-dev.yml`, and `deploy-prod.yml`; reconciled `DECISIONS.md` (`D62`–`D65`), `ROADMAP.md`, `README.md`, `RELEASE_NOTES`, `DEV_NOTES`, and `CHANGELOG.md` for `v1.12.14`.
+
+- **Wave 2: performance, caching, dark-glass polish, accessibility & dead-code cleanup (`dev`, `cc4c1ea`, 2026-12-03).** Caching & Workbox hygiene, Latin-only WOFF2 subsetting + `<html lang="en" class="dark">`, lazy `ScanicCapture` + async `LazyMotion`, flattened `HomeBackdrop`, pipelined `studioThumbWindow` + viewport/pixel-capped `studioPreview`, `[profile.release]` + `wasm-opt` flags in `wasm/Cargo.toml`, AA contrast + 44px touch targets + `PreviewDialog`/`IntakeAlert`/`cyan-300` consistency, and dead theme/processor/comment cleanup.
+
 - **D57/F-28 scanner review follow-up (v1.12.9, 2026-11-14; dev `e022d786`, production `381a9cc6`).** User confirms excellent 50–60-page phone capture speed. Changes add centered square-edged full-page mat framing, one filmstrip, labeled actions and explicit crop Apply/Cancel guarding. Crop JPEG q0.97 follows a bounded synthetic comparison; shutter remains q0.95. Frontend 802/57, typecheck/lint/format/build pass; review smoke 22/22 and canonical Chromium 104/104 + four optional-corpus skips pass before promotion. Sixty small synthetic inputs verify navigation, not phone high-resolution performance. Build precache 53 entries / 7935.56 KiB. Dev alias and About version/build metadata verified. Production deployed without post-deploy browser checks, per user instruction. Phone visual/detail/latency acceptance remains pending.
 
 - **D56/F-27 scanner repair, v1.12.8 (`dev`, 2026-11-13).** Current acceptance: saved live image dimensions equal the video frame at mismatched viewport ratios; zoom exposes full hardware bounds without claiming optical `×`; exposure does not reset zoom/torch/AF; unsupported controls do not render; all enumerated camera IDs remain selectable/refreshed. Desktop tests pass; phone field acceptance pending.
@@ -94,18 +100,19 @@ None. No blocked items.
 - **`pdf.images_to_pdf` accepts JPEG/PNG only**; anything else fails as `UNSUPPORTED_FORMAT`.
 - About-page future items live in one unversioned **Coming soon** card (Compress, sharing/annotation ideas — aspirations, never promises; verified in `app/src/studio/About.tsx`). The versioned _planned_ entries ("v1.2.0 · Sign & annotate", "v2.0.0 · Batch & OCR") were removed 2026-09-27; the tree itself retains real history, closing the numbering collision with scanner v2.0 (checklist gate 5).
 
-## Current release verification (v1.12.8, `dev`, 2026-11-13)
+## Current verification (`v1.12.14` Wave 3, `dev`, 2026-12-03)
 
-| Check                              | Observed result                                                                                 |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Rust `cargo test --locked`         | 433 passed; engine source unchanged                                                             |
-| WASM `npm run build:wasm`          | rebuilt successfully                                                                            |
-| Frontend typecheck / lint / format | passed; inherited scanner benchmark formatting corrected without behavior changes               |
-| Frontend Vitest                    | 800 passed / 57 files                                                                           |
-| Production build                   | passed; 53 precache entries / 7934.85 KiB, under existing alarm/cap                             |
-| Canonical Chromium E2E             | 103/103 + 4 optional-corpus skips, both Vite dev and built preview                              |
-| Camera smoke / screenshots         | source dimensions equal captured dimensions; 320/390/768/1280px layout checks; zero page errors |
-| Physical phone                     | pending: text detail, actual lenses, exposure/AF accuracy and performance                       |
+| Check                                  | Observed result                                                                                       |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Release guards (`check-release-guards`) | PASS v1.12.14 (6/6 checks: package-lock top + root, CHANGELOG, README badge, RELEASE_NOTES, DEV_NOTES) |
+| Rust Clippy (`engine/` & `wasm/`)      | 0 warnings (`--all-targets`)                                                                          |
+| Rust `cargo test --locked`             | 423 passed (295 unit + 128 integration, 0 failed)                                                     |
+| WASM `npm run build:wasm`              | rebuilt cleanly; `folio_wasm_bg.wasm` 1,597.04 kB (644.59 kB gzip)                                    |
+| Frontend Prettier / TS / ESLint        | `format:check` 0 issues; `typecheck` 0 errors; `eslint src --max-warnings=0` 0 errors, 0 warnings     |
+| Frontend Vitest                        | 763 passed / 60 files (0 failed)                                                                      |
+| Production build (`npx vite build`)    | passed; `index-*.js` 322.13 kB (103.11 kB gzip); precache 40 entries / 7674.52 KiB (7,877,560 B)      |
+| Smoke E2E (`smoke.e2e.mjs`)            | 9/9 passed on local preview (`http://127.0.0.1:5199`)                                                 |
+| Studio E2E (`studio.e2e.mjs`)          | 103/103 passed on local preview (`http://127.0.0.1:5199`, incl. unexpected HTTP/request error gate)   |
 
 ## Historical validated baseline (v1.9.5 release commit, `dev`, 2026-10-04 — full suite green)
 
@@ -147,7 +154,7 @@ The v2.0.0 version bump and release are HELD pending the user's real-device phon
 ## Repository state
 
 - GitHub: `https://github.com/SUMANTHXT900/folio` (renamed from `pdf-studio`; old URL redirects).
-- Branch: `dev`; package version 1.12.8 (D56 scanner repair). Production/main remains the v1.12.4 scanner-flow line. v2.0.0 remains HELD; this task does not promote main.
+- Branch: `dev`; package version `1.12.14` (Waves 1–3 complete on `dev`; ready for CI check before `dev` → `main` promotion). Production/`main` serves `v1.12.13`. v2.0.0 remains HELD; this task does not promote `main`.
 - Layout: `engine/` (Rust engine) + `wasm/` (bridge) + `app/` (frontend) + `docs/` (project memory); no Cargo workspace. The `scan/` crate is deleted (D33).
 - Current local workspace: `D:\hobby_projects\folio`. The old `folio-engine` workspace is retired.
 - `main` at v1.12.4 scanner-flow build (merged from `dev` 2026-10-21, deployed to production as `5d48a7cd`).

@@ -1,8 +1,9 @@
 import { memo, useCallback, useRef, useState } from 'react';
-import { motion, Reorder, useDragControls, type DragControls } from 'framer-motion';
+import { Reorder, m, useDragControls, type DragControls } from 'framer-motion';
 import {
   Button,
   ErrorBlock,
+  IntakeAlert,
   Progress,
   StageLine,
   ToolHeading,
@@ -121,7 +122,7 @@ const MergeDragRow = memo(function MergeDragRow({
       {/* Entrance runs on an inner wrapper so it never fights the reorder
           layout transform framer-motion owns on the item itself. Critically
           damped: a list that fades in should not carry momentum. */}
-      <motion.div
+      <m.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{
@@ -138,7 +139,7 @@ const MergeDragRow = memo(function MergeDragRow({
           onMoveKey={onMoveKey}
           dragControls={controls}
         />
-      </motion.div>
+      </m.div>
     </Reorder.Item>
   );
 });
@@ -157,7 +158,7 @@ const MergeRow = memo(function MergeRow({
   dragControls: DragControls;
 }) {
   return (
-    <div className="group flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.06] px-2 py-1.5 backdrop-blur-xl transition-colors hover:border-white/20 hover:bg-white/[0.09] sm:gap-3 sm:py-2.5 sm:pl-3">
+    <div className="group flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.05] px-2 py-1.5 transition-colors hover:border-white/20 hover:bg-white/[0.08] sm:gap-3 sm:py-2.5 sm:pl-3">
       {/* Drag handle — the ONLY touch point that starts a drag. The rest of
           the row keeps the page's vertical scroll (pan-y). Keyboard: a real
           button (Tab-reachable) — arrows nudge, Enter/Space moves later.
@@ -241,7 +242,7 @@ const MergeRow = memo(function MergeRow({
 function MergeDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
   const [over, setOver] = useState(false);
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', stiffness: 320, damping: 34 }}
@@ -260,7 +261,7 @@ function MergeDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
         'group relative flex min-h-[300px] w-full flex-col items-center justify-center gap-4 overflow-hidden rounded-3xl border-2 border-dashed p-8 text-center transition-colors sm:min-h-[380px] sm:p-12 ' +
         (over
           ? 'border-cyan-300/60 bg-cyan-400/[0.07]'
-          : 'border-white/25 bg-white/[0.05] backdrop-blur-xl hover:border-cyan-300/40 hover:bg-white/[0.07]')
+          : 'border-white/25 bg-white/[0.04] backdrop-blur-xl hover:border-cyan-300/40 hover:bg-white/[0.07]')
       }
     >
       <span
@@ -276,25 +277,25 @@ function MergeDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
         aria-hidden
         className="pointer-events-none absolute inset-0 -translate-x-[140%] -skew-x-12 bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 transition-all duration-700 ease-out group-hover:translate-x-[140%] group-hover:opacity-100"
       />
-      <motion.span
+      <m.span
         animate={over ? { y: -4, scale: 1.06 } : { y: 0, scale: 1 }}
         transition={{ type: 'spring', stiffness: 400, damping: 24 }}
-        className="relative flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.08] text-cyan-200 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.7)] backdrop-blur-md"
+        className="relative flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.08] text-cyan-200 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.7)]"
       >
         <UploadIcon />
-      </motion.span>
+      </m.span>
       <div className="relative">
         <p className="font-display text-lg font-semibold text-white">Drop your PDFs here</p>
-        <p className="mt-1 text-sm text-white/55">or pick files — up to 100 MB total per merge.</p>
+        <p className="mt-1 text-sm text-white/60">or pick files — up to 100 MB total per merge.</p>
       </div>
       <span
         aria-hidden
-        className="relative inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-medium text-ink-950 shadow-sm"
+        className="relative inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-5 py-2.5 text-sm font-semibold text-ink-950 shadow-sm"
       >
         <DocIcon />
         Select PDFs
       </span>
-      <span className="relative inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-[11px] text-white/55">
+      <span className="relative inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-[11px] text-white/60">
         <LockIcon />
         PDF only · stays on this device
       </span>
@@ -310,7 +311,7 @@ function MergeDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
           e.target.value = '';
         }}
       />
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -344,15 +345,15 @@ const FACTS: { title: string; body: string }[] = [
 
 function MergeFacts() {
   return (
-    <motion.aside
+    <m.aside
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.08 }}
-      className="flex flex-col rounded-3xl border border-white/10 bg-white/[0.05] p-5 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.28)]"
+      className="flex flex-col rounded-3xl border border-white/10 bg-white/[0.05] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.28)] backdrop-blur-xl"
     >
-      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/55">
+      <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/65">
         Before you merge
-      </p>
+      </h2>
       <ul className="mt-3.5 space-y-3.5">
         {FACTS.map((fact) => (
           <li key={fact.title} className="flex gap-3">
@@ -362,15 +363,15 @@ function MergeFacts() {
             />
             <div className="min-w-0">
               <p className="text-sm font-medium text-white/85">{fact.title}</p>
-              <p className="mt-0.5 text-xs leading-relaxed text-white/55">{fact.body}</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-white/60">{fact.body}</p>
             </div>
           </li>
         ))}
       </ul>
-      <p className="mt-auto border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/50">
+      <p className="mt-auto border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/60">
         Tip: you can drop files straight onto the panel.
       </p>
-    </motion.aside>
+    </m.aside>
   );
 }
 
@@ -536,14 +537,7 @@ export default function MergeTool() {
         desc="Combine two or more PDFs into one file. Drag a row to set the order first."
       />
 
-      {filesError && (
-        <p
-          role="alert"
-          className="mb-4 rounded-xl border border-red-500/30 bg-red-500/[0.08] px-4 py-3 text-sm text-red-200"
-        >
-          {filesError}
-        </p>
-      )}
+      {filesError && <IntakeAlert message={filesError} />}
 
       {opening && (
         <p
@@ -632,14 +626,14 @@ export default function MergeTool() {
 
               {/* add more */}
               <div className="mt-3 flex flex-wrap items-center gap-3">
-                <motion.button
+                <m.button
                   type="button"
                   disabled={opening || working}
                   onClick={() => moreInputRef.current?.click()}
                   whileHover={{ y: -2 }}
                   whileTap={{ scale: 0.985 }}
                   transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-                  className="group inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-dashed border-white/25 px-4 py-2.5 text-sm font-medium text-white/70 transition-colors hover:border-cyan-300/40 hover:bg-white/[0.06] hover:text-white disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
+                  className="group inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-dashed border-white/25 px-4 py-2.5 text-sm font-medium text-white/75 transition-colors hover:border-cyan-300/40 hover:bg-white/[0.06] hover:text-white disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
                 >
                   <svg
                     width="14"
@@ -656,7 +650,7 @@ export default function MergeTool() {
                     <path d="M12 5v14M5 12h14" />
                   </svg>
                   Add more PDFs
-                </motion.button>
+                </m.button>
                 <input
                   ref={moreInputRef}
                   type="file"
@@ -686,16 +680,16 @@ export default function MergeTool() {
             </div>
 
             {/* Batch rail: summary + the one action that commits the merge. */}
-            <motion.aside
+            <m.aside
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.05 }}
               className="space-y-3 lg:sticky lg:top-24"
             >
-              <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-4 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.3)]">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/55">
+              <div className="rounded-2xl border border-white/10 bg-white/[0.05] p-4 shadow-[0_8px_32px_rgba(0,0,0,0.3)] backdrop-blur-xl">
+                <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/65">
                   Batch
-                </p>
+                </h2>
                 <dl className="mt-3 grid grid-cols-3 gap-2 text-sm lg:grid-cols-1">
                   <Stat label="Files" value={files.length} />
                   <Stat label="Pages" value={totalPages} />
@@ -749,19 +743,19 @@ export default function MergeTool() {
               </div>
 
               <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/55">
+                <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/65">
                   Order
-                </p>
-                <p className="mt-2 text-xs leading-relaxed text-white/55">
+                </h2>
+                <p className="mt-2 text-xs leading-relaxed text-white/60">
                   The first row becomes the start of the merged file. Move rows with the handle, or
                   with ↑ / ↓ while a handle has focus.
                 </p>
               </div>
 
-              <p className="px-1 text-xs leading-relaxed text-white/50">
+              <p className="px-1 text-xs leading-relaxed text-white/60">
                 Files stay on this device. Only the app shell uses the network.
               </p>
-            </motion.aside>
+            </m.aside>
           </div>
 
           {error !== null && <ErrorBlock error={error} />}

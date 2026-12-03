@@ -19,10 +19,10 @@
  * row per part plus a Download-all button.
  */
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { sanitizeFileName } from './downloadNaming';
 import { studioShare } from '../services/folio';
-import { DoneBanner } from './ui';
+import { DoneBanner, FIELD_INPUT, FOCUS_RING } from './ui';
 
 const CUSTOM_PLACEHOLDER = 'my-document';
 
@@ -93,7 +93,7 @@ function ModeToggle({
   const btn = (value: 'smart' | 'custom', label: string) => {
     const active = mode === value;
     return (
-      <motion.button
+      <m.button
         key={value}
         type="button"
         aria-label={`${label} name`}
@@ -102,14 +102,14 @@ function ModeToggle({
         whileTap={{ scale: 0.95 }}
         transition={{ type: 'spring', stiffness: 500, damping: 30 }}
         className={
-          'rounded-lg px-3 min-h-[44px] text-xs font-semibold transition-colors ' +
+          `rounded-lg px-3 min-h-[44px] text-xs font-semibold transition-colors ${FOCUS_RING} ` +
           (active
             ? 'border border-cyan-300/25 bg-cyan-300/15 text-cyan-200'
-            : 'border border-transparent text-white/55 hover:bg-white/[0.06] hover:text-white/80')
+            : 'border border-transparent text-white/60 hover:bg-white/[0.06] hover:text-white/85')
         }
       >
         {label}
-      </motion.button>
+      </m.button>
     );
   };
   return (
@@ -124,13 +124,10 @@ function ModeToggle({
   );
 }
 
-/** Shared glass chrome for the naming panel (single and multi). */
+/** Shared tinted dark chrome for the naming panel (single and multi). */
 const PANEL = 'mt-5 rounded-2xl border border-white/12 bg-white/[0.05] p-4 backdrop-blur-xl';
 
-const FIELD =
-  'w-full rounded-xl border border-white/10 bg-black/25 px-3 py-2.5 font-mono text-sm text-white ' +
-  'placeholder:text-white/60 transition-colors min-h-[44px] hover:border-white/20 ' +
-  'focus:border-cyan-300/50 focus:outline-none focus:ring-2 focus:ring-cyan-300/15';
+const FIELD = `font-mono ${FIELD_INPUT}`;
 
 export function DownloadCard({
   blob,
@@ -218,7 +215,7 @@ export function DownloadCard({
           </a>
         )}
         {shareable && (
-          <motion.button
+          <m.button
             type="button"
             whileTap={{ scale: 0.97 }}
             transition={{ type: 'spring', stiffness: 500, damping: 30 }}
@@ -226,11 +223,11 @@ export function DownloadCard({
               const r = await studioShare(blob, finalName);
               if (r === 'shared') setCard((prev) => ({ ...prev, shared: true }));
             }}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-sm font-medium text-white/70 transition-colors hover:border-cyan-300/40 hover:bg-white/[0.06] hover:text-white min-h-[44px]"
+            className={`inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-sm font-medium text-white/75 transition-colors hover:border-cyan-300/40 hover:bg-white/[0.06] hover:text-white min-h-[44px] ${FOCUS_RING}`}
           >
             <ShareIcon />
             {card.shared ? 'Shared' : 'Share…'}
-          </motion.button>
+          </m.button>
         )}
       </div>
     </div>
@@ -278,7 +275,7 @@ function PartRow({
           maxLength={120}
           autoComplete="off"
           spellCheck={false}
-          className={`min-w-0 flex-1 rounded-lg border border-white/10 bg-black/25 px-2.5 py-2 font-mono text-[13px] text-white placeholder:text-white/40 transition-colors min-h-[44px] focus:border-cyan-300/50 focus:outline-none focus:ring-2 focus:ring-cyan-300/15`}
+          className={`min-w-0 flex-1 font-mono text-[13px] ${FIELD_INPUT}`}
         />
         {url && (
           <a
@@ -364,17 +361,17 @@ export function MultiDownloadCard({
     <div className={PANEL}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-semibold text-white">{title}</p>
-        <motion.button
+        <m.button
           type="button"
           onClick={() => void downloadAll()}
           aria-label="Download all parts"
           whileTap={{ scale: 0.97 }}
           transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-          className="inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-4 py-2 text-sm font-semibold text-ink-950 shadow-[0_2px_8px_rgba(0,0,0,0.35)] transition-colors hover:bg-cyan-200 min-h-[44px]"
+          className={`inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-4 py-2 text-sm font-semibold text-ink-950 shadow-[0_2px_8px_rgba(0,0,0,0.35)] transition-colors hover:bg-cyan-200 min-h-[44px] ${FOCUS_RING}`}
         >
           <DownloadIcon />
           Download all ({parts.length})
-        </motion.button>
+        </m.button>
       </div>
       <p className="mt-1.5 text-xs leading-relaxed text-white/50">
         Names come from your file and page ranges — edit any row before saving.
