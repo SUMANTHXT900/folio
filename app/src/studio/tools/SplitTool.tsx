@@ -24,6 +24,7 @@ import {
 } from '../services/folio';
 import { usePendingTransfer } from './usePendingTransfer';
 import { cancelledError, useCancelOnUnmount } from './studioJob';
+import { useTheme } from '../theme';
 
 const PAGE_LIMIT = 24;
 
@@ -119,6 +120,37 @@ const ThumbTile = memo(function ThumbTile({
   onToggle: (i: number) => void;
   onPreview: (i: number) => void;
 }) {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
+  const tileClass = isPaper
+    ? kept
+      ? 'border-paper-300 bg-paper-50 hover:border-brass-400/60'
+      : 'border-paper-300/70 bg-paper-200/50 opacity-45 saturate-0 hover:opacity-70'
+    : isInk
+      ? kept
+        ? 'border-ink-700 bg-ink-800/50 hover:border-brass-400/60'
+        : 'border-ink-700/70 bg-ink-900/50 opacity-45 saturate-0 hover:opacity-70'
+      : kept
+        ? 'border-white/15 bg-white/[0.04] hover:border-cyan-300/45'
+        : 'border-white/10 bg-white/[0.02] opacity-45 saturate-0 hover:opacity-70';
+  const previewFocusClass =
+    theme === 'dark-glass' ? 'focus-visible:ring-cyan-300/60' : 'focus-visible:ring-brass-400/60';
+  const pulseClass = isPaper ? 'bg-paper-200' : isInk ? 'bg-ink-700' : 'bg-white/[0.06]';
+  const checkBadgeClass =
+    theme === 'dark-glass' ? 'bg-cyan-300 text-ink-950' : 'bg-brass-400 text-ink-950';
+  const toggleBarFocusClass =
+    theme === 'dark-glass' ? 'focus-visible:ring-cyan-300/70' : 'focus-visible:ring-brass-400/70';
+  const toggleBarToneClass =
+    theme === 'dark-glass'
+      ? kept
+        ? 'bg-black/70 text-white/90 hover:bg-black/80'
+        : 'bg-black/75 text-white/55 hover:bg-black/85'
+      : kept
+        ? 'bg-black/70 text-paper-100 hover:bg-black/80'
+        : 'bg-black/75 text-paper-200/80 hover:bg-black/85';
+
   // Gesture split (RearrangeTool parity): the thumbnail opens the large
   // page preview; only the explicit keep/remove pill toggles selection.
   // This keeps preview clicks from ever disturbing the kept count.
@@ -127,18 +159,13 @@ const ThumbTile = memo(function ThumbTile({
       initial={animateEnter ? { opacity: 0, y: 6 } : false}
       animate={{ opacity: 1, y: 0 }}
       transition={animateEnter ? { type: 'spring', stiffness: 320, damping: 34 } : { duration: 0 }}
-      className={
-        'group relative overflow-hidden rounded-xl border transition-[border-color,opacity] ' +
-        (kept
-          ? 'border-white/15 bg-white/[0.04] hover:border-cyan-300/45'
-          : 'border-white/10 bg-white/[0.02] opacity-45 saturate-0 hover:opacity-70')
-      }
+      className={`group relative overflow-hidden rounded-xl border transition-[border-color,opacity] ${tileClass}`}
     >
       <button
         type="button"
         onClick={() => onPreview(index)}
         aria-label={`Preview Page ${index + 1}`}
-        className="block w-full cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300/60"
+        className={`block w-full cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset ${previewFocusClass}`}
       >
         {src ? (
           <img
@@ -149,13 +176,13 @@ const ThumbTile = memo(function ThumbTile({
             className="aspect-[3/4] w-full bg-white object-cover transition-transform duration-500 group-hover:scale-[1.03]"
           />
         ) : (
-          <div className="aspect-[3/4] w-full animate-pulse bg-white/[0.06]" />
+          <div className={`aspect-[3/4] w-full animate-pulse ${pulseClass}`} />
         )}
       </button>
       {kept && (
         <span
           aria-hidden
-          className="pointer-events-none absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-md bg-cyan-300 text-ink-950 shadow-sm"
+          className={`pointer-events-none absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-md shadow-sm ${checkBadgeClass}`}
         >
           <svg
             width="12"
@@ -175,12 +202,7 @@ const ThumbTile = memo(function ThumbTile({
         type="button"
         onClick={() => onToggle(index)}
         aria-label={`${kept ? 'Remove' : 'Keep'} Page ${index + 1}`}
-        className={
-          'absolute inset-x-0 bottom-0 flex min-h-[44px] items-center justify-center text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300/70 ' +
-          (kept
-            ? 'bg-black/70 text-white/90 hover:bg-black/80'
-            : 'bg-black/75 text-white/55 hover:bg-black/85')
-        }
+        className={`absolute inset-x-0 bottom-0 flex min-h-[44px] items-center justify-center text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset ${toggleBarFocusClass} ${toggleBarToneClass}`}
       >
         {kept ? `Page ${index + 1}` : 'removed'}
       </button>
@@ -191,7 +213,39 @@ const ThumbTile = memo(function ThumbTile({
 /* Drop target, local to this tool. Single-file intake keeps the exact
    title + input label the tests and E2E rely on. */
 function SplitDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
+  const { theme } = useTheme();
   const [over, setOver] = useState(false);
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+  const isOg = isPaper || isInk;
+
+  const surfaceClass = isOg
+    ? over
+      ? 'border-brass-400 bg-brass-400/[0.08] shadow-[0_0_0_5px_color-mix(in_srgb,var(--color-brass-400)_16%,transparent)]'
+      : isPaper
+        ? 'border-brass-500/35 bg-paper-50/70 hover:border-brass-400/60 hover:bg-paper-50'
+        : 'border-brass-400/25 bg-ink-800/40 hover:border-brass-400/60 hover:bg-ink-800/60'
+    : over
+      ? 'border-cyan-300/60 bg-cyan-400/[0.07]'
+      : 'border-white/25 bg-white/[0.04] backdrop-blur-xl hover:border-cyan-300/40 hover:bg-white/[0.07]';
+  const iconBoxClass = isPaper
+    ? 'border-black/5 bg-ink-900 text-paper-50 shadow-sm'
+    : isInk
+      ? 'border-white/10 bg-paper-100 text-ink-900 shadow-sm'
+      : 'border-white/15 bg-white/[0.08] text-cyan-200 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.7)]';
+  const titleClass = isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white';
+  const hintClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60';
+  const ctaClass = isPaper
+    ? 'bg-ink-900 font-medium text-paper-50 shadow-sm'
+    : isInk
+      ? 'bg-paper-50 font-medium text-ink-900 shadow-sm'
+      : 'bg-cyan-300 font-semibold text-ink-950 shadow-sm';
+  const pillClass = isPaper
+    ? 'border-brass-500/20 bg-brass-400/[0.07] text-ink-500'
+    : isInk
+      ? 'border-brass-400/20 bg-brass-400/[0.09] text-ink-300'
+      : 'border-white/10 bg-white/[0.05] text-white/60';
+
   return (
     <m.div
       initial={{ opacity: 0, y: 12 }}
@@ -208,18 +262,15 @@ function SplitDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
         const dropped = Array.from(e.dataTransfer.files);
         if (dropped.length) onFiles(dropped);
       }}
-      className={
-        'group relative flex min-h-[300px] w-full flex-col items-center justify-center gap-4 overflow-hidden rounded-3xl border-2 border-dashed p-8 text-center transition-colors sm:min-h-[380px] sm:p-12 ' +
-        (over
-          ? 'border-cyan-300/60 bg-cyan-400/[0.07]'
-          : 'border-white/25 bg-white/[0.04] backdrop-blur-xl hover:border-cyan-300/40 hover:bg-white/[0.07]')
-      }
+      className={`group relative flex min-h-[300px] w-full flex-col items-center justify-center gap-4 overflow-hidden rounded-3xl border-2 border-dashed p-8 text-center transition-colors sm:min-h-[380px] sm:p-12 ${surfaceClass}`}
     >
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-[0.06]"
+        className={`pointer-events-none absolute inset-0 ${isPaper ? 'opacity-[0.05]' : isInk ? 'opacity-[0.07]' : 'opacity-[0.06]'}`}
         style={{
-          backgroundImage: 'radial-gradient(circle at 1px 1px, #fff 1px, transparent 0)',
+          backgroundImage: isOg
+            ? 'radial-gradient(circle at 1px 1px, var(--color-brass-500) 1px, transparent 0)'
+            : 'radial-gradient(circle at 1px 1px, #fff 1px, transparent 0)',
           backgroundSize: '20px 20px',
         }}
       />
@@ -230,22 +281,24 @@ function SplitDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
       <m.span
         animate={over ? { y: -4, scale: 1.06 } : { y: 0, scale: 1 }}
         transition={{ type: 'spring', stiffness: 400, damping: 24 }}
-        className="relative flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.08] text-cyan-200 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.7)]"
+        className={`relative flex h-14 w-14 items-center justify-center rounded-2xl border ${iconBoxClass}`}
       >
         <UploadIcon />
       </m.span>
       <div className="relative">
-        <p className="font-display text-lg font-semibold text-white">Drop a PDF to split</p>
-        <p className="mt-1 text-sm text-white/60">Pick one file — page previews render here.</p>
+        <p className={`font-display text-lg font-semibold ${titleClass}`}>Drop a PDF to split</p>
+        <p className={`mt-1 text-sm ${hintClass}`}>Pick one file — page previews render here.</p>
       </div>
       <span
         aria-hidden
-        className="relative inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-5 py-2.5 text-sm font-semibold text-ink-950 shadow-sm"
+        className={`relative inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm ${ctaClass}`}
       >
         <DocIcon />
         Select PDF
       </span>
-      <span className="relative inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-[11px] text-white/60">
+      <span
+        className={`relative inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] ${pillClass}`}
+      >
         <LockIcon />
         PDF only · stays on this device
       </span>
@@ -280,14 +333,32 @@ const FACTS: { title: string; body: string }[] = [
 ];
 
 function SplitFacts() {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+  const asideClass = isPaper
+    ? 'border-paper-300/70 bg-paper-50/80 shadow-soft backdrop-blur'
+    : isInk
+      ? 'border-ink-700 bg-ink-800/60 shadow-soft backdrop-blur'
+      : 'border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.28)] backdrop-blur-xl';
+  const headingClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/65';
+  const dotClass = isPaper ? 'bg-brass-500' : isInk ? 'bg-brass-300' : 'bg-cyan-300/70';
+  const titleClass = isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white/85';
+  const bodyClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60';
+  const tipClass = isPaper
+    ? 'border-paper-200 text-ink-500'
+    : isInk
+      ? 'border-ink-700 text-ink-300'
+      : 'border-white/10 text-white/60';
+
   return (
     <m.aside
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.08 }}
-      className="flex flex-col rounded-3xl border border-white/10 bg-white/[0.05] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.28)] backdrop-blur-xl"
+      className={`flex flex-col rounded-3xl border p-5 ${asideClass}`}
     >
-      <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/65">
+      <h2 className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${headingClass}`}>
         Two ways to split
       </h2>
       <ul className="mt-3.5 space-y-3.5">
@@ -295,16 +366,16 @@ function SplitFacts() {
           <li key={fact.title} className="flex gap-3">
             <span
               aria-hidden
-              className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300/70"
+              className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`}
             />
             <div className="min-w-0">
-              <p className="text-sm font-medium text-white/85">{fact.title}</p>
-              <p className="mt-0.5 text-xs leading-relaxed text-white/60">{fact.body}</p>
+              <p className={`text-sm font-medium ${titleClass}`}>{fact.title}</p>
+              <p className={`mt-0.5 text-xs leading-relaxed ${bodyClass}`}>{fact.body}</p>
             </div>
           </li>
         ))}
       </ul>
-      <p className="mt-auto border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/60">
+      <p className={`mt-auto border-t pt-3 text-[11px] leading-relaxed ${tipClass}`}>
         Tip: a tap on a thumbnail only previews it — the kept count stays as it was.
       </p>
     </m.aside>
@@ -332,19 +403,40 @@ function Stat({
   value: string | number;
   accent?: boolean;
 }) {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+  const boxClass = isPaper
+    ? 'border-paper-300/70 bg-paper-100/70'
+    : isInk
+      ? 'border-ink-700 bg-ink-900/60'
+      : 'border-white/10 bg-white/[0.04]';
+  const dtClass = isPaper
+    ? 'text-ink-500'
+    : isInk
+      ? 'text-ink-300'
+      : 'text-white/55 lg:text-white/50';
+  const ddClass = isPaper
+    ? accent
+      ? 'text-brass-600'
+      : 'text-ink-900'
+    : isInk
+      ? accent
+        ? 'text-brass-300'
+        : 'text-paper-100'
+      : accent
+        ? 'text-cyan-200/90'
+        : 'text-white';
   return (
-    <div className="rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-1.5 lg:flex lg:items-baseline lg:justify-between lg:gap-3 lg:rounded-none lg:border-0 lg:bg-transparent lg:px-0 lg:py-0">
-      <dt className="text-[10px] font-medium uppercase tracking-[0.12em] text-white/55 lg:text-sm lg:normal-case lg:tracking-normal lg:text-white/50">
+    <div
+      className={`rounded-xl border px-2.5 py-1.5 lg:flex lg:items-baseline lg:justify-between lg:gap-3 lg:rounded-none lg:border-0 lg:bg-transparent lg:px-0 lg:py-0 ${boxClass}`}
+    >
+      <dt
+        className={`text-[10px] font-medium uppercase tracking-[0.12em] lg:text-sm lg:normal-case lg:tracking-normal ${dtClass}`}
+      >
         {label}
       </dt>
-      <dd
-        className={
-          'mt-0.5 font-mono text-sm tabular-nums lg:mt-0 ' +
-          (accent ? 'text-cyan-200/90' : 'text-white')
-        }
-      >
-        {value}
-      </dd>
+      <dd className={`mt-0.5 font-mono text-sm tabular-nums lg:mt-0 ${ddClass}`}>{value}</dd>
     </div>
   );
 }
@@ -356,11 +448,33 @@ function ModeSwitch({
   mode: 'pick' | 'ranges';
   onChange: (mode: 'pick' | 'ranges') => void;
 }) {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+  const groupClass = isPaper
+    ? 'border-paper-300 bg-paper-50/80 backdrop-blur'
+    : isInk
+      ? 'border-ink-700 bg-ink-800/60 backdrop-blur'
+      : 'border-white/10 bg-white/[0.05] backdrop-blur-xl';
+  const focusClass =
+    theme === 'dark-glass' ? 'focus-visible:ring-cyan-300/60' : 'focus-visible:ring-brass-400/60';
+  const activeTextClass = isPaper ? 'text-paper-50' : isInk ? 'text-ink-900' : 'text-ink-950';
+  const idleTextClass = isPaper
+    ? 'text-ink-500 hover:text-ink-900'
+    : isInk
+      ? 'text-ink-300 hover:text-paper-100'
+      : 'text-white/60 hover:text-white/90';
+  const pillClass = isPaper
+    ? 'bg-ink-900 shadow-sm'
+    : isInk
+      ? 'bg-paper-50 shadow-sm'
+      : 'bg-cyan-300 shadow-sm';
+
   return (
     <div
       role="group"
       aria-label="Split mode"
-      className="inline-flex w-full rounded-2xl border border-white/10 bg-white/[0.05] p-1 backdrop-blur-xl sm:w-auto"
+      className={`inline-flex w-full rounded-2xl border p-1 sm:w-auto ${groupClass}`}
     >
       {(['pick', 'ranges'] as const).map((value) => {
         const active = mode === value;
@@ -370,15 +484,14 @@ function ModeSwitch({
             type="button"
             onClick={() => onChange(value)}
             aria-pressed={active}
-            className={
-              'relative min-h-[44px] flex-1 rounded-xl px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 sm:flex-none ' +
-              (active ? 'text-ink-950' : 'text-white/60 hover:text-white/90')
-            }
+            className={`relative min-h-[44px] flex-1 rounded-xl px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 sm:flex-none ${focusClass} ${
+              active ? activeTextClass : idleTextClass
+            }`}
           >
             {active && (
               <m.span
                 layoutId="split-mode-pill"
-                className="absolute inset-0 rounded-xl bg-cyan-300 shadow-sm"
+                className={`absolute inset-0 rounded-xl ${pillClass}`}
                 transition={{ type: 'spring', stiffness: 420, damping: 34 }}
               />
             )}
@@ -407,6 +520,10 @@ function parseRanges(text: string): [number, number][] {
 }
 
 export default function SplitTool() {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
   const {
     files,
     addFiles,
@@ -632,6 +749,60 @@ export default function SplitTool() {
     setResult(null);
   }, []);
 
+  const infoBannerClass = isPaper
+    ? 'border-brass-500/25 bg-brass-400/[0.07] text-brass-600'
+    : isInk
+      ? 'border-brass-400/25 bg-brass-400/[0.07] text-brass-300'
+      : 'border-cyan-300/25 bg-cyan-400/[0.07] text-cyan-100/80';
+  const infoDotClass = isPaper ? 'bg-brass-500' : isInk ? 'bg-brass-300' : 'bg-cyan-300';
+  const spinnerTrackClass = isPaper
+    ? 'border-paper-200'
+    : isInk
+      ? 'border-ink-700'
+      : 'border-white/10';
+  const spinnerArcClass = theme === 'dark-glass' ? 'border-t-cyan-300' : 'border-t-brass-500';
+  const mutedTextClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/55';
+  const mutedAltClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60';
+  const promptTextClass = isPaper ? 'text-ink-700' : isInk ? 'text-paper-100' : 'text-white/70';
+  const keptBadgeClass = isPaper
+    ? 'border-brass-500/25 bg-brass-400/[0.1] text-brass-600'
+    : isInk
+      ? 'border-brass-400/30 bg-brass-400/[0.12] text-brass-300'
+      : 'border-cyan-300/25 bg-cyan-400/[0.08] text-cyan-200/90';
+  const showMoreClass = isPaper
+    ? 'border-paper-300 text-ink-500 hover:border-brass-400 hover:bg-brass-400/[0.06] hover:text-brass-600 focus-visible:ring-brass-400/60'
+    : isInk
+      ? 'border-ink-700 text-ink-300 hover:border-brass-400 hover:bg-brass-400/[0.08] hover:text-brass-300 focus-visible:ring-brass-400/60'
+      : 'border-white/20 text-white/50 hover:border-cyan-300/40 hover:bg-white/[0.05] hover:text-white focus-visible:ring-cyan-300/60';
+  const showLessClass = isPaper
+    ? 'text-ink-500 hover:bg-paper-200 hover:text-ink-900 focus-visible:ring-brass-400/60'
+    : isInk
+      ? 'text-ink-300 hover:bg-ink-800 hover:text-paper-100 focus-visible:ring-brass-400/60'
+      : 'text-white/55 hover:bg-white/[0.06] hover:text-white focus-visible:ring-cyan-300/60';
+  const labelClass = isPaper ? 'text-ink-700' : isInk ? 'text-paper-100' : 'text-white/80';
+  const railCardClass = isPaper
+    ? 'border-paper-300/70 bg-paper-50/80 shadow-soft backdrop-blur'
+    : isInk
+      ? 'border-ink-700 bg-ink-800/60 shadow-soft backdrop-blur'
+      : 'border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.3)] backdrop-blur-xl';
+  const dividerClass = isPaper ? 'border-paper-200' : isInk ? 'border-ink-700' : 'border-white/10';
+  const openingClass = isPaper
+    ? 'border-paper-300/70 bg-paper-50/80 text-ink-500'
+    : isInk
+      ? 'border-ink-700 bg-ink-800/60 text-ink-300'
+      : 'border-white/10 bg-white/[0.05] text-white/60';
+  const previewBorderClass = isPaper
+    ? 'border-paper-300'
+    : isInk
+      ? 'border-ink-700'
+      : 'border-white/10';
+  const previewCaptionClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/65';
+  const previewUnavailableClass = isPaper
+    ? 'border-paper-300 bg-paper-100 text-ink-900'
+    : isInk
+      ? 'border-ink-700 bg-ink-800 text-paper-100'
+      : 'border-white/10 bg-white/[0.04] text-white/80';
+
   return (
     <div className="pb-4">
       <ToolHeading
@@ -653,10 +824,12 @@ export default function SplitTool() {
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start lg:gap-8">
           <div className="min-w-0 space-y-4">
             {continuedFrom && (
-              <p className="flex items-start gap-2 rounded-xl border border-cyan-300/25 bg-cyan-400/[0.07] px-4 py-2.5 text-xs leading-relaxed text-cyan-100/80">
+              <p
+                className={`flex items-start gap-2 rounded-xl border px-4 py-2.5 text-xs leading-relaxed ${infoBannerClass}`}
+              >
                 <span
                   aria-hidden
-                  className="mt-[3px] h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300"
+                  className={`mt-[3px] h-1.5 w-1.5 shrink-0 rounded-full ${infoDotClass}`}
                 />
                 <span>
                   Continued from{' '}
@@ -684,14 +857,16 @@ export default function SplitTool() {
                 {loading && (
                   <Card className="flex flex-col items-center gap-3 text-center">
                     <span aria-hidden className="relative h-10 w-10">
-                      <span className="absolute inset-0 rounded-full border-[3px] border-white/10" />
+                      <span
+                        className={`absolute inset-0 rounded-full border-[3px] ${spinnerTrackClass}`}
+                      />
                       <m.span
                         animate={{ rotate: 360 }}
                         transition={{ duration: 0.9, repeat: Infinity, ease: 'linear' }}
-                        className="absolute inset-0 rounded-full border-[3px] border-transparent border-t-cyan-300"
+                        className={`absolute inset-0 rounded-full border-[3px] border-transparent ${spinnerArcClass}`}
                       />
                     </span>
-                    <p className="text-sm text-white/55">Rendering pages…</p>
+                    <p className={`text-sm ${mutedTextClass}`}>Rendering pages…</p>
                     {progress && progress.total > 0 && progress.done < progress.total && (
                       <div className="w-full max-w-xs">
                         <Progress
@@ -705,10 +880,12 @@ export default function SplitTool() {
                 {!loading && (
                   <Card>
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-medium text-white/70">
+                      <p className={`text-sm font-medium ${promptTextClass}`}>
                         Tap a page to preview it. Tap its label to keep or remove it.
                       </p>
-                      <span className="rounded-full border border-cyan-300/25 bg-cyan-400/[0.08] px-2.5 py-1 font-mono text-[11px] tabular-nums text-cyan-200/90">
+                      <span
+                        className={`rounded-full border px-2.5 py-1 font-mono text-[11px] tabular-nums ${keptBadgeClass}`}
+                      >
                         {keepCount}/{count} kept
                       </span>
                     </div>
@@ -743,7 +920,7 @@ export default function SplitTool() {
                             setShowAll(true);
                             if (thumbs.length <= 400) void fillAll();
                           }}
-                          className="flex aspect-[3/4] flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-white/20 text-sm text-white/50 transition-colors hover:border-cyan-300/40 hover:bg-white/[0.05] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
+                          className={`flex aspect-[3/4] flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 ${showMoreClass}`}
                         >
                           <span className="font-mono text-lg">+{hiddenCount}</span>
                           <span className="px-1 text-center text-xs leading-tight">
@@ -759,7 +936,7 @@ export default function SplitTool() {
                       )}
                     </div>
                     {thumbs.length > 30 && !showAll && (
-                      <p className="mt-3 text-xs text-white/55">
+                      <p className={`mt-3 text-xs ${mutedTextClass}`}>
                         Showing {PAGE_LIMIT} of {thumbs.length} pages — choose “Show all” for the
                         rest.
                       </p>
@@ -768,7 +945,7 @@ export default function SplitTool() {
                       <button
                         type="button"
                         onClick={() => setShowAll(false)}
-                        className="mt-3 inline-flex min-h-[44px] items-center rounded-lg px-3 text-xs text-white/55 transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
+                        className={`mt-3 inline-flex min-h-[44px] items-center rounded-lg px-3 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 ${showLessClass}`}
                       >
                         Show less
                       </button>
@@ -782,7 +959,7 @@ export default function SplitTool() {
               <Card>
                 <label
                   htmlFor="split-ranges"
-                  className="mb-2 block text-sm font-medium text-white/80"
+                  className={`mb-2 block text-sm font-medium ${labelClass}`}
                 >
                   Pages to extract
                 </label>
@@ -793,7 +970,7 @@ export default function SplitTool() {
                   placeholder="e.g. 1-3, 5, 8-10"
                   className={FIELD_INPUT}
                 />
-                <p className="mt-2 text-xs leading-relaxed text-white/55">
+                <p className={`mt-2 text-xs leading-relaxed ${mutedTextClass}`}>
                   Separate ranges with commas. Each range becomes its own PDF.
                 </p>
               </Card>
@@ -807,8 +984,10 @@ export default function SplitTool() {
             transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.05 }}
             className="space-y-3 lg:sticky lg:top-24"
           >
-            <div className="rounded-2xl border border-white/10 bg-white/[0.05] p-4 shadow-[0_8px_32px_rgba(0,0,0,0.3)] backdrop-blur-xl">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/55">
+            <div className={`rounded-2xl border p-4 ${railCardClass}`}>
+              <p
+                className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${mutedTextClass}`}
+              >
                 Output
               </p>
               <dl className="mt-3 grid grid-cols-3 gap-2 text-sm lg:grid-cols-1">
@@ -821,7 +1000,7 @@ export default function SplitTool() {
                 <Stat label="PDFs" value={mode === 'pick' ? (keepCount > 0 ? 1 : 0) : rangeCount} />
               </dl>
               {!result && (
-                <div className="mt-3 flex flex-col gap-2 border-t border-white/10 pt-3">
+                <div className={`mt-3 flex flex-col gap-2 border-t pt-3 ${dividerClass}`}>
                   <Button onClick={handleCreate} disabled={busy} className="w-full">
                     {busy
                       ? 'Working…'
@@ -835,7 +1014,7 @@ export default function SplitTool() {
                     </Button>
                   )}
                   {mode === 'pick' && keepCount === 0 && !busy && !loading && (
-                    <p className="text-xs leading-relaxed text-white/55">
+                    <p className={`text-xs leading-relaxed ${mutedTextClass}`}>
                       Keep at least one page to create a PDF.
                     </p>
                   )}
@@ -846,7 +1025,7 @@ export default function SplitTool() {
               )}
             </div>
 
-            <p className="px-1 text-xs leading-relaxed text-white/60">
+            <p className={`px-1 text-xs leading-relaxed ${mutedAltClass}`}>
               Previews and pages are handled in this browser. The file stays on this device.
             </p>
           </m.aside>
@@ -854,10 +1033,7 @@ export default function SplitTool() {
       )}
 
       {opening && (
-        <p
-          role="status"
-          className="mt-4 rounded-xl border border-white/10 bg-white/[0.05] px-4 py-3 text-sm text-white/60"
-        >
+        <p role="status" className={`mt-4 rounded-xl border px-4 py-3 text-sm ${openingClass}`}>
           Opening PDF…
         </p>
       )}
@@ -891,20 +1067,22 @@ export default function SplitTool() {
                   loading="eager"
                   decoding="async"
                   className={
-                    'max-h-[78dvh] w-full rounded-2xl border border-white/10 bg-white object-contain shadow-2xl' +
+                    `max-h-[78dvh] w-full rounded-2xl border bg-white object-contain shadow-2xl ${previewBorderClass}` +
                     (hiRes[preview + 1] ? '' : ' opacity-80')
                   }
                 />
                 {!hiRes[preview + 1] && (
-                  <p className="mt-2 text-center text-xs text-white/65">
+                  <p className={`mt-2 text-center text-xs ${previewCaptionClass}`}>
                     Rendering full-resolution view…
                   </p>
                 )}
               </>
             ) : (
-              <div className="flex h-64 flex-col items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] text-center text-white/80">
+              <div
+                className={`flex h-64 flex-col items-center justify-center gap-2 rounded-2xl border text-center ${previewUnavailableClass}`}
+              >
                 <span className="font-display text-base">Preview unavailable</span>
-                <span className="max-w-xs px-4 text-xs text-white/65">
+                <span className={`max-w-xs px-4 text-xs ${previewCaptionClass}`}>
                   Page {preview + 1} could not be rendered.
                 </span>
               </div>

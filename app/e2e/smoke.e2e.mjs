@@ -61,13 +61,13 @@ function total(predicate) {
 const consoleErrors = [];
 const failedRequests = [];
 
-async function waitTotal(page, fn, label, { timeout = 30000, poll = 250 } = {}) {
+async function waitTotal(page, fn, label, { timeout = 30000, poll = 250, args = [] } = {}) {
   const wrapped = total(fn);
   const start = Date.now();
   for (;;) {
     // Predicate must execute IN THE PAGE (document lives in the browser,
     // not Node) — total() only guarantees tick errors resolve to false.
-    const ok = await page.evaluate(wrapped).catch(() => false);
+    const ok = await page.evaluate(wrapped, ...args).catch(() => false);
     if (ok) return;
     if (Date.now() - start > timeout) {
       const url = page.url();
@@ -359,6 +359,290 @@ try {
       file !== null && magic(file) === '%PDF-',
       file ?? 'no file',
     );
+    await page.close();
+  }
+
+  // 6. Theme contract: default dark-glass → OG Paper → OG Ink, a pre-paint
+  // reload with og-ink stored, then back to dark-glass. Synthetic and
+  // deterministic: computed styles/tokens only (never cross-OS bitmap diffs),
+  // zero ML, zero screenshots.
+  {
+    const page = await newPage();
+    const themeErrors = [];
+    page.on('console', (msg) => {
+      if (msg.type() !== 'error') return;
+      const text = msg.text();
+      if (text.includes('favicon')) return;
+      if (/Failed to load resource.*404/.test(text)) return;
+      themeErrors.push(text.slice(0, 300));
+    });
+    page.on('pageerror', (err) => themeErrors.push(`pageerror: ${String(err).slice(0, 300)}`));
+
+    // Earliest possible read: readyState "interactive" fires after every
+    // parser-blocking classic script (theme-init.js) and before deferred /
+    // module scripts (main.tsx), so #root is still empty at this read.
+    // __folioRgba normalizes any computed color (rgb/oklab/color-mix) to an
+    // 8-bit sRGB tuple, so assertions never depend on a serialization format.
+    await page.evaluateOnNewDocument(() => {
+      window.__folioThemeBoot = null;
+      window.__folioCspViolations = [];
+      window.__folioRgba = (color) => {
+        const ctx = document.createElement('canvas').getContext('2d');
+        if (!ctx) return null;
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 1, 1);
+        return [...ctx.getImageData(0, 0, 1, 1).data];
+      };
+      document.addEventListener('securitypolicyviolation', (event) => {
+        window.__folioCspViolations.push(`${event.violatedDirective} ${event.blockedURI}`);
+      });
+      document.addEventListener('readystatechange', () => {
+        if (document.readyState !== 'interactive' || window.__folioThemeBoot !== null) return;
+        const root = document.documentElement;
+        window.__folioThemeBoot = {
+          theme: root.dataset.theme ?? null,
+          dark: root.classList.contains('dark'),
+          rootChildren: document.getElementById('root')?.childElementCount ?? -1,
+          inlineScripts: document.querySelectorAll('script:not([src])').length,
+          themeColor:
+            document.querySelector('meta[name="theme-color"]')?.getAttribute('content') ?? null,
+        };
+      });
+    });
+
+    const readTheme = () =>
+      page.evaluate(() => {
+        const root = document.documentElement;
+        const color = (selector) => {
+          const el = document.querySelector(selector);
+          return el ? getComputedStyle(el).color : null;
+        };
+        const bg = (selector) => {
+          const el = document.querySelector(selector);
+          return el ? getComputedStyle(el).backgroundColor : null;
+        };
+        return {
+          theme: root.dataset.theme ?? null,
+          dark: root.classList.contains('dark'),
+          themeColor:
+            document.querySelector('meta[name="theme-color"]')?.getAttribute('content') ?? null,
+          canvas: getComputedStyle(root).getPropertyValue('--folio-canvas').trim(),
+          bodyBg: bg('body'),
+          headerColor: color('header'),
+          cardRgba: (() => {
+            const card = document.querySelector('a[href="#/merge"]');
+            return card ? window.__folioRgba(getComputedStyle(card).backgroundColor) : null;
+          })(),
+          pickerOpen: document.querySelector('[role="dialog"][aria-label="Appearance"]') !== null,
+        };
+      });
+
+    const openThemePicker = async () => {
+      await page.evaluate(() => {
+        document.querySelector('button[aria-label="Appearance settings"]')?.click();
+      });
+      await waitTotal(
+        page,
+        () => document.querySelector('[aria-label="Theme options"]') !== null,
+        'theme: appearance picker opens',
+      );
+    };
+
+    const chooseTheme = async (label) => {
+      await page.evaluate((text) => {
+        const card = [...document.querySelectorAll('[aria-label="Theme options"] button')].find(
+          (button) => (button.textContent ?? '').includes(text),
+        );
+        card?.click();
+      }, label);
+    };
+
+    const near = (rgba, expected) =>
+      Array.isArray(rgba) &&
+      rgba.length === 4 &&
+      rgba.every((value, index) => Math.abs(value - expected[index]) <= 1);
+
+    // Waits for the dataset + meta (synchronous) AND the painted body/header/
+    // card styles: React re-renders theme classes asynchronously after the
+    // store update, and the header's `transition-colors` animates its
+    // inherited color for 300ms, so a dataset-only wait reads stale paint.
+    const waitTheme = (theme, dark, themeColor, bodyBg, headerColor, cardRgba) =>
+      waitTotal(
+        page,
+        (expected) => {
+          const root = document.documentElement;
+          const meta = document.querySelector('meta[name="theme-color"]');
+          const header = document.querySelector('header');
+          if (
+            root.dataset.theme !== expected.theme ||
+            root.classList.contains('dark') !== expected.dark ||
+            (meta?.getAttribute('content') ?? null) !== expected.themeColor ||
+            getComputedStyle(document.body).backgroundColor !== expected.bodyBg ||
+            !header ||
+            getComputedStyle(header).color !== expected.headerColor
+          ) {
+            return false;
+          }
+          const card = document.querySelector('a[href="#/merge"]');
+          const rgba = card ? window.__folioRgba(getComputedStyle(card).backgroundColor) : null;
+          return (
+            Array.isArray(rgba) &&
+            rgba.every((value, index) => Math.abs(value - expected.cardRgba[index]) <= 1)
+          );
+        },
+        `theme: ${theme} applied`,
+        { timeout: 10000, args: [{ theme, dark, themeColor, bodyBg, headerColor, cardRgba }] },
+      );
+
+    await page.goto(`${DEV_URL}/#/`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    // A fresh default must not inherit a theme written earlier in this browser
+    // (same origin shares localStorage across the suite's tabs).
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForSelector('button[aria-label="Appearance settings"]', { timeout: 30000 });
+    await page.waitForSelector('a[href="#/merge"]', { timeout: 30000 });
+    await waitTheme(
+      'dark-glass',
+      true,
+      '#000000',
+      'rgb(0, 0, 0)',
+      'rgb(255, 255, 255)',
+      [255, 255, 255, 31],
+    );
+
+    const baseline = await readTheme();
+    check(
+      'theme: default is dark-glass (data-theme, .dark, theme-color)',
+      baseline.theme === 'dark-glass' &&
+        baseline.dark === true &&
+        baseline.themeColor === '#000000' &&
+        baseline.pickerOpen === false,
+      JSON.stringify(baseline),
+    );
+    check(
+      'theme: dark-glass shell + card tokens',
+      baseline.canvas === '#000' &&
+        baseline.bodyBg === 'rgb(0, 0, 0)' &&
+        baseline.headerColor === 'rgb(255, 255, 255)' &&
+        near(baseline.cardRgba, [255, 255, 255, 31]),
+      `canvas ${baseline.canvas}, body ${baseline.bodyBg}, header ${baseline.headerColor}, card ${baseline.cardRgba}`,
+    );
+
+    await openThemePicker();
+    {
+      const options = await page.evaluate(
+        () => document.querySelectorAll('[aria-label="Theme options"] button').length,
+      );
+      const pressedDefault = await page.evaluate(() => {
+        const active = [...document.querySelectorAll('[aria-label="Theme options"] button')].find(
+          (button) => button.getAttribute('aria-pressed') === 'true',
+        );
+        return (active?.textContent ?? '').includes('Dark Glass');
+      });
+      check(
+        'theme: picker lists 3 options with Dark Glass pressed',
+        options === 3 && pressedDefault,
+        `${options} options`,
+      );
+    }
+
+    await chooseTheme('OG Paper');
+    await waitTheme(
+      'og-paper',
+      false,
+      '#faf7f2',
+      'rgb(247, 243, 235)',
+      'rgb(30, 25, 19)',
+      [253, 251, 247, 255],
+    );
+    const paper = await readTheme();
+    check(
+      'theme: OG Paper removes .dark and repaints shell + cards',
+      paper.dark === false &&
+        paper.canvas === '#f7f3eb' &&
+        paper.bodyBg === 'rgb(247, 243, 235)' &&
+        paper.headerColor === 'rgb(30, 25, 19)' &&
+        near(paper.cardRgba, [253, 251, 247, 255]),
+      `canvas ${paper.canvas}, body ${paper.bodyBg}, header ${paper.headerColor}, card ${paper.cardRgba}`,
+    );
+
+    await chooseTheme('OG Ink');
+    await waitTheme(
+      'og-ink',
+      true,
+      '#17130e',
+      'rgb(23, 19, 14)',
+      'rgb(247, 243, 235)',
+      [42, 35, 25, 128],
+    );
+    const ink = await readTheme();
+    check(
+      'theme: OG Ink keeps .dark and repaints shell + cards',
+      ink.dark === true &&
+        ink.canvas === '#17130e' &&
+        ink.bodyBg === 'rgb(23, 19, 14)' &&
+        ink.headerColor === 'rgb(247, 243, 235)' &&
+        near(ink.cardRgba, [42, 35, 25, 128]),
+      `canvas ${ink.canvas}, body ${ink.bodyBg}, header ${ink.headerColor}, card ${ink.cardRgba}`,
+    );
+
+    // Reload with og-ink persisted: theme-init.js must paint it before React.
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForSelector('button[aria-label="Appearance settings"]', { timeout: 30000 });
+    const boot = await page.evaluate(() => window.__folioThemeBoot);
+    await waitTheme(
+      'og-ink',
+      true,
+      '#17130e',
+      'rgb(23, 19, 14)',
+      'rgb(247, 243, 235)',
+      [42, 35, 25, 128],
+    );
+    const afterReload = await readTheme();
+    check(
+      'theme: pre-paint boot applies stored og-ink before React mounts',
+      boot !== null &&
+        boot.theme === 'og-ink' &&
+        boot.dark === true &&
+        boot.themeColor === '#17130e' &&
+        boot.rootChildren === 0 &&
+        boot.inlineScripts === 0 &&
+        afterReload.theme === 'og-ink',
+      JSON.stringify(boot),
+    );
+
+    await openThemePicker();
+    await chooseTheme('Dark Glass');
+    await waitTheme(
+      'dark-glass',
+      true,
+      '#000000',
+      'rgb(0, 0, 0)',
+      'rgb(255, 255, 255)',
+      [255, 255, 255, 31],
+    );
+    await page.evaluate(() => {
+      document.querySelector('button[aria-label="Close appearance settings"]')?.click();
+    });
+    await waitTotal(
+      page,
+      () => document.querySelector('[aria-label="Theme options"]') === null,
+      'theme: picker closes',
+    );
+    const restored = await readTheme();
+    check(
+      'theme: back to dark-glass matches the baseline exactly',
+      JSON.stringify(restored) === JSON.stringify(baseline),
+      JSON.stringify(restored),
+    );
+
+    const cspViolations = await page.evaluate(() => window.__folioCspViolations ?? []);
+    check(
+      'theme: switching has zero console errors and CSP violations',
+      themeErrors.length === 0 && cspViolations.length === 0,
+      [...themeErrors, ...cspViolations].slice(0, 2).join(' | ') || 'clean',
+    );
+
     await page.close();
   }
 

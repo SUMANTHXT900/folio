@@ -57,6 +57,7 @@ import {
   CONTINUE_STEP_DURATION,
   CONTINUE_STEP_X,
   ErrorBlock,
+  FOCUS_RING,
   ResultMeta,
   continueStaggerDelay,
   formatBytes,
@@ -76,6 +77,7 @@ import {
   studioShareAvailable,
 } from '../services/folio';
 import type { StudioOutput } from '../services/folio';
+import { useTheme } from '../theme';
 
 export interface ContinueCardProps {
   /** Completed engine outputs (page counts + sizes displayed, never computed). */
@@ -213,6 +215,7 @@ export function ContinueCard({
   onBackToEdit,
   durationMs,
 }: ContinueCardProps) {
+  const { theme } = useTheme();
   const [branch, setBranch] = useState<'choose' | 'use' | 'download'>('choose');
   // Multi-output subset: null = all parts; otherwise the picked indices.
   const [picked, setPicked] = useState<number[] | null>(null);
@@ -306,17 +309,25 @@ export function ContinueCard({
   const meta = useMemo(() => summaryLines(outputs, durationMs), [outputs, durationMs]);
   const producer = PRODUCER_NAME[producedBy] ?? producedBy;
 
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
+  const headingTextClass = isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white';
+  const subtitleTextClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60';
+  const mutedTextClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/50';
+  const subHeadingClass = isPaper ? 'text-ink-700' : isInk ? 'text-paper-100' : 'text-white';
+
   if (outputs.length === 0) {
     return (
       <Card className="mt-5">
         <h2
           ref={headingRef}
           tabIndex={-1}
-          className="inline-block font-display text-lg font-semibold tracking-tight text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-1 focus-visible:ring-offset-black"
+          className={`inline-block font-display text-lg font-semibold tracking-tight ${headingTextClass} ${FOCUS_RING}`}
         >
           No output to continue with
         </h2>
-        <p className="mt-1 text-sm text-white/60">
+        <p className={`mt-1 text-sm ${subtitleTextClass}`}>
           The operation finished without producing a file.
         </p>
         <div className="mt-4">
@@ -391,25 +402,65 @@ export function ContinueCard({
     delay: continueRowDelay(index, reduceMotion),
   });
   const rowInitial = reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 };
-  const toggleBase =
-    'inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 min-h-[44px] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-1 focus-visible:ring-offset-black';
-  const toggleActive = 'border border-cyan-300/40 bg-cyan-400/[0.14] text-cyan-100';
-  const toggleIdle =
-    'border border-white/15 bg-white/[0.04] text-white/70 hover:border-white/25 hover:bg-white/[0.08] hover:text-white';
-  // Cyan focus rings for every picker control (same pair as the toggles).
-  const pickerRing =
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-1 focus-visible:ring-offset-black';
+
+  const toggleBase = `inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 min-h-[44px] active:scale-[0.98] ${FOCUS_RING}`;
+  const toggleActive = isPaper
+    ? 'border border-brass-400/50 bg-brass-400/15 text-ink-900'
+    : isInk
+      ? 'border border-brass-400/45 bg-brass-400/15 text-paper-50'
+      : 'border border-cyan-300/40 bg-cyan-400/[0.14] text-cyan-100';
+  const toggleIdle = isPaper
+    ? 'border border-paper-300 bg-paper-50/70 text-ink-700 hover:border-brass-400/40 hover:bg-paper-200 hover:text-ink-900'
+    : isInk
+      ? 'border border-ink-700 bg-ink-800/40 text-paper-100 hover:border-brass-400/40 hover:bg-ink-800 hover:text-paper-50'
+      : 'border border-white/15 bg-white/[0.04] text-white/70 hover:border-white/25 hover:bg-white/[0.08] hover:text-white';
+
+  const allMergeBtnClass = isPaper
+    ? 'border-brass-400/40 bg-brass-400/10 text-ink-900 hover:bg-brass-400/20'
+    : isInk
+      ? 'border-brass-400/35 bg-brass-400/10 text-brass-200 hover:bg-brass-400/20'
+      : 'border-cyan-300/30 bg-cyan-400/[0.08] text-cyan-100 hover:bg-cyan-400/[0.14]';
+
+  const partRowClass = isPaper
+    ? 'border-paper-300/80 bg-paper-50/70 hover:border-paper-400'
+    : isInk
+      ? 'border-ink-700 bg-ink-800/40 hover:border-ink-600'
+      : 'border-white/10 bg-white/[0.04] hover:border-white/20';
+
+  const partSelectedBtnClass = isPaper
+    ? 'bg-ink-900 text-paper-50'
+    : isInk
+      ? 'bg-paper-50 text-ink-900'
+      : 'border border-cyan-300/40 bg-cyan-400/[0.14] text-cyan-100';
+
+  const partIdleBtnClass = isPaper
+    ? 'border border-paper-300 text-ink-700 hover:border-brass-400/40 hover:bg-brass-400/[0.08]'
+    : isInk
+      ? 'border border-ink-700 text-paper-100 hover:border-brass-400/40 hover:bg-ink-800'
+      : 'border border-white/15 text-white/70 hover:border-cyan-300/40 hover:bg-white/[0.06] hover:text-white';
+
+  const targetBtnClass = isPaper
+    ? 'border-paper-300 bg-paper-50/70 hover:border-brass-400/40 hover:bg-brass-400/[0.07] disabled:hover:border-paper-300 disabled:hover:bg-paper-50/70'
+    : isInk
+      ? 'border-ink-700 bg-ink-800/40 hover:border-brass-400/40 hover:bg-ink-800 disabled:hover:border-ink-700 disabled:hover:bg-ink-800/40'
+      : 'border-white/12 bg-white/[0.03] hover:border-cyan-300/40 hover:bg-white/[0.07] disabled:hover:border-white/12 disabled:hover:bg-white/[0.03]';
+
+  const dividerClass = isPaper
+    ? 'border-paper-200/70'
+    : isInk
+      ? 'border-ink-700/60'
+      : 'border-white/10';
 
   return (
     <Card className="mt-5">
       <h2
         ref={headingRef}
         tabIndex={-1}
-        className="inline-block font-display text-lg font-semibold tracking-tight text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-1 focus-visible:ring-offset-black"
+        className={`inline-block font-display text-lg font-semibold tracking-tight ${headingTextClass} ${FOCUS_RING}`}
       >
         Done — what&apos;s next?
       </h2>
-      <p className="mt-1 min-w-0 truncate text-sm text-white/60" title={sourceName}>
+      <p className={`mt-1 min-w-0 truncate text-sm ${subtitleTextClass}`} title={sourceName}>
         {producer} from {sourceName} — use it in another tool or download it.
       </p>
       <ResultMeta lines={meta} />
@@ -480,13 +531,15 @@ export function ContinueCard({
           >
             {isMulti && (
               <div className="mt-4">
-                <h3 className="text-sm font-semibold text-white">Which files continue?</h3>
+                <h3 className={`text-sm font-semibold ${subHeadingClass}`}>
+                  Which files continue?
+                </h3>
                 <button
                   type="button"
                   aria-pressed={subset.length === outputs.length}
                   disabled={adopting !== null}
                   onClick={() => setPicked(null)}
-                  className={`mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-cyan-300/30 bg-cyan-400/[0.08] px-4 py-2.5 text-sm font-medium text-cyan-100 transition-colors hover:bg-cyan-400/[0.14] disabled:opacity-40 ${pickerRing}`}
+                  className={`mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-40 ${allMergeBtnClass} ${FOCUS_RING}`}
                 >
                   Continue with all {outputs.length} as merge inputs
                 </button>
@@ -499,13 +552,15 @@ export function ContinueCard({
                         initial={rowInitial}
                         animate={{ opacity: 1, y: 0 }}
                         transition={rowTransition(i)}
-                        className="flex min-w-0 flex-col items-stretch gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 transition-colors hover:border-white/20 sm:flex-row sm:flex-wrap sm:items-center"
+                        className={`flex min-w-0 flex-col items-stretch gap-2 rounded-xl border px-3 py-2.5 transition-colors sm:flex-row sm:flex-wrap sm:items-center ${partRowClass}`}
                       >
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium text-white">
+                          <span
+                            className={`block truncate text-sm font-medium ${headingTextClass}`}
+                          >
                             {partLabel(out, i)}
                           </span>
-                          <span className="block text-xs tabular-nums text-white/50">
+                          <span className={`block text-xs tabular-nums ${mutedTextClass}`}>
                             {out.pageCount !== null && out.pageCount !== undefined
                               ? `${out.pageCount} pages · `
                               : ''}
@@ -518,10 +573,8 @@ export function ContinueCard({
                           aria-label={`Continue with this part (${partLabel(out, i)})`}
                           disabled={adopting !== null}
                           onClick={() => setPicked([i])}
-                          className={`inline-flex min-h-[44px] w-full shrink-0 items-center justify-center rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors disabled:opacity-40 sm:w-auto ${pickerRing} ${
-                            selected
-                              ? 'border border-cyan-300/40 bg-cyan-400/[0.14] text-cyan-100'
-                              : 'border border-white/15 text-white/70 hover:border-cyan-300/40 hover:bg-white/[0.06] hover:text-white'
+                          className={`inline-flex min-h-[44px] w-full shrink-0 items-center justify-center rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors disabled:opacity-40 sm:w-auto ${FOCUS_RING} ${
+                            selected ? partSelectedBtnClass : partIdleBtnClass
                           }`}
                         >
                           Continue with this part
@@ -533,11 +586,11 @@ export function ContinueCard({
               </div>
             )}
 
-            <h3 className="mt-4 text-sm font-semibold text-white">
+            <h3 className={`mt-4 text-sm font-semibold ${subHeadingClass}`}>
               Pick a tool{isMulti ? ` for ${subsetLabel}` : ''}
             </h3>
             {mergeOnly && (
-              <p className="mt-1 text-xs leading-relaxed text-white/50">
+              <p className={`mt-1 text-xs leading-relaxed ${mutedTextClass}`}>
                 Multiple files can continue into Merge only — pick a single part above for the other
                 tools.
               </p>
@@ -558,13 +611,13 @@ export function ContinueCard({
                       disabled={disabled}
                       aria-label={targetAriaLabel(target.name)}
                       onClick={() => void handlePick(target.id)}
-                      className={`flex min-h-[44px] w-full flex-col items-start gap-0.5 rounded-xl border border-white/12 bg-white/[0.03] px-4 py-2.5 text-left transition-colors hover:border-cyan-300/40 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-white/12 disabled:hover:bg-white/[0.03] ${pickerRing}`}
+                      className={`flex min-h-[44px] w-full flex-col items-start gap-0.5 rounded-xl border px-4 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${targetBtnClass} ${FOCUS_RING}`}
                     >
-                      <span className="text-sm font-semibold text-white">
+                      <span className={`text-sm font-semibold ${headingTextClass}`}>
                         {target.name}
                         {busy ? '…' : ''}
                       </span>
-                      <span className="text-xs text-white/50">
+                      <span className={`text-xs ${mutedTextClass}`}>
                         {busy ? `Preparing${subsetDetail}…` : target.tagline}
                       </span>
                     </button>
@@ -578,7 +631,7 @@ export function ContinueCard({
                 text-xs lines at 360px), so the async adopting announcement
                 never shifts layout. Single live region (polite); adopt
                 failures use ErrorBlock's alert role. */}
-            <p aria-live="polite" className="mt-2 min-h-[32px] text-xs text-white/50">
+            <p aria-live="polite" className={`mt-2 min-h-[32px] text-xs ${mutedTextClass}`}>
               {status}
             </p>
             {adoptError !== null && <ErrorBlock error={adoptError} />}
@@ -604,7 +657,9 @@ export function ContinueCard({
         )}
       </AnimatePresence>
 
-      <div className="mt-4 flex flex-col gap-2 border-t border-white/10 pt-4 sm:flex-row sm:flex-wrap">
+      <div
+        className={`mt-4 flex flex-col gap-2 border-t pt-4 sm:flex-row sm:flex-wrap ${dividerClass}`}
+      >
         <Button variant="ghost" onClick={onBackToEdit} className="min-h-[44px] w-full sm:w-auto">
           Back to edit
         </Button>

@@ -24,6 +24,7 @@ import {
 } from '../services/folio';
 import { usePendingTransfer } from './usePendingTransfer';
 import { cancelledError, useCancelOnUnmount } from './studioJob';
+import { useTheme } from '../theme';
 
 const ICON = (
   <svg
@@ -76,7 +77,7 @@ function TurnIcon({ dir }: { dir: 'left' | 'right' }) {
   );
 }
 
-/** Toolbar/action button, 44px target, cyan on hover. */
+/** Toolbar/action button, 44px target, accent on hover. */
 const ActionChip = memo(function ActionChip({
   children,
   onClick,
@@ -92,6 +93,22 @@ const ActionChip = memo(function ActionChip({
   title?: string;
   className?: string;
 }) {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
+  const toneClass = accent
+    ? isPaper
+      ? 'border border-brass-500/45 bg-brass-400/15 text-ink-900 hover:border-brass-500/70 hover:bg-brass-400/25'
+      : isInk
+        ? 'border border-brass-400/45 bg-brass-400/15 text-brass-200 hover:border-brass-400/70 hover:bg-brass-400/25'
+        : 'border border-cyan-300/40 bg-cyan-400/15 text-cyan-100 hover:border-cyan-300/60 hover:bg-cyan-400/25'
+    : isPaper
+      ? 'border border-paper-300 bg-paper-50 text-ink-700 hover:border-brass-400/50 hover:bg-paper-200 hover:text-ink-900'
+      : isInk
+        ? 'border border-ink-700 bg-ink-800/60 text-paper-100 hover:border-brass-400/50 hover:bg-ink-800 hover:text-paper-50'
+        : 'border border-white/10 bg-white/[0.05] text-white/70 hover:border-white/20 hover:bg-white/10 hover:text-white';
+
   return (
     <m.button
       type="button"
@@ -103,9 +120,7 @@ const ActionChip = memo(function ActionChip({
       transition={{ type: 'spring', stiffness: 400, damping: 28 }}
       className={
         'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-2.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-35 sm:px-3.5 ' +
-        (accent
-          ? 'border border-cyan-300/40 bg-cyan-400/15 text-cyan-100 hover:border-cyan-300/60 hover:bg-cyan-400/25'
-          : 'border border-white/10 bg-white/[0.05] text-white/70 hover:border-white/20 hover:bg-white/10 hover:text-white') +
+        toneClass +
         (className ? ` ${className}` : '')
       }
     >
@@ -127,6 +142,44 @@ const RotateTile = memo(function RotateTile({
   disabled: boolean;
   onSpin: (idx: number, dir: 1 | -1) => void;
 }) {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
+  const cardClass = isPaper
+    ? 'border-paper-300 bg-paper-50 hover:border-brass-400/50 hover:bg-paper-50 shadow-soft'
+    : isInk
+      ? 'border-ink-700 bg-ink-800/60 hover:border-brass-400/50 hover:bg-ink-800'
+      : 'border-white/10 bg-white/[0.05] hover:border-cyan-300/40 hover:bg-white/[0.08]';
+  const frameClass = isPaper
+    ? 'border-paper-300 bg-white'
+    : isInk
+      ? 'border-ink-700 bg-ink-900'
+      : 'border-white/10 bg-white/[0.03]';
+  const loadingClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/55';
+  const angleBadgeClass = isPaper
+    ? 'border-brass-500/40 bg-ink-900/90 text-brass-200'
+    : isInk
+      ? 'border-brass-400/40 bg-ink-950/90 text-brass-200'
+      : 'border-cyan-300/40 bg-zinc-950/85 text-cyan-100';
+  const spinBtnClass = isPaper
+    ? 'border-paper-300 bg-paper-100 text-ink-600 hover:border-brass-400/50 hover:bg-paper-200 hover:text-brass-600'
+    : isInk
+      ? 'border-ink-700 bg-ink-900/60 text-ink-300 hover:border-brass-400/50 hover:bg-ink-700 hover:text-brass-300'
+      : 'border-white/10 bg-white/[0.04] text-white/55 hover:border-cyan-300/40 hover:bg-white/10 hover:text-cyan-200';
+  const pageNumClass =
+    angle !== 0
+      ? isPaper
+        ? 'font-semibold text-brass-600'
+        : isInk
+          ? 'font-semibold text-brass-300'
+          : 'text-cyan-200'
+      : isPaper
+        ? 'text-ink-500'
+        : isInk
+          ? 'text-ink-300'
+          : 'text-white/55';
+
   // Letterboxed preview: the frame stays axis-aligned and swaps aspect for
   // quarter-turns (3:4 <-> 4:3) while the image rotates inside with
   // object-contain — a 90° preview letterboxes instead of clipping or
@@ -139,11 +192,11 @@ const RotateTile = memo(function RotateTile({
       aria-label={`Page ${idx + 1}${angle !== 0 ? `, rotated ${angle} degrees clockwise` : ''}`}
       whileHover={{ y: -4 }}
       transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-      className="group flex h-full flex-col justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.05] p-2 transition-colors hover:border-cyan-300/40 hover:bg-white/[0.08] sm:p-2.5"
+      className={`group flex h-full flex-col justify-between gap-2 rounded-2xl border p-2 transition-colors sm:p-2.5 ${cardClass}`}
     >
       <div className="flex flex-1 items-center justify-center">
         <div
-          className={`relative flex w-full items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-white/[0.03] ${
+          className={`relative flex w-full items-center justify-center overflow-hidden rounded-xl border ${frameClass} ${
             sideways ? 'aspect-[4/3]' : 'aspect-[3/4]'
           }`}
         >
@@ -158,7 +211,9 @@ const RotateTile = memo(function RotateTile({
               className="max-h-full max-w-full object-contain"
             />
           ) : (
-            <span className="absolute inset-0 flex items-center justify-center text-xs text-white/55 animate-pulse">
+            <span
+              className={`absolute inset-0 flex items-center justify-center text-xs animate-pulse ${loadingClass}`}
+            >
               …
             </span>
           )}
@@ -168,7 +223,7 @@ const RotateTile = memo(function RotateTile({
               initial={{ opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-              className="absolute right-1.5 top-1.5 rounded-full border border-cyan-300/40 bg-zinc-950/85 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-cyan-100"
+              className={`absolute right-1.5 top-1.5 rounded-full border px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${angleBadgeClass}`}
             >
               {angle}°
             </m.span>
@@ -182,17 +237,12 @@ const RotateTile = memo(function RotateTile({
           whileHover={disabled ? undefined : { scale: 1.06, rotate: -8 }}
           whileTap={disabled ? undefined : { scale: 0.92, rotate: -24 }}
           transition={{ type: 'spring', stiffness: 400, damping: 24 }}
-          className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border border-white/10 bg-white/[0.04] flex items-center justify-center text-white/55 transition-colors hover:border-cyan-300/40 hover:bg-white/10 hover:text-cyan-200 disabled:pointer-events-none disabled:opacity-30"
+          className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border flex items-center justify-center transition-colors disabled:pointer-events-none disabled:opacity-30 ${spinBtnClass}`}
           aria-label={`Rotate left (page ${idx + 1})`}
         >
           <TurnIcon dir="left" />
         </m.button>
-        <span
-          className={
-            'w-6 text-center font-mono text-xs tabular-nums ' +
-            (angle !== 0 ? 'text-cyan-200' : 'text-white/55')
-          }
-        >
+        <span className={`w-6 text-center font-mono text-xs tabular-nums ${pageNumClass}`}>
           {idx + 1}
         </span>
         <m.button
@@ -201,7 +251,7 @@ const RotateTile = memo(function RotateTile({
           whileHover={disabled ? undefined : { scale: 1.06, rotate: 8 }}
           whileTap={disabled ? undefined : { scale: 0.92, rotate: 24 }}
           transition={{ type: 'spring', stiffness: 400, damping: 24 }}
-          className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border border-white/10 bg-white/[0.04] flex items-center justify-center text-white/55 transition-colors hover:border-cyan-300/40 hover:bg-white/10 hover:text-cyan-200 disabled:pointer-events-none disabled:opacity-30"
+          className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border flex items-center justify-center transition-colors disabled:pointer-events-none disabled:opacity-30 ${spinBtnClass}`}
           aria-label={`Rotate right (page ${idx + 1})`}
         >
           <TurnIcon dir="right" />
@@ -212,6 +262,10 @@ const RotateTile = memo(function RotateTile({
 });
 
 export default function RotateTool() {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
   const { files, addFiles, remove, setFiles, opening, error: filesError } = usePdfFiles();
   const file = files[0] ?? null;
   const { thumbs, load, fillAll, loading, progress, requestPages } = usePageThumbs();
@@ -437,6 +491,40 @@ export default function RotateTool() {
   // Cancel the running job when the user navigates away
   useCancelOnUnmount(jobRef);
 
+  const openingClass = isPaper
+    ? 'border-paper-300/70 bg-paper-50/80 text-ink-500'
+    : isInk
+      ? 'border-ink-700 bg-ink-800/60 text-ink-300'
+      : 'border-white/10 bg-white/[0.05] text-white/60';
+  const continuedClass = isPaper
+    ? 'border-brass-500/25 bg-brass-400/[0.07] text-brass-600'
+    : isInk
+      ? 'border-brass-400/25 bg-brass-400/[0.07] text-brass-300'
+      : 'border-cyan-300/20 bg-cyan-400/[0.07] text-cyan-100/80';
+  const toolbarClass = isPaper
+    ? 'border-paper-300/70 bg-paper-50/80 shadow-soft backdrop-blur'
+    : isInk
+      ? 'border-ink-700 bg-ink-800/60 shadow-soft backdrop-blur'
+      : 'border-white/10 bg-white/[0.05] backdrop-blur-xl';
+  const mutedClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/55';
+  const loadingClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60';
+  const queuedPillClass = isPaper
+    ? 'border-brass-500/25 bg-brass-400/[0.1] text-brass-600'
+    : isInk
+      ? 'border-brass-400/30 bg-brass-400/[0.12] text-brass-300'
+      : 'border-cyan-300/25 bg-cyan-400/[0.08] text-cyan-100/85';
+  const queuedDotClass = isPaper ? 'bg-brass-500' : isInk ? 'bg-brass-300' : 'bg-cyan-300';
+  const showMoreClass = isPaper
+    ? 'border-paper-300 bg-paper-50/60 text-ink-500 hover:border-brass-400 hover:text-brass-600'
+    : isInk
+      ? 'border-ink-700 bg-ink-900/50 text-ink-300 hover:border-brass-400 hover:text-brass-300'
+      : 'border-white/15 bg-white/[0.03] text-white/55 hover:border-cyan-300/40 hover:text-cyan-200';
+  const textActionClass = isPaper
+    ? 'text-ink-500 hover:text-ink-900'
+    : isInk
+      ? 'text-ink-300 hover:text-paper-100'
+      : 'text-white/55 hover:text-white';
+
   return (
     <div>
       <ToolHeading
@@ -446,10 +534,7 @@ export default function RotateTool() {
       />
 
       {opening && (
-        <p
-          role="status"
-          className="mb-4 rounded-xl border border-white/10 bg-white/[0.05] px-4 py-3 text-sm text-white/60"
-        >
+        <p role="status" className={`mb-4 rounded-xl border px-4 py-3 text-sm ${openingClass}`}>
           Opening PDF…
         </p>
       )}
@@ -465,7 +550,7 @@ export default function RotateTool() {
       ) : (
         <>
           {continuedFrom && (
-            <p className="mb-4 rounded-xl border border-cyan-300/20 bg-cyan-400/[0.07] px-4 py-2.5 text-xs text-cyan-100/80">
+            <p className={`mb-4 rounded-xl border px-4 py-2.5 text-xs ${continuedClass}`}>
               Continued from{' '}
               {continuedFrom.producedBy.charAt(0).toUpperCase() + continuedFrom.producedBy.slice(1)}{' '}
               — {continuedFrom.sourceName} is loaded below by reference (not re-uploaded).
@@ -486,8 +571,12 @@ export default function RotateTool() {
               }}
             />
           </div>
-          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.05] p-1.5 backdrop-blur-xl sm:gap-2.5 sm:p-2">
-            <span className="hidden shrink-0 px-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-white/55 sm:inline">
+          <div
+            className={`mb-4 flex flex-wrap items-center gap-2 rounded-2xl border p-1.5 sm:gap-2.5 sm:p-2 ${toolbarClass}`}
+          >
+            <span
+              className={`hidden shrink-0 px-1 text-[11px] font-semibold uppercase tracking-[0.08em] sm:inline ${mutedClass}`}
+            >
               All pages
             </span>
             <div className="flex w-full items-center gap-1.5 sm:ml-auto sm:w-auto sm:gap-2">
@@ -523,15 +612,16 @@ export default function RotateTool() {
               initial={{ opacity: 0, y: -4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={ENTER_SPRING}
-              className="mb-3 inline-flex items-center gap-2 rounded-full border border-cyan-300/25 bg-cyan-400/[0.08] px-3 py-1.5 text-xs text-cyan-100/85"
+              className={`mb-3 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs ${queuedPillClass}`}
             >
-              <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-cyan-300" />+{allRot * 90}°
-              queued for every page. Apply all to preview it, or download straight away.
+              <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${queuedDotClass}`} />+
+              {allRot * 90}° queued for every page. Apply all to preview it, or download straight
+              away.
             </m.p>
           )}
 
           {loading && (
-            <div className="flex items-center gap-2 text-sm text-white/60">
+            <div className={`flex items-center gap-2 text-sm ${loadingClass}`}>
               <Spinner /> Rendering previews…
             </div>
           )}
@@ -578,7 +668,7 @@ export default function RotateTool() {
                       setShowAll(true);
                       if (thumbs.length <= 400) void fillAll();
                     }}
-                    className="group relative flex aspect-[3/4] flex-col items-center justify-center gap-1 overflow-hidden rounded-2xl border border-dashed border-white/15 bg-white/[0.03] text-sm text-white/55 transition-colors hover:border-cyan-300/40 hover:text-cyan-200"
+                    className={`group relative flex aspect-[3/4] flex-col items-center justify-center gap-1 overflow-hidden rounded-2xl border border-dashed text-sm transition-colors ${showMoreClass}`}
                   >
                     {/* sheen sweep on hover — same language as every drop surface */}
                     <span
@@ -599,14 +689,14 @@ export default function RotateTool() {
                 )}
               </div>
               {thumbs.length > 30 && !showAll && (
-                <p className="mt-3 text-xs text-white/55">
+                <p className={`mt-3 text-xs ${mutedClass}`}>
                   Showing {PAGE_LIMIT} of {thumbs.length} pages — click “Show all” for the rest.
                 </p>
               )}
               {showAll && thumbs.length > 30 && (
                 <button
                   onClick={() => setShowAll(false)}
-                  className="mt-3 min-h-[44px] px-3 inline-flex items-center rounded-lg text-xs text-white/55 transition-colors hover:text-white"
+                  className={`mt-3 min-h-[44px] px-3 inline-flex items-center rounded-lg text-xs transition-colors ${textActionClass}`}
                 >
                   Show less
                 </button>
@@ -625,14 +715,14 @@ export default function RotateTool() {
             ) : (
               <button
                 onClick={resetAll}
-                className="ml-1 min-h-[44px] px-2 inline-flex items-center rounded-lg text-sm text-white/55 transition-colors hover:text-white"
+                className={`ml-1 min-h-[44px] px-2 inline-flex items-center rounded-lg text-sm transition-colors ${textActionClass}`}
               >
                 Reset
               </button>
             )}
           </div>
           {!working && !hasRotation && thumbs.length > 0 && (
-            <p className="mt-2 text-xs text-white/55">
+            <p className={`mt-2 text-xs ${mutedClass}`}>
               No rotation selected — spin a page or use All ±90° to enable the download.
             </p>
           )}

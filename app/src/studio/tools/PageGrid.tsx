@@ -13,6 +13,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Reorder, useDragControls, type DragControls } from 'framer-motion';
 import { PreviewDialog, formatBytes } from '../components/ui';
+import { useTheme } from '../theme';
 import type { ImagePage } from './imagePages';
 
 interface PageGridProps {
@@ -24,8 +25,14 @@ interface PageGridProps {
 }
 
 /* Always 44px minimum touch targets across mobile and desktop (WCAG 2.5.5). */
-const controlBtn =
-  'flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-white/60 transition-colors hover:bg-white/10 hover:text-cyan-200 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-white/60';
+function useControlBtn(): string {
+  const { theme } = useTheme();
+  if (theme === 'og-paper')
+    return 'flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-ink-500 transition-colors hover:bg-paper-200 hover:text-brass-600 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-ink-500';
+  if (theme === 'og-ink')
+    return 'flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-ink-300 transition-colors hover:bg-ink-800 hover:text-brass-300 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-ink-300';
+  return 'flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-white/60 transition-colors hover:bg-white/10 hover:text-cyan-200 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-white/60';
+}
 
 const GripIcon = (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -125,13 +132,21 @@ function usePreviewSrc(
 }
 
 function PageThumb({ page, position }: { page: ImagePage; position: number }) {
+  const { theme } = useTheme();
   const { src, failed, onError } = usePreviewSrc(page, 'thumb');
 
   if (failed) {
     return (
       <span
         aria-label={`Preview unavailable for ${page.name}`}
-        className="flex h-14 w-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-white/20 bg-white/[0.04] text-white/55"
+        className={
+          'flex h-14 w-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed ' +
+          (theme === 'og-paper'
+            ? 'border-paper-400 bg-paper-100 text-ink-400'
+            : theme === 'og-ink'
+              ? 'border-ink-600 bg-ink-900 text-ink-300'
+              : 'border-white/20 bg-white/[0.04] text-white/55')
+        }
       >
         <svg
           width="14"
@@ -153,7 +168,16 @@ function PageThumb({ page, position }: { page: ImagePage; position: number }) {
   }
 
   return (
-    <span className="relative block h-14 w-11 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-black/40 transition-transform duration-300 group-hover:scale-[1.04]">
+    <span
+      className={
+        'relative block h-14 w-11 shrink-0 overflow-hidden rounded-lg border transition-transform duration-300 group-hover:scale-[1.04] ' +
+        (theme === 'og-paper'
+          ? 'border-paper-300 bg-paper-200'
+          : theme === 'og-ink'
+            ? 'border-ink-700 bg-black/40'
+            : 'border-white/15 bg-black/40')
+      }
+    >
       <img
         src={src}
         alt={`Page ${position + 1} preview: ${page.name}`}
@@ -188,18 +212,43 @@ const PageRow = memo(function PageRow({
   onPreview: (id: string) => void;
   dragControls: DragControls;
 }) {
+  const { theme } = useTheme();
+  const controlBtn = useControlBtn();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
   return (
-    <div className="group flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-white/10 bg-white/[0.05] px-2 py-2 transition-colors hover:border-white/20 hover:bg-white/[0.07] sm:flex-nowrap sm:gap-x-2.5 sm:px-2.5">
+    <div
+      className={
+        'group flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border px-2 py-2 transition-colors sm:flex-nowrap sm:gap-x-2.5 sm:px-2.5 ' +
+        (isPaper
+          ? 'border-paper-300 bg-paper-50 hover:border-paper-400 hover:bg-paper-100'
+          : isInk
+            ? 'border-ink-700 bg-ink-900/60 hover:border-ink-600 hover:bg-ink-800'
+            : 'border-white/10 bg-white/[0.05] hover:border-white/20 hover:bg-white/[0.07]')
+      }
+    >
       {/* Drag handle — the ONLY touch point that starts a drag. The rest
           of the row keeps the page's vertical scroll (pan-y). */}
       <span
         onPointerDown={(e) => dragControls.start(e)}
-        className="flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-white/60 transition-colors hover:text-cyan-200 active:cursor-grabbing"
+        className={
+          'flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 cursor-grab touch-none items-center justify-center rounded-lg transition-colors active:cursor-grabbing ' +
+          (isPaper
+            ? 'text-ink-500 hover:text-brass-600'
+            : isInk
+              ? 'text-ink-300 hover:text-brass-300'
+              : 'text-white/60 hover:text-cyan-200')
+        }
         aria-label={`Drag ${page.name} to reorder`}
       >
         {GripIcon}
       </span>
-      <span className="w-5 shrink-0 text-center font-mono text-[11px] tabular-nums text-white/50">
+      <span
+        className={
+          'w-5 shrink-0 text-center font-mono text-[11px] tabular-nums ' +
+          (isPaper ? 'text-ink-400' : isInk ? 'text-ink-300' : 'text-white/50')
+        }
+      >
         {position + 1}
       </span>
       <button
@@ -211,25 +260,47 @@ const PageRow = memo(function PageRow({
         <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
           <span className="min-w-0 flex-1">
             <span
-              className="block truncate text-[13px] font-medium text-white/90"
+              className={
+                'block truncate text-[13px] font-medium ' +
+                (isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white/90')
+              }
               title={`${page.name} · ${formatBytes(page.size)}`}
             >
               {page.name}
             </span>
-            <span className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-white/55">
+            <span
+              className={
+                'mt-0.5 flex items-center gap-1.5 truncate text-[11px] ' +
+                (isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/55')
+              }
+            >
               <span className="truncate">
                 {formatBytes(page.size)}
                 {page.source === 'camera' ? ' · camera' : ' · file'}
               </span>
               {page.rotationDeg !== 0 && (
-                <span className="shrink-0 rounded-full border border-cyan-300/30 bg-cyan-400/10 px-1.5 py-px text-[10px] font-medium text-cyan-200">
+                <span
+                  className={
+                    'shrink-0 rounded-full border px-1.5 py-px text-[10px] font-medium ' +
+                    (isPaper
+                      ? 'border-brass-500/30 bg-brass-400/[0.12] text-ink-900'
+                      : isInk
+                        ? 'border-brass-400/30 bg-brass-400/10 text-brass-300'
+                        : 'border-cyan-300/30 bg-cyan-400/10 text-cyan-200')
+                  }
+                >
                   {page.rotationDeg}°
                 </span>
               )}
             </span>
           </span>
           {page.width > 0 && page.height > 0 && (
-            <span className="hidden shrink-0 font-mono text-[11px] text-white/55 sm:block">
+            <span
+              className={
+                'hidden shrink-0 font-mono text-[11px] sm:block ' +
+                (isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/55')
+              }
+            >
               {page.width} × {page.height}
             </span>
           )}
@@ -256,7 +327,13 @@ const PageRow = memo(function PageRow({
             <ArrowIcon dir="down" />
           </button>
         </div>
-        <span aria-hidden className="mx-0.5 h-5 w-px bg-white/10 sm:hidden" />
+        <span
+          aria-hidden
+          className={
+            'mx-0.5 h-5 w-px sm:hidden ' +
+            (isPaper ? 'bg-paper-300' : isInk ? 'bg-ink-700' : 'bg-white/10')
+          }
+        />
         <button
           onClick={() => onRotate(page.id)}
           className={controlBtn}
@@ -279,7 +356,12 @@ const PageRow = memo(function PageRow({
         </button>
         <button
           onClick={() => onRemove(page.id)}
-          className={controlBtn + ' hover:!bg-red-500/15 hover:!text-red-300'}
+          className={
+            controlBtn +
+            (isPaper
+              ? ' hover:!bg-red-600/10 hover:!text-red-800'
+              : ' hover:!bg-red-500/15 hover:!text-red-300')
+          }
           aria-label={`Remove ${page.name}`}
           title="Remove page"
         >
@@ -370,6 +452,7 @@ const DragRow = memo(function DragRow({
 });
 
 export function PageGrid({ pages, onMove, onReorder, onRemove, onRotate }: PageGridProps) {
+  const { theme } = useTheme();
   const ids = useMemo(() => pages.map((p) => p.id), [pages]);
   // Viewer keyed by page id, not index: reorder/remove while the modal
   // is open keeps showing the same page instead of sliding to a neighbor.
@@ -412,13 +495,29 @@ export function PageGrid({ pages, onMove, onReorder, onRemove, onRotate }: PageG
           title={
             <>
               Page {viewerIndex + 1}
-              <span className="ml-2 text-xs font-normal text-white/65">{viewing.name}</span>
+              <span
+                className={
+                  'ml-2 text-xs font-normal ' +
+                  (theme === 'og-paper'
+                    ? 'text-ink-400'
+                    : theme === 'og-ink'
+                      ? 'text-ink-300'
+                      : 'text-white/65')
+                }
+              >
+                {viewing.name}
+              </span>
             </>
           }
           ariaLabel={`Preview page ${viewerIndex + 1}: ${viewing.name}`}
           onClose={() => setViewerId(null)}
         >
-          <div className="flex h-[calc(92dvh-7rem)] min-h-0 items-center justify-center overflow-hidden rounded-xl bg-black/30 p-1">
+          <div
+            className={
+              'flex h-[calc(92dvh-7rem)] min-h-0 items-center justify-center overflow-hidden rounded-xl p-1 ' +
+              (theme === 'og-paper' ? 'bg-paper-200/60' : 'bg-black/30')
+            }
+          >
             <PreviewFull page={viewing} position={viewerIndex} />
           </div>
         </PreviewDialog>
@@ -433,12 +532,33 @@ export function PageGrid({ pages, onMove, onReorder, onRemove, onRotate }: PageG
  *  height × aspect) and the rotated visual therefore fills — never clips —
  *  the viewer area. Unknown dims fall back to plain contain sizing. */
 function PreviewFull({ page, position }: { page: ImagePage; position: number }) {
+  const { theme } = useTheme();
   const { src, failed, onError } = usePreviewSrc(page, 'full');
   if (failed) {
     return (
-      <div className="flex h-64 w-full flex-col items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] text-center text-white/70">
+      <div
+        className={
+          'flex h-64 w-full flex-col items-center justify-center gap-2 rounded-xl border text-center ' +
+          (theme === 'og-paper'
+            ? 'border-paper-300 bg-paper-100 text-ink-700'
+            : theme === 'og-ink'
+              ? 'border-ink-700 bg-ink-900 text-ink-300'
+              : 'border-white/10 bg-white/[0.04] text-white/70')
+        }
+      >
         <span className="font-display text-base">Preview unavailable</span>
-        <span className="max-w-xs truncate px-4 text-xs text-white/55">{page.name}</span>
+        <span
+          className={
+            'max-w-xs truncate px-4 text-xs ' +
+            (theme === 'og-paper'
+              ? 'text-ink-400'
+              : theme === 'og-ink'
+                ? 'text-ink-300'
+                : 'text-white/55')
+          }
+        >
+          {page.name}
+        </span>
       </div>
     );
   }

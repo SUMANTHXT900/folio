@@ -70,17 +70,27 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('single dark identity', () => {
-  it('locks the dark class on and offers no theme toggle', () => {
+describe('theme identity (3-theme switcher)', () => {
+  it('defaults to dark-glass with the dark class on and offers Appearance settings', () => {
     render(<StudioApp />);
+    expect(document.documentElement.dataset.theme).toBe('dark-glass');
     expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(screen.getByRole('button', { name: /appearance settings/i })).not.toBeNull();
     expect(screen.queryByRole('button', { name: /switch to .* theme/i })).toBeNull();
   });
 
-  it('drops any legacy stored theme preference', () => {
+  it('applies the persisted folio.theme instead of dropping it', () => {
+    localStorage.setItem('folio.theme', 'og-paper');
+    render(<StudioApp />);
+    expect(document.documentElement.dataset.theme).toBe('og-paper');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(localStorage.getItem('folio.theme')).toBe('og-paper');
+  });
+
+  it('ignores the legacy hyphenated folio-theme key', () => {
     localStorage.setItem('folio-theme', 'light');
     render(<StudioApp />);
-    expect(localStorage.getItem('folio-theme')).toBeNull();
+    expect(document.documentElement.dataset.theme).toBe('dark-glass');
   });
 });
 

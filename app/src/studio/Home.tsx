@@ -2,6 +2,7 @@ import { m, useMotionValue, useSpring } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import InstallBanner from './InstallBanner';
 import { TOOL_LIST, type ToolId } from './StudioApp';
+import { useTheme } from './theme';
 import { getMostUsedId, recordToolOpen } from './toolUsage';
 
 const ICONS: Record<string, React.ReactNode> = {
@@ -182,6 +183,10 @@ function ToolCard({
   const ry = useMotionValue(0);
   const srx = useSpring(rx, { stiffness: 300, damping: 25 });
   const sry = useSpring(ry, { stiffness: 300, damping: 25 });
+  const { theme } = useTheme();
+  const sheen =
+    'pointer-events-none absolute inset-0 -translate-x-[150%] -skew-x-[18deg] bg-gradient-to-r from-transparent to-transparent opacity-0 group-hover:opacity-100 group-hover:translate-x-[150%] transition-all duration-700 ease-out ' +
+    (theme === 'dark-glass' ? 'via-white/10' : 'via-brass-400/10');
   return (
     <m.a
       ref={ref}
@@ -208,21 +213,19 @@ function ToolCard({
         ry.set(0);
       }}
       style={{ rotateX: srx, rotateY: sry, transformPerspective: 900 }}
-      className={
-        cardClass + ' hover:border-cyan-300/40 hover:shadow-[0_8px_40px_rgba(0,207,255,0.15)]'
-      }
+      className={cardClass}
     >
       {/* sheen sweep — transform-only, fades with the hover */}
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-0 -translate-x-[150%] -skew-x-[18deg] bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 group-hover:opacity-100 group-hover:translate-x-[150%] transition-all duration-700 ease-out"
-      />
+      <span aria-hidden className={sheen} />
       {body}
     </m.a>
   );
 }
 
 export default function Home() {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
   // Usage-based ordering with one editorial rule: the most-opened tool
   // leads; Images always sits second unless usage promoted it to first.
   // Zero usage still has a hero — Merge, the documented default (D23) — so
@@ -299,10 +302,20 @@ export default function Home() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ type: 'spring', stiffness: 320, damping: 34 }}
         >
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-white leading-[1.05] text-balance">
+          <h1
+            className={
+              'font-display text-3xl sm:text-4xl font-semibold tracking-tight leading-[1.05] text-balance ' +
+              (isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white')
+            }
+          >
             PDF tools that stay on your device
           </h1>
-          <p className="mt-2.5 text-[15px] text-white/70 leading-relaxed max-w-xl text-pretty">
+          <p
+            className={
+              'mt-2.5 text-[15px] leading-relaxed max-w-xl text-pretty ' +
+              (isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/70')
+            }
+          >
             Your documents never leave your device; only the app shell, update check, and cookieless
             visit counting use the network.
           </p>
@@ -326,34 +339,88 @@ export default function Home() {
           const disabled = DISABLED_IDS.has(tool.id);
           const shortcut = shortcutFor(tool.id);
           const cardClass =
-            'group relative overflow-hidden rounded-3xl border border-white/20 bg-white/[0.12] backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.36)] transition-colors flex flex-col justify-between h-full w-full min-h-[150px] p-4 sm:p-6 ' +
+            'group relative overflow-hidden rounded-3xl border transition-colors flex flex-col justify-between h-full w-full min-h-[150px] p-4 sm:p-6 ' +
+            (isPaper
+              ? 'border-paper-300 bg-paper-50 shadow-soft'
+              : isInk
+                ? 'border-ink-700 bg-ink-800/50 shadow-soft'
+                : 'border-white/20 bg-white/[0.12] backdrop-blur-2xl shadow-[0_8px_32px_rgba(0,0,0,0.36)]') +
             (disabled ? 'cursor-not-allowed ' : '') +
-            (flashId === tool.id ? 'border-cyan-300/60 ' : '');
+            (flashId === tool.id
+              ? isPaper || isInk
+                ? 'border-brass-400/60 '
+                : 'border-cyan-300/60 '
+              : '');
+          const hoverClass = isPaper
+            ? 'hover:border-brass-400/60 hover:shadow-[0_8px_40px_rgba(201,122,31,0.15)]'
+            : isInk
+              ? 'hover:border-brass-400/40 hover:shadow-[0_8px_40px_rgba(0,0,0,0.45)]'
+              : 'hover:border-cyan-300/40 hover:shadow-[0_8px_40px_rgba(0,207,255,0.15)]';
+          const fullCardClass = cardClass + ' ' + hoverClass;
+          const iconBoxClass =
+            'rounded-2xl flex items-center justify-center border w-11 h-11 transition-transform duration-300 ' +
+            (disabled
+              ? isPaper
+                ? 'text-ink-400 bg-paper-100 border-paper-300'
+                : isInk
+                  ? 'text-ink-300 bg-ink-900 border-ink-700'
+                  : 'text-white/60 bg-white/[0.04] border-white/10 backdrop-blur-md'
+              : isPaper
+                ? 'text-ink-900 bg-ink-900/[0.04] border-paper-300 group-hover:scale-110 group-hover:-rotate-6'
+                : isInk
+                  ? 'text-paper-100 bg-paper-100/[0.06] border-ink-600 group-hover:scale-110 group-hover:-rotate-6'
+                  : 'text-white bg-white/[0.08] border-white/15 backdrop-blur-md group-hover:scale-110 group-hover:-rotate-6');
+          const badgeClass =
+            'hidden sm:inline-flex rounded-md border px-1.5 py-0.5 font-mono text-[11px] ' +
+            (isPaper
+              ? 'border-paper-300 bg-paper-100 text-ink-500'
+              : isInk
+                ? 'border-ink-600 bg-ink-900 text-ink-300'
+                : 'border-white/15 bg-white/[0.07] text-white/65');
+          const heroBadgeClass =
+            'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] shadow-sm ' +
+            (isPaper
+              ? 'bg-brass-400/[0.12] border-brass-500/30 text-ink-900'
+              : isInk
+                ? 'bg-brass-400/[0.12] border-brass-400/30 text-brass-300'
+                : 'bg-cyan-400/15 border-cyan-300/30 text-cyan-200');
+          const soonBadgeClass =
+            'inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] ' +
+            (isPaper
+              ? 'bg-paper-100 border-paper-300 text-ink-500'
+              : isInk
+                ? 'bg-ink-900 border-ink-600 text-ink-300'
+                : 'bg-white/10 border-white/15 text-white/75');
+          const titleClass =
+            'font-display font-semibold tracking-tight text-xl ' +
+            (disabled
+              ? isPaper
+                ? 'text-ink-400'
+                : isInk
+                  ? 'text-ink-300'
+                  : 'text-white/80'
+              : isPaper
+                ? 'text-ink-900'
+                : isInk
+                  ? 'text-paper-100'
+                  : 'text-white');
+          const descClass =
+            'text-sm mt-1.5 leading-relaxed max-w-xs text-pretty ' +
+            (isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/65');
           const cardBody = (
             <>
               <div className="relative flex items-start justify-between gap-3">
-                <m.div
-                  variants={iconV}
-                  className={
-                    'rounded-2xl flex items-center justify-center border w-11 h-11 transition-transform duration-300 ' +
-                    (disabled
-                      ? 'text-white/60 bg-white/[0.04] border-white/10 backdrop-blur-md'
-                      : 'text-white bg-white/[0.08] border-white/15 backdrop-blur-md group-hover:scale-110 group-hover:-rotate-6')
-                  }
-                >
+                <m.div variants={iconV} className={iconBoxClass}>
                   {Comp}
                 </m.div>
                 <div className="flex items-center gap-1.5">
                   {shortcut !== null && !disabled ? (
-                    <span
-                      aria-hidden
-                      className="hidden sm:inline-flex rounded-md border border-white/15 bg-white/[0.07] px-1.5 py-0.5 font-mono text-[11px] text-white/65"
-                    >
+                    <span aria-hidden className={badgeClass}>
                       {shortcut}
                     </span>
                   ) : null}
                   {isHero ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-cyan-400/15 border border-cyan-300/30 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-cyan-200 shadow-sm">
+                    <span className={heroBadgeClass}>
                       <svg
                         width="10"
                         height="10"
@@ -366,29 +433,14 @@ export default function Home() {
                       Most used
                     </span>
                   ) : disabled ? (
-                    <span className="inline-flex items-center rounded-full bg-white/10 border border-white/15 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-white/75">
-                      Soon
-                    </span>
+                    <span className={soonBadgeClass}>Soon</span>
                   ) : null}
                 </div>
               </div>
 
               <div className="relative mt-auto pt-8">
-                <h2
-                  className={
-                    'font-display font-semibold tracking-tight text-xl ' +
-                    (disabled ? 'text-white/80' : 'text-white')
-                  }
-                >
-                  {tool.name}
-                </h2>
-                <p
-                  id={`tool-desc-${tool.id}`}
-                  className={
-                    'text-sm mt-1.5 leading-relaxed max-w-xs text-pretty ' +
-                    (disabled ? 'text-white/65' : 'text-white/65')
-                  }
-                >
+                <h2 className={titleClass}>{tool.name}</h2>
+                <p id={`tool-desc-${tool.id}`} className={descClass}>
                   {DESCRIPTIONS[tool.id] ?? tool.tagline}
                 </p>
               </div>
@@ -416,7 +468,7 @@ export default function Home() {
             <li key={tool.id} className={isHero ? 'col-span-2' : ''}>
               <ToolCard
                 tool={tool}
-                cardClass={cardClass}
+                cardClass={fullCardClass}
                 flashActive={flashId === tool.id}
                 shortcut={shortcut}
                 body={cardBody}

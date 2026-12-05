@@ -2,6 +2,13 @@
 
 Versions and dates below are verified against git history (`git log --format='%h %ad %s'`) and the About-page version tree. Where the About page and git disagree, both are noted honestly. The v1.2.x-v1.6.0 commits share one squash date (2026-08-23); that is how the history is recorded, not an error.
 
+## v1.13.0 — 3-theme switcher: Dark Glass, OG Paper & OG Ink (`dev`, 2026-12-05)
+
+- **Theme switcher (commit `4096358`, D66):** `44×44px` Settings gear beside About in the header plus a matching Appearance picker on About; three one-tap themes on one React codebase — Dark Glass (default, pixel-identical v1.12.14), classic OG Paper (light), classic OG Ink (dark) with verbatim `729994b` palette/typography/grain. Semantic `--folio-*` token layer; scanner viewfinder and WYSIWYG review mat stay dark in all themes with brass-only accents.
+- **Boot & sync:** CSP-safe external `public/theme-init.js` pre-paint boot (zero inline scripts, precached offline, 967 B); cross-tab zero-write DOM sync with stale-event guard; WCAG AA contrast hardening (Gate 1 + Gate 2 refinements); deterministic theme-switch + reload-persistence coverage in `smoke.e2e.mjs` (17/17) and full E2E green.
+- Version bump: `app/package.json` + `app/package-lock.json` `1.12.14` → `1.13.0`, README badge aligned, and `RELEASE_NOTES`/`DEV_NOTES`/`DECISIONS.md` (D66) reconciled.
+- Verification: `check-release-guards` PASS v1.13.0; Prettier/TypeScript/ESLint clean; Vitest `62` files / `799` tests; `vite build` `40` precache entries (`7771.39 KiB`); `smoke.e2e.mjs` `17/17`; `studio.e2e.mjs` `103/103` on local preview (`http://127.0.0.1:5199`).
+
 ## v1.12.14 - Waves 1–3: scanner streamlining, performance/a11y polish & PWA/CI hardening (`dev`, 2026-12-03)
 
 - **Wave 1 (D63):** Streamlined `ScanicCapture` viewfinder & options-gated More sheet, shared Fit/A4 WYSIWYG page review (`scanPageLayout.ts`), single-pass page prep between preview & PDF export, unclipped crop handles, edge-padded loupe, and explicit invalid-page handling.

@@ -187,3 +187,7 @@ Each lesson states the observation, why it matters, and the resulting rule. All 
 - A full-screen `object-cover` camera can look zoomed even at the hardware minimum. Matching its crop in the saved image compounds the problem by destroying real image pixels. Preview content geometry and captured dimensions need explicit tests at mismatched sensor/viewport ratios.
 - `applyConstraints` replaces the previous constraint set; independent torch/exposure/zoom actions must preserve existing constraints and serialize per track. Check settings readback where available; a resolved advanced constraint does not guarantee it was applied.
 - A zoom range is not proof of optical magnification or access to every physical lens. List all exposed IDs without grouping by label/groupId, and provide an honest native-camera alternative rather than invented camera entries.
+
+## Theme E2E: wait for React repaint, normalize computed colors (2026-12-05)
+
+- Assert theme changes in browser E2E only after waiting for the React repaint plus the 300ms header transition, and compare computed colors through a 1x1 canvas readback — Tailwind v4 serializes `color-mix` output as `oklab(...)`, so raw `getComputedStyle` strings never equal the token hex. Evidence: `app/e2e/smoke.e2e.mjs` theme section; `app/src/studio/theme.test.ts`.

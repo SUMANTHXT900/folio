@@ -53,6 +53,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import type { ScanicCorners } from './scan/index';
 import { scanPageLayout, type ScanPageSize } from './scan/scanPageLayout';
+import { useTheme } from '../theme';
 
 export interface ScanicReviewProps {
   preparedPage?: { url: string; width: number; height: number; dpi?: number };
@@ -268,6 +269,8 @@ export default function ScanicReview({
   verdict,
   onNextPage,
 }: ScanicReviewProps) {
+  const { theme } = useTheme();
+  const isOg = theme !== 'dark-glass';
   const [adjusting, setAdjusting] = useState(false);
   const [draft, setDraft] = useState<ScanicCorners | null>(null);
   const [frameBox, setFrameBox] = useState<{ w: number; h: number } | null>(null);
@@ -826,12 +829,34 @@ export default function ScanicReview({
     }
   }, [photoUrl, loupeHandle, loupePX, loupePY, safeW, safeH, contentRect?.width]);
 
+  // WYSIWYG safety: review mat stays dark in all 3 themes; only interactive
+  // accents, handles, and primary actions switch cyan -> brass in OG themes.
+  const pageSizeBtnClass = isOg
+    ? 'min-h-11 rounded-lg border border-white/20 px-4 aria-pressed:border-brass-400 aria-pressed:text-brass-300'
+    : 'min-h-11 rounded-lg border border-white/20 px-4 aria-pressed:border-cyan-300 aria-pressed:text-cyan-200';
+  const handleFocusRingClass = isOg
+    ? 'focus-visible:ring-brass-400/60'
+    : 'focus-visible:ring-cyan-300/60';
+  const handleRingClass = isOg ? 'border-brass-400/80' : 'border-cyan-300/60';
+  const handleDotClass = isOg ? 'bg-brass-400' : 'bg-cyan-300';
+  const loupeBorderClass = isOg ? 'border-brass-400/70' : 'border-cyan-300/60';
+  const loupeCrosshairClass = isOg ? 'bg-brass-400/90' : 'bg-cyan-300/90';
+  const loupeCenterClass = isOg ? 'bg-brass-400' : 'bg-cyan-300';
+  const primaryApplyClass = isOg
+    ? 'bg-brass-400 px-5 py-2.5 text-sm font-semibold text-ink-950 transition-colors hover:bg-brass-300'
+    : 'bg-cyan-300 px-5 py-2.5 text-sm font-semibold text-ink-950 transition-colors hover:bg-cyan-200';
+  const actionBtnHoverClass = isOg
+    ? 'hover:border-brass-400/50 hover:bg-white/10'
+    : 'hover:border-cyan-300/40 hover:bg-white/10';
+  const actionIconHoverClass = isOg ? 'group-hover:text-brass-300' : 'group-hover:text-cyan-200';
+
   // Single scroller: the parent review queue (`[data-scan-queue]`) owns the
   // only scroll container — this card never nests its own (no max-h, no
   // overflow, no padding of its own; the queue's padding + safe-area apply).
   return (
     <div
-      className="space-y-3"
+      className="space-y-3 text-white"
+      style={{ colorScheme: 'dark' }}
       onKeyDown={(event) => {
         if (adjusting && event.key === 'Escape') {
           event.preventDefault();
@@ -867,7 +892,7 @@ export default function ScanicReview({
               type="button"
               aria-pressed={size === pageSize}
               onClick={() => onPageSizeChange(size)}
-              className="min-h-11 rounded-lg border border-white/20 px-4 aria-pressed:border-cyan-300 aria-pressed:text-cyan-200"
+              className={pageSizeBtnClass}
             >
               {size === 'fit' ? 'Fit image' : 'A4'}
             </button>
@@ -944,7 +969,7 @@ export default function ScanicReview({
                       data-crop-handle={key}
                       aria-label={`${CORNER_LABEL[corner]}, ${pctX} percent across, ${pctY} percent down. Use arrow keys to move.`}
                       style={handlePosStyle(point.x, point.y)}
-                      className="absolute inline-flex h-11 w-11 min-h-[44px] min-w-[44px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-transparent text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
+                      className={`absolute inline-flex h-11 w-11 min-h-[44px] min-w-[44px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-transparent text-white focus:outline-none focus-visible:ring-2 ${handleFocusRingClass}`}
                       onPointerDown={(e) => downOnHandle(e, key)}
                       onPointerMove={moveHandle}
                       onPointerUp={endHandle}
@@ -978,12 +1003,12 @@ export default function ScanicReview({
                     >
                       <span
                         aria-hidden
-                        className="inline-flex items-center justify-center rounded-full border border-solid border-cyan-300/60 bg-white/[0.06] shadow-soft"
+                        className={`inline-flex items-center justify-center rounded-full border border-solid bg-white/[0.06] shadow-soft ${handleRingClass}`}
                         style={{ width: handleVisual, height: handleVisual }}
                       >
                         <span
                           aria-hidden
-                          className="rounded-full bg-cyan-300"
+                          className={`rounded-full ${handleDotClass}`}
                           style={{ width: handleDot, height: handleDot }}
                         />
                       </span>
@@ -1002,7 +1027,7 @@ export default function ScanicReview({
                       data-crop-handle-mid={edge}
                       aria-label={`${MID_LABEL[edge]}, ${pctX} percent across, ${pctY} percent down. Use arrow keys to move.`}
                       style={handlePosStyle(mid.x, mid.y)}
-                      className="absolute inline-flex h-11 w-11 min-h-[44px] min-w-[44px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md bg-transparent text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
+                      className={`absolute inline-flex h-11 w-11 min-h-[44px] min-w-[44px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-md bg-transparent text-white focus:outline-none focus-visible:ring-2 ${handleFocusRingClass}`}
                       onPointerDown={(e) => downOnHandle(e, edge)}
                       onPointerMove={moveHandle}
                       onPointerUp={endHandle}
@@ -1036,12 +1061,12 @@ export default function ScanicReview({
                     >
                       <span
                         aria-hidden
-                        className="inline-flex items-center justify-center rounded-full border border-solid border-cyan-300/60 bg-white/[0.06] shadow-soft"
+                        className={`inline-flex items-center justify-center rounded-full border border-solid bg-white/[0.06] shadow-soft ${handleRingClass}`}
                         style={{ width: handleVisual, height: handleVisual }}
                       >
                         <span
                           aria-hidden
-                          className="rounded-full bg-cyan-300"
+                          className={`rounded-full ${handleDotClass}`}
                           style={{ width: handleDot, height: handleDot }}
                         />
                       </span>
@@ -1054,7 +1079,7 @@ export default function ScanicReview({
               <div
                 data-loupe
                 aria-hidden="true"
-                className="pointer-events-none absolute z-10 overflow-hidden rounded-full border-2 border-cyan-300/60 bg-ink-950 shadow-soft"
+                className={`pointer-events-none absolute z-10 overflow-hidden rounded-full border-2 bg-ink-950 shadow-soft ${loupeBorderClass}`}
                 style={{
                   left: loupeBox.left,
                   top: loupeBox.top,
@@ -1069,9 +1094,15 @@ export default function ScanicReview({
                   className="block h-full w-full rounded-full"
                 />
                 <div data-loupe-crosshair className="pointer-events-none absolute inset-0">
-                  <div className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-cyan-300/90" />
-                  <div className="absolute left-0 top-1/2 h-px w-full -translate-y-1/2 bg-cyan-300/90" />
-                  <div className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-300" />
+                  <div
+                    className={`absolute left-1/2 top-0 h-full w-px -translate-x-1/2 ${loupeCrosshairClass}`}
+                  />
+                  <div
+                    className={`absolute left-0 top-1/2 h-px w-full -translate-y-1/2 ${loupeCrosshairClass}`}
+                  />
+                  <div
+                    className={`absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${loupeCenterClass}`}
+                  />
                 </div>
               </div>
             )}
@@ -1191,7 +1222,7 @@ export default function ScanicReview({
             type="button"
             onClick={applyDraft}
             disabled={degenerateDims}
-            className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-cyan-300 px-5 py-2.5 text-sm font-semibold text-ink-950 transition-colors hover:bg-cyan-200 disabled:opacity-40"
+            className={`inline-flex min-h-[44px] w-full items-center justify-center rounded-xl disabled:opacity-40 ${primaryApplyClass}`}
           >
             Apply
           </button>
@@ -1202,7 +1233,7 @@ export default function ScanicReview({
               type="button"
               onClick={applyDraft}
               disabled={degenerateDims}
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl bg-cyan-300 px-5 py-2.5 text-sm font-semibold text-ink-950 transition-colors hover:bg-cyan-200 disabled:opacity-40"
+              className={`inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl disabled:opacity-40 ${primaryApplyClass}`}
             >
               Apply
             </button>
@@ -1250,7 +1281,7 @@ export default function ScanicReview({
               aria-label="Adjust corners"
               disabled={verdictDisabled || degenerateDims}
               onClick={enterAdjust}
-              className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white transition-colors hover:border-cyan-300/40 hover:bg-white/10 disabled:opacity-40"
+              className={`inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white transition-colors disabled:opacity-40 ${actionBtnHoverClass}`}
             >
               <svg
                 viewBox="0 0 24 24"
@@ -1260,7 +1291,7 @@ export default function ScanicReview({
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 aria-hidden="true"
-                className="h-5 w-5 transition-colors group-hover:text-cyan-200"
+                className={`h-5 w-5 transition-colors ${actionIconHoverClass}`}
               >
                 <path d="M6 2v14a2 2 0 0 0 2 2h14" />
                 <path d="M2 6h14a2 2 0 0 1 2 2v14" />
@@ -1278,7 +1309,7 @@ export default function ScanicReview({
               onClick={() => {
                 if (corners !== null) setDraft(cloneCorners(corners));
               }}
-              className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white transition-colors hover:border-cyan-300/40 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+              className={`inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${actionBtnHoverClass}`}
             >
               <svg
                 viewBox="0 0 24 24"
@@ -1288,7 +1319,7 @@ export default function ScanicReview({
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 aria-hidden="true"
-                className="h-5 w-5 transition-colors group-hover:text-cyan-200"
+                className={`h-5 w-5 transition-colors ${actionIconHoverClass}`}
               >
                 <path d="M3 12a9 9 0 1 0 2.64-6.36" />
                 <path d="M3 3v6h6" />
@@ -1302,7 +1333,7 @@ export default function ScanicReview({
             data-redetect
             disabled={redetecting || adjusting}
             onClick={redetect}
-            className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white transition-colors hover:border-cyan-300/40 hover:bg-white/10 disabled:cursor-wait disabled:opacity-40"
+            className={`inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white transition-colors disabled:cursor-wait disabled:opacity-40 ${actionBtnHoverClass}`}
           >
             <svg
               viewBox="0 0 24 24"
@@ -1312,7 +1343,7 @@ export default function ScanicReview({
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden="true"
-              className="h-5 w-5 transition-colors group-hover:text-cyan-200"
+              className={`h-5 w-5 transition-colors ${actionIconHoverClass}`}
             >
               <path d="M21 12a9 9 0 1 1-2.64-6.36" />
               <path d="M21 3v6h-6" />
@@ -1324,7 +1355,7 @@ export default function ScanicReview({
             aria-label={verdict === 'original' ? 'Use auto-crop' : 'Use original'}
             disabled={verdictDisabled || adjusting}
             onClick={chooseOriginal}
-            className="inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white transition-colors hover:border-cyan-300/40 hover:bg-white/10 disabled:opacity-40"
+            className={`inline-flex h-11 min-h-[44px] w-full min-w-[44px] group items-center justify-center rounded-xl border border-white/15 text-white transition-colors disabled:opacity-40 ${actionBtnHoverClass}`}
           >
             <svg
               viewBox="0 0 24 24"
@@ -1334,7 +1365,7 @@ export default function ScanicReview({
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden="true"
-              className="h-5 w-5 transition-colors group-hover:text-cyan-200"
+              className={`h-5 w-5 transition-colors ${actionIconHoverClass}`}
             >
               <rect x="3" y="3" width="18" height="18" rx="2" />
               <circle cx="9" cy="9" r="2" />

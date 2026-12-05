@@ -151,6 +151,7 @@ import {
   clampCameraValue,
   type CameraRange,
 } from './scan/cameraControls';
+import { useTheme } from '../theme';
 
 /** Self-hosted (same-origin) ML detector assets — ML is the default (re-exported policy value; kept here for test compat). */
 export const SCANIC_ML_ASSET_BASE_URL = POLICY_ML_ASSET_BASE_URL;
@@ -854,6 +855,8 @@ interface FinderChromeProps {
  * in the sheet while the finder stays clean).
  */
 function FinderChrome({ onExit, sheetOpen, onToggleSheet, sheet }: FinderChromeProps) {
+  const { theme } = useTheme();
+  const isOg = theme !== 'dark-glass';
   const chromeButton =
     'pointer-events-auto relative inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border border-white/20 bg-black/80 px-3 text-sm font-medium text-white';
   return (
@@ -909,11 +912,18 @@ function FinderChrome({ onExit, sheetOpen, onToggleSheet, sheet }: FinderChromeP
             role="dialog"
             aria-modal="true"
             aria-label="Camera options"
-            className="pointer-events-auto fixed inset-x-0 bottom-0 mx-auto w-full max-w-md rounded-t-2xl border border-white/15 bg-neutral-950 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+            style={{ colorScheme: 'dark' }}
+            className={`pointer-events-auto fixed inset-x-0 bottom-0 mx-auto w-full max-w-md rounded-t-2xl border border-white/15 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${
+              isOg ? 'bg-ink-950' : 'bg-neutral-950'
+            }`}
           >
             <div className="flex items-center justify-between px-3">
-              <h2 className="font-semibold">Camera options</h2>
-              <button type="button" onClick={onToggleSheet} className="min-h-11 px-3 text-cyan-200">
+              <h2 className="font-semibold text-white">Camera options</h2>
+              <button
+                type="button"
+                onClick={onToggleSheet}
+                className={`min-h-11 px-3 ${isOg ? 'text-brass-300' : 'text-cyan-200'}`}
+              >
                 Done
               </button>
             </div>
@@ -995,6 +1005,8 @@ export default function ScanicCapture({
   pageSize = 'fit',
   onPageSizeChange,
 }: ScanicCaptureProps) {
+  const { theme } = useTheme();
+  const isOg = theme !== 'dark-glass';
   const [entries, setEntries] = useState<QueueEntry[]>([]);
   const [phase, setPhase] = useState<Phase>('camera');
   const [reviewIndex, setReviewIndex] = useState(0);
@@ -2976,7 +2988,10 @@ export default function ScanicCapture({
     [cameras, chooseCamera],
   );
   const cameraSheet = (
-    <div className="flex max-h-[60dvh] flex-col gap-0.5 overflow-y-auto p-1.5">
+    <div
+      className="flex max-h-[60dvh] flex-col gap-0.5 overflow-y-auto p-1.5"
+      style={{ colorScheme: 'dark', scrollbarColor: 'rgba(255, 255, 255, 0.42) transparent' }}
+    >
       {camState === 'live' && torchSupported && (
         <SheetRowButton
           icon="↯"
@@ -3025,11 +3040,20 @@ export default function ScanicCapture({
               const id = e.target.value === '' ? null : e.target.value;
               pickCamera(id);
             }}
-            className="camera-select-compact pointer-events-auto inline-flex max-h-[44px] min-h-[44px] w-full truncate rounded-lg border border-white/10 bg-white/[0.06] px-2 py-1 text-xs text-white transition-colors hover:bg-white/10"
+            style={{ colorScheme: 'dark' }}
+            className={`camera-select-compact pointer-events-auto inline-flex max-h-[44px] min-h-[44px] w-full truncate rounded-lg border border-white/10 px-2 py-1 text-xs text-white transition-colors hover:bg-white/10 ${
+              isOg ? 'bg-ink-900' : 'bg-white/[0.06]'
+            }`}
           >
-            <option value="">Default camera</option>
+            <option value="" className={isOg ? 'bg-ink-950 text-white' : undefined}>
+              Default camera
+            </option>
             {cameras.map((c, i) => (
-              <option key={c.deviceId} value={c.deviceId}>
+              <option
+                key={c.deviceId}
+                value={c.deviceId}
+                className={isOg ? 'bg-ink-950 text-white' : undefined}
+              >
                 {cameraDisplayName(c, i)}
               </option>
             ))}
@@ -3057,7 +3081,9 @@ export default function ScanicCapture({
             onClick={() => setMode('manual')}
             className={`inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full px-5 text-sm font-medium transition-colors ${
               mode === 'manual'
-                ? 'bg-cyan-300 text-ink-950 font-semibold hover:bg-cyan-200'
+                ? isOg
+                  ? 'bg-brass-400 text-ink-950 font-semibold hover:bg-brass-300'
+                  : 'bg-cyan-300 text-ink-950 font-semibold hover:bg-cyan-200'
                 : 'text-white/65 hover:text-white'
             }`}
           >
@@ -3069,7 +3095,9 @@ export default function ScanicCapture({
             onClick={() => setMode('auto')}
             className={`inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full px-5 text-sm font-medium transition-colors ${
               mode === 'auto'
-                ? 'bg-cyan-300 text-ink-950 font-semibold hover:bg-cyan-200'
+                ? isOg
+                  ? 'bg-brass-400 text-ink-950 font-semibold hover:bg-brass-300'
+                  : 'bg-cyan-300 text-ink-950 font-semibold hover:bg-cyan-200'
                 : 'text-white/65 hover:text-white'
             }`}
           >
@@ -3108,8 +3136,22 @@ export default function ScanicCapture({
       aria-label="Scan documents"
       onKeyDown={trapFocus}
       data-detector={DEFAULT_DETECTOR}
-      className="fixed inset-0 z-50 flex max-h-[100dvh] flex-col overflow-hidden bg-black text-white [--finder-clear:5.5rem] sm:[--finder-clear:6rem]"
+      style={{ colorScheme: 'dark' }}
+      className={`fixed inset-0 z-50 flex max-h-[100dvh] flex-col overflow-hidden text-white [--finder-clear:5.5rem] sm:[--finder-clear:6rem] ${
+        isOg ? 'bg-ink-950' : 'bg-black'
+      }`}
     >
+      {isOg && (
+        <style>{`
+          [data-theme] [data-scanner-root] ::-webkit-scrollbar-thumb {
+            background-color: rgba(255, 255, 255, 0.42);
+            border-radius: 9999px;
+          }
+          [data-theme] [data-scanner-root] ::-webkit-scrollbar-track {
+            background: transparent;
+          }
+        `}</style>
+      )}
       {/* Inner aurora: the takeover occludes the app-wide backdrop by design
           (a live camera or bright photo must never fight page content), so it
           carries its own backdrop layer. The fullscreen video covers this when
@@ -3118,14 +3160,17 @@ export default function ScanicCapture({
         <div
           className="absolute inset-0"
           style={{
-            background:
-              'radial-gradient(100% 100% at 0% 0%, rgb(46, 46, 46) 0%, rgb(0, 0, 0) 100%)',
+            background: isOg
+              ? 'radial-gradient(100% 100% at 0% 0%, rgb(42, 35, 25) 0%, rgb(23, 19, 14) 100%)'
+              : 'radial-gradient(100% 100% at 0% 0%, rgb(46, 46, 46) 0%, rgb(0, 0, 0) 100%)',
           }}
         />
         <div
           className="absolute inset-0 opacity-20"
           style={{
-            background: 'linear-gradient(rgb(0, 207, 255) 0%, rgba(0, 207, 255, 0) 100%)',
+            background: isOg
+              ? 'linear-gradient(rgb(217, 144, 45) 0%, rgba(217, 144, 45, 0) 100%)'
+              : 'linear-gradient(rgb(0, 207, 255) 0%, rgba(0, 207, 255, 0) 100%)',
             mask: 'linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgb(0, 0, 0) 20%, rgba(0, 0, 0, 0) 36%, rgb(0, 0, 0) 55%, rgba(0, 0, 0, 0.13) 67%, rgb(0, 0, 0) 78%, rgba(0, 0, 0, 0) 97%)',
             transform: 'skewX(45deg)',
           }}
@@ -3141,8 +3186,9 @@ export default function ScanicCapture({
         <div
           className="absolute inset-0"
           style={{
-            background:
-              'radial-gradient(60% 45% at 20% 0%, rgba(148,163,184,0.2) 0%, transparent 100%)',
+            background: isOg
+              ? 'radial-gradient(60% 45% at 20% 0%, rgba(195,182,158,0.09) 0%, transparent 100%)'
+              : 'radial-gradient(60% 45% at 20% 0%, rgba(148,163,184,0.2) 0%, transparent 100%)',
           }}
         />
       </div>
@@ -3229,7 +3275,9 @@ export default function ScanicCapture({
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-cyan-300 px-5 py-2.5 text-sm font-semibold text-ink-950 transition-colors hover:bg-cyan-200"
+                      className={`inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 py-2.5 text-sm font-semibold text-ink-950 transition-colors ${
+                        isOg ? 'bg-brass-400 hover:bg-brass-300' : 'bg-cyan-300 hover:bg-cyan-200'
+                      }`}
                     >
                       Add image files instead
                     </button>
@@ -3260,9 +3308,14 @@ export default function ScanicCapture({
                     aria-label="Capture page"
                     disabled={capturing || checkingFiles || sheetOpen || confirmAction !== null}
                     onClick={manualCapture}
-                    className="inline-flex size-[72px] items-center justify-center rounded-full border-4 border-cyan-300/70 bg-white/10 transition-transform active:scale-90 disabled:opacity-60"
+                    className={`inline-flex size-[72px] items-center justify-center rounded-full border-4 bg-white/10 transition-transform active:scale-90 disabled:opacity-60 ${
+                      isOg ? 'border-brass-400/75' : 'border-cyan-300/70'
+                    }`}
                   >
-                    <span aria-hidden className="h-12 w-12 rounded-full bg-cyan-300" />
+                    <span
+                      aria-hidden
+                      className={`h-12 w-12 rounded-full ${isOg ? 'bg-brass-400' : 'bg-cyan-300'}`}
+                    />
                   </button>
                 ) : (
                   <span aria-hidden className="h-[72px] w-[72px] shrink-0" />
@@ -3337,6 +3390,7 @@ export default function ScanicCapture({
       {phase === 'review' && current !== null && (
         <div
           data-scan-queue
+          style={{ colorScheme: 'dark', scrollbarColor: 'rgba(255, 255, 255, 0.42) transparent' }}
           className="relative min-h-0 flex-1 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(4rem,calc(env(safe-area-inset-top)_+_3rem))]"
         >
           <div data-review-workspace className="mx-auto w-full max-w-4xl space-y-3">
@@ -3344,11 +3398,15 @@ export default function ScanicCapture({
               <div
                 data-review-preparing
                 role="status"
-                className="sticky top-0 z-10 flex items-center justify-center gap-3 rounded-xl border border-cyan-300/60 bg-zinc-950/85 px-4 py-2.5 text-center"
+                className={`sticky top-0 z-10 flex items-center justify-center gap-3 rounded-xl border px-4 py-2.5 text-center ${
+                  isOg ? 'border-brass-400/60 bg-ink-950/90' : 'border-cyan-300/60 bg-zinc-950/85'
+                }`}
               >
                 <span
                   aria-hidden
-                  className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-cyan-300 motion-reduce:animate-none"
+                  className={`h-2.5 w-2.5 shrink-0 animate-pulse rounded-full motion-reduce:animate-none ${
+                    isOg ? 'bg-brass-400' : 'bg-cyan-300'
+                  }`}
                 />
                 <p className="min-w-0 flex-1 text-sm font-medium text-white">
                   {`Preparing pages… ${preparingDone} of ${preparingTotal}`}
@@ -3442,6 +3500,10 @@ export default function ScanicCapture({
               data-scan-filmstrip
               ref={reviewFilmstripRef}
               aria-label="Scanned pages"
+              style={{
+                colorScheme: 'dark',
+                scrollbarColor: 'rgba(255, 255, 255, 0.42) transparent',
+              }}
               className="flex items-center gap-2 overflow-x-auto py-1"
             >
               {queue.map((entry, i) => (
@@ -3455,7 +3517,11 @@ export default function ScanicCapture({
                   disabled={reviewAdjusting}
                   onClick={() => setReviewIndex(i)}
                   className={`relative h-12 w-11 min-h-[44px] min-w-[44px] shrink-0 overflow-hidden rounded-lg border-2 transition-colors ${
-                    i === safeIndex ? 'border-cyan-300/60' : 'border-white/10'
+                    i === safeIndex
+                      ? isOg
+                        ? 'border-brass-400/80'
+                        : 'border-cyan-300/60'
+                      : 'border-white/10'
                   }`}
                 >
                   {entry.photoUrl ? (
@@ -3520,7 +3586,9 @@ export default function ScanicCapture({
                   reviewAdjusting
                 }
                 onClick={() => void buildPdf()}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-cyan-300 px-5 py-2.5 text-sm font-semibold text-ink-950 transition-colors hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-40"
+                className={`inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 py-2.5 text-sm font-semibold text-ink-950 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                  isOg ? 'bg-brass-400 hover:bg-brass-300' : 'bg-cyan-300 hover:bg-cyan-200'
+                }`}
               >
                 {building
                   ? 'Building PDF…'
@@ -3554,7 +3622,10 @@ export default function ScanicCapture({
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="discard-scans-title"
-            className="rounded-2xl border border-white/15 bg-[#101418]/95 p-6 text-white shadow-[0_8px_40px_rgba(0,0,0,0.6)] backdrop-blur-2xl"
+            style={{ colorScheme: 'dark' }}
+            className={`rounded-2xl border border-white/15 p-6 text-white shadow-[0_8px_40px_rgba(0,0,0,0.6)] backdrop-blur-2xl ${
+              isOg ? 'bg-ink-900/95' : 'bg-[#101418]/95'
+            }`}
           >
             <h2 id="discard-scans-title" className="text-lg font-semibold">
               Discard {entries.length} scanned {entries.length === 1 ? 'page' : 'pages'}?
@@ -3600,7 +3671,9 @@ export default function ScanicCapture({
         >
           <span
             aria-hidden
-            className="h-9 w-9 animate-spin rounded-full border-2 border-cyan-300/60 border-t-transparent motion-reduce:animate-none"
+            className={`h-9 w-9 animate-spin rounded-full border-2 border-t-transparent motion-reduce:animate-none ${
+              isOg ? 'border-brass-400/75' : 'border-cyan-300/60'
+            }`}
           />
           <p className="font-display text-lg font-semibold tracking-tight text-white">
             Building PDF…

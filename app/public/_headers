@@ -28,6 +28,9 @@
 /deploy.json
   Cache-Control: no-cache, no-store, must-revalidate
 
+/theme-init.js
+  Cache-Control: no-cache, no-store, must-revalidate
+
 /
   Cache-Control: no-cache, no-store, must-revalidate
 

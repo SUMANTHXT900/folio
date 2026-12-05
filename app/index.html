@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" class="dark" data-theme="dark-glass">
   <head>
     <meta charset="UTF-8" />
     <!-- CSP meta fallback (report-first safe): mirrors the Content-Security-Policy
@@ -24,6 +24,9 @@
     <!-- iOS installability: Safari ignores the manifest for home-screen
          icons and standalone mode, so these tags carry that weight. -->
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <!-- Zero-flash theme boot: external 'self' file (CSP-safe, no inline JS).
+         Reads localStorage before first paint; defaults to dark-glass. -->
+    <script src="/theme-init.js"></script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />

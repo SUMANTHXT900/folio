@@ -19,16 +19,12 @@ import { useVisibleThumbs } from '../hooks/useVisibleThumbs';
 import { runStudioOperation, type StudioOutput, type StudioJob } from '../services/folio';
 import { usePendingTransfer } from './usePendingTransfer';
 import { cancelledError, useCancelOnUnmount } from './studioJob';
+import { useTheme } from '../theme';
 
 const PAGE_LIMIT = 24;
 
 /** Critically-damped entrance: settles exactly, never bounces (320 / 34). */
 const ENTER_SPRING = { type: 'spring', stiffness: 320, damping: 34 } as const;
-
-/** Tinted dark row surface, shared by the static and the dragging state. */
-const ROW_SURFACE =
-  'group list-none rounded-2xl border border-white/10 bg-white/[0.045] ' +
-  'hover:border-cyan-300/40 hover:bg-white/[0.07] focus-within:border-cyan-300/40';
 
 function Chevron({ up }: { up: boolean }) {
   return (
@@ -67,6 +63,37 @@ const RearrangeRow = memo(function RearrangeRow({
   isLast: boolean;
   dragControls: DragControls;
 }) {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
+  const handleClass = isPaper
+    ? 'text-ink-400 hover:bg-paper-200 hover:text-brass-600'
+    : isInk
+      ? 'text-ink-300 hover:bg-ink-700 hover:text-brass-300'
+      : 'text-white/55 hover:bg-white/10 hover:text-cyan-200';
+  const posClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/50';
+  const thumbImgClass = isPaper
+    ? 'border-paper-300 bg-white shadow-sm'
+    : isInk
+      ? 'border-ink-700 bg-white shadow-sm'
+      : 'border-white/15 bg-white/[0.06] shadow-[0_2px_10px_rgba(0,0,0,0.4)]';
+  const thumbPulseClass = isPaper
+    ? 'border-paper-300 bg-paper-200'
+    : isInk
+      ? 'border-ink-600 bg-ink-700'
+      : 'border-white/10 bg-white/[0.07]';
+  const pageTextClass = isPaper
+    ? 'text-ink-900 group-hover:text-ink-950'
+    : isInk
+      ? 'text-paper-100 group-hover:text-paper-50'
+      : 'text-white/80 group-hover:text-white';
+  const nudgeBtnClass = isPaper
+    ? 'text-ink-500 hover:bg-paper-200 hover:text-brass-600 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-ink-500'
+    : isInk
+      ? 'text-ink-300 hover:bg-ink-700 hover:text-brass-300 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-ink-300'
+      : 'text-white/55 hover:bg-white/10 hover:text-cyan-200 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-white/55';
+
   return (
     <div className="flex min-h-[68px] items-center gap-2 px-2 py-2 sm:gap-3 sm:px-2.5">
       {/* Drag handle — the ONLY touch point that starts a drag. The rest of the
@@ -93,7 +120,7 @@ const RearrangeRow = memo(function RearrangeRow({
         whileHover={{ scale: 1.06 }}
         whileTap={{ scale: 0.94 }}
         transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-        className="flex w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 cursor-grab touch-none items-center justify-center rounded-xl text-white/55 hover:bg-white/10 hover:text-cyan-200 active:cursor-grabbing"
+        className={`flex w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 cursor-grab touch-none items-center justify-center rounded-xl transition-colors active:cursor-grabbing ${handleClass}`}
         aria-label={`Reorder Page ${pageIdx + 1}: arrow keys move, Enter moves later`}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -105,7 +132,7 @@ const RearrangeRow = memo(function RearrangeRow({
           <circle cx="15" cy="18" r="1.6" />
         </svg>
       </m.button>
-      <span className="w-5 shrink-0 text-center font-mono text-[11px] tabular-nums text-white/50">
+      <span className={`w-5 shrink-0 text-center font-mono text-[11px] tabular-nums ${posClass}`}>
         {pos + 1}
       </span>
       <button
@@ -118,12 +145,14 @@ const RearrangeRow = memo(function RearrangeRow({
             alt={`Page ${pageIdx + 1}`}
             loading="lazy"
             decoding="async"
-            className="h-12 w-9 shrink-0 rounded-md border border-white/15 bg-white/[0.06] object-cover shadow-[0_2px_10px_rgba(0,0,0,0.4)] sm:h-16 sm:w-11"
+            className={`h-12 w-9 shrink-0 rounded-md border object-cover sm:h-16 sm:w-11 ${thumbImgClass}`}
           />
         ) : (
-          <div className="h-12 w-9 shrink-0 animate-pulse rounded-md border border-white/10 bg-white/[0.07] sm:h-16 sm:w-11" />
+          <div
+            className={`h-12 w-9 shrink-0 animate-pulse rounded-md border sm:h-16 sm:w-11 ${thumbPulseClass}`}
+          />
         )}
-        <span className="min-w-0 truncate text-sm text-white/80 transition-colors group-hover:text-white">
+        <span className={`min-w-0 truncate text-sm transition-colors ${pageTextClass}`}>
           Page {pageIdx + 1}
         </span>
       </button>
@@ -134,7 +163,7 @@ const RearrangeRow = memo(function RearrangeRow({
           whileHover={isFirst ? undefined : { y: -1 }}
           whileTap={isFirst ? undefined : { scale: 0.985 }}
           transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-          className="px-3 py-1 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-white/55 hover:bg-white/10 hover:text-cyan-200 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-white/55"
+          className={`px-3 py-1 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl transition-colors ${nudgeBtnClass}`}
           aria-label="Move up"
           title={`Move Page ${pageIdx + 1} earlier`}
         >
@@ -146,7 +175,7 @@ const RearrangeRow = memo(function RearrangeRow({
           whileHover={isLast ? undefined : { y: 1 }}
           whileTap={isLast ? undefined : { scale: 0.985 }}
           transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-          className="px-3 py-1 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-white/55 hover:bg-white/10 hover:text-cyan-200 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-white/55"
+          className={`px-3 py-1 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl transition-colors ${nudgeBtnClass}`}
           aria-label="Move down"
           title={`Move Page ${pageIdx + 1} later`}
         >
@@ -185,8 +214,40 @@ const DragRow = memo(function DragRow({
   largeDoc: boolean;
   onDragState: (pageIdx: number | null) => void;
 }) {
+  const { theme } = useTheme();
   const controls = useDragControls();
   const animateEnter = pos < PAGE_LIMIT;
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+  const rowSurfaceClass = isPaper
+    ? 'group list-none rounded-2xl border border-paper-300 bg-paper-50 hover:border-brass-400/50 hover:bg-paper-50 focus-within:border-brass-400/50 shadow-sm'
+    : isInk
+      ? 'group list-none rounded-2xl border border-ink-700 bg-ink-800/70 hover:border-brass-400/50 hover:bg-ink-800 focus-within:border-brass-400/50'
+      : 'group list-none rounded-2xl border border-white/10 bg-white/[0.045] hover:border-cyan-300/40 hover:bg-white/[0.07] focus-within:border-cyan-300/40';
+  const dragStyle = isPaper
+    ? {
+        y: 0,
+        scale: 1.02,
+        borderColor: 'rgba(217, 144, 45, 0.6)',
+        backgroundColor: '#fdfbf7',
+        boxShadow: '0 18px 36px -14px rgba(23, 19, 14, 0.22)',
+      }
+    : isInk
+      ? {
+          y: 0,
+          scale: 1.02,
+          borderColor: 'rgba(238, 193, 118, 0.55)',
+          backgroundColor: '#2a2319',
+          boxShadow: '0 22px 44px -18px rgba(0, 0, 0, 0.75)',
+        }
+      : {
+          y: 0,
+          scale: 1.02,
+          borderColor: 'rgba(103, 232, 249, 0.55)',
+          backgroundColor: 'rgba(255, 255, 255, 0.1)',
+          boxShadow: '0 22px 44px -18px rgba(0, 0, 0, 0.85)',
+        };
+
   return (
     <Reorder.Item
       value={pageIdx}
@@ -195,7 +256,7 @@ const DragRow = memo(function DragRow({
       dragControls={controls}
       dragElastic={0.06}
       className={
-        ROW_SURFACE +
+        rowSurfaceClass +
         (largeDoc ? ' [content-visibility:auto] [contain-intrinsic-size:auto_76px]' : '')
       }
       style={{ touchAction: 'pan-y' }}
@@ -209,15 +270,9 @@ const DragRow = memo(function DragRow({
       // Snap-back after a drop keeps a little weight without oscillating.
       dragTransition={{ bounceStiffness: 520, bounceDamping: 40 }}
       whileHover={{ y: -2 }}
-      // Lifted tile: springy scale, deep shadow, cyan edge — the drag reads as
+      // Lifted tile: springy scale, deep shadow, accent edge — the drag reads as
       // picking the page up, not as a cursor-follow rectangle.
-      whileDrag={{
-        y: 0,
-        scale: 1.02,
-        borderColor: 'rgba(103, 232, 249, 0.55)',
-        backgroundColor: 'rgba(255, 255, 255, 0.1)',
-        boxShadow: '0 22px 44px -18px rgba(0, 0, 0, 0.85)',
-      }}
+      whileDrag={dragStyle}
       onDragStart={() => onDragState(pageIdx)}
       onDragEnd={() => onDragState(null)}
     >
@@ -236,6 +291,10 @@ const DragRow = memo(function DragRow({
 });
 
 export default function RearrangeTool() {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
   const {
     files,
     setFiles,
@@ -426,6 +485,51 @@ export default function RearrangeTool() {
     setResult(null);
   }, []);
 
+  const continuedClass = isPaper
+    ? 'border-brass-500/25 bg-brass-400/[0.07] text-brass-600'
+    : isInk
+      ? 'border-brass-400/25 bg-brass-400/[0.07] text-brass-300'
+      : 'border-cyan-300/20 bg-cyan-400/[0.07] text-cyan-100/80';
+  const panelClass = isPaper
+    ? 'border-paper-300/70 bg-paper-50/80 shadow-soft backdrop-blur'
+    : isInk
+      ? 'border-ink-700 bg-ink-800/60 shadow-soft backdrop-blur'
+      : 'border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.36)] backdrop-blur-xl';
+  const loadingBoxClass = isPaper
+    ? 'border-paper-300/70 bg-paper-50/80 backdrop-blur'
+    : isInk
+      ? 'border-ink-700 bg-ink-800/60 backdrop-blur'
+      : 'border-white/10 bg-white/[0.05] backdrop-blur-xl';
+  const mutedClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60';
+  const mutedAltClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/55';
+  const countPillClass = isPaper
+    ? 'border-paper-300 bg-paper-100 text-ink-500'
+    : isInk
+      ? 'border-ink-700 bg-ink-900 text-ink-300'
+      : 'border-white/10 bg-white/[0.06] text-white/65';
+  const showMoreClass = isPaper
+    ? 'border-paper-300 bg-paper-50/60 text-ink-500 hover:border-brass-400 hover:text-brass-600'
+    : isInk
+      ? 'border-ink-700 bg-ink-900/50 text-ink-300 hover:border-brass-400 hover:text-brass-300'
+      : 'border-white/15 bg-white/[0.03] text-white/55 hover:border-cyan-300/40 hover:text-cyan-200';
+  const showLessClass = isPaper
+    ? 'text-ink-500 hover:text-ink-900'
+    : isInk
+      ? 'text-ink-300 hover:text-paper-100'
+      : 'text-white/55 hover:text-white';
+  const openingClass = isPaper
+    ? 'border-paper-300/70 bg-paper-50/80 text-ink-500'
+    : isInk
+      ? 'border-ink-700 bg-ink-800/60 text-ink-300'
+      : 'border-white/10 bg-white/[0.05] text-white/60';
+  const previewBorderClass = isPaper
+    ? 'border-paper-300'
+    : isInk
+      ? 'border-ink-700'
+      : 'border-white/10';
+  const previewPulseClass = isPaper ? 'bg-paper-200' : isInk ? 'bg-ink-700' : 'bg-white/[0.08]';
+  const previewCaptionClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/65';
+
   return (
     <div className="py-6">
       <ToolHeading
@@ -447,7 +551,7 @@ export default function RearrangeTool() {
       {file && (
         <div className="space-y-4 sm:space-y-5">
           {continuedFrom && (
-            <p className="rounded-xl border border-cyan-300/20 bg-cyan-400/[0.07] px-4 py-2.5 text-xs text-cyan-100/80">
+            <p className={`rounded-xl border px-4 py-2.5 text-xs ${continuedClass}`}>
               Continued from{' '}
               {continuedFrom.producedBy.charAt(0).toUpperCase() + continuedFrom.producedBy.slice(1)}{' '}
               — {continuedFrom.sourceName} is loaded below by reference (not re-uploaded).
@@ -465,8 +569,8 @@ export default function RearrangeTool() {
           />
 
           {loading && (
-            <div className="rounded-2xl border border-white/10 bg-white/[0.05] px-4 py-3 backdrop-blur-xl">
-              <div className="flex items-center gap-2 text-sm text-white/60">
+            <div className={`rounded-2xl border px-4 py-3 ${loadingBoxClass}`}>
+              <div className={`flex items-center gap-2 text-sm ${mutedClass}`}>
                 <Spinner /> Rendering page previews…
               </div>
               {progress && progress.total > 0 && progress.done < progress.total && (
@@ -481,10 +585,12 @@ export default function RearrangeTool() {
           )}
 
           {!loading && order.length > 0 && (
-            <div className="rounded-3xl border border-white/10 bg-white/[0.05] p-2 shadow-[0_8px_32px_rgba(0,0,0,0.36)] backdrop-blur-xl sm:p-3">
+            <div className={`rounded-3xl border p-2 sm:p-3 ${panelClass}`}>
               <div className="mb-2 flex items-center justify-between gap-3 px-1.5 pb-1 sm:px-2">
-                <p className="text-[13px] text-white/60">Drag the handle · arrows nudge</p>
-                <span className="shrink-0 rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 font-mono text-[11px] tabular-nums text-white/65">
+                <p className={`text-[13px] ${mutedClass}`}>Drag the handle · arrows nudge</p>
+                <span
+                  className={`shrink-0 rounded-full border px-2.5 py-1 font-mono text-[11px] tabular-nums ${countPillClass}`}
+                >
                   {order.length} pages
                 </span>
               </div>
@@ -523,7 +629,7 @@ export default function RearrangeTool() {
                     setShowAll(true);
                     if (thumbs.length <= 400) void fillAll();
                   }}
-                  className="mt-3 w-full min-h-[44px] rounded-xl border border-dashed border-white/15 bg-white/[0.03] py-3 text-sm text-white/55 transition-colors hover:border-cyan-300/40 hover:text-cyan-200"
+                  className={`mt-3 w-full min-h-[44px] rounded-xl border border-dashed py-3 text-sm transition-colors ${showMoreClass}`}
                 >
                   {progress && progress.done < progress.total
                     ? `Load & show ${Math.min(hiddenCount, 48)} more of ${hiddenCount} (${progress.done}/${progress.total} ready)`
@@ -535,7 +641,7 @@ export default function RearrangeTool() {
               {hiddenCount === 0 && order.length > 30 && showAll && (
                 <button
                   onClick={() => setShowAll(false)}
-                  className="mt-3 min-h-[44px] px-3 inline-flex items-center rounded-lg text-xs text-white/55 transition-colors hover:text-white"
+                  className={`mt-3 min-h-[44px] px-3 inline-flex items-center rounded-lg text-xs transition-colors ${showLessClass}`}
                 >
                   Show less
                 </button>
@@ -556,7 +662,7 @@ export default function RearrangeTool() {
             </div>
           )}
           {!result && !busy && isIdentity && (
-            <p className="text-xs text-white/55">
+            <p className={`text-xs ${mutedAltClass}`}>
               Pages are in their original order — drag the handle or use the arrows to reorder
               before saving.
             </p>
@@ -580,10 +686,7 @@ export default function RearrangeTool() {
       )}
 
       {opening && (
-        <p
-          role="status"
-          className="mb-4 rounded-xl border border-white/10 bg-white/[0.05] px-4 py-3 text-sm text-white/60"
-        >
+        <p role="status" className={`mb-4 rounded-xl border px-4 py-3 text-sm ${openingClass}`}>
           Opening PDF…
         </p>
       )}
@@ -605,7 +708,7 @@ export default function RearrangeTool() {
                 <img
                   src={hi}
                   alt={`Page ${pageNum} (full resolution)`}
-                  className="w-full rounded-2xl border border-white/10 bg-white object-contain max-h-[78dvh] shadow-2xl"
+                  className={`w-full rounded-2xl border bg-white object-contain max-h-[78dvh] shadow-2xl ${previewBorderClass}`}
                 />
               ) : (
                 <>
@@ -613,11 +716,13 @@ export default function RearrangeTool() {
                     <img
                       src={fallback}
                       alt={`Page ${pageNum}`}
-                      className="w-full rounded-2xl border border-white/10 bg-white object-contain max-h-[78dvh] opacity-80 shadow-2xl"
+                      className={`w-full rounded-2xl border bg-white object-contain max-h-[78dvh] opacity-80 shadow-2xl ${previewBorderClass}`}
                     />
                   )}
-                  {!fallback && <div className="h-64 animate-pulse rounded-2xl bg-white/[0.08]" />}
-                  <p className="mt-2 text-center text-xs text-white/65">
+                  {!fallback && (
+                    <div className={`h-64 animate-pulse rounded-2xl ${previewPulseClass}`} />
+                  )}
+                  <p className={`mt-2 text-center text-xs ${previewCaptionClass}`}>
                     Rendering full-resolution view…
                   </p>
                 </>

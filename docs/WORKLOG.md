@@ -2,6 +2,13 @@
 
 Chronological record of meaningful development events. Each entry records objective, work, findings, decisions, verification, and remaining work - not command-by-command activity. Lesson references in code comments (Lesson 0-14) belong to engine development that predates this log's detail level; they are cited where the code cites them.
 
+## 2026-12-05 - Release prep v1.13.0: 3-theme switcher (D66, `dev`)
+
+- **Objective.** Prepare the `v1.13.0` minor release covering the 3-theme switcher (commit `4096358` + Gate 1/2 refinements) for CI dev deploy: version bump, notes, changelog, decision record, and guard verification, then push `origin/dev`.
+- **Prep.** `app/package.json` + lockfile (top + root) `1.12.14` → `1.13.0`, README badge aligned; `RELEASE_NOTES`/`DEV_NOTES` gain dated `v1.13.0` entries (append-only); `docs/CHANGELOG.md` `## v1.13.0` entry; `docs/DECISIONS.md` D66 (single-codebase token architecture, CSP-safe pre-paint boot, dark-scanner invariant); `docs/STATUS.md` current-dev version + phase updated.
+- **Verification.** Full gate board re-run in the release commit (see STATUS baseline): `check-release-guards` PASS v1.13.0, Prettier/TS/ESLint clean, Vitest green, build green with `theme-init.js` precached under 9 MiB, smoke + studio E2E green.
+- **Remaining.** Push `dev` → `origin/dev` triggers `ci-dev.yml` (dev deploy + alias proof); `main` promotion stays a separate explicit decision.
+
 ## 2026-12-03 - Wave 3: PWA safety, zero warnings, CI/CD hardening & v1.12.14 prep (`dev`)
 
 - **Objective.** Close Wave 3 cleanly on `dev` without promoting `main`: scope fallback cache cleanup, add iOS `pagehide` camera release, enforce zero warnings across Prettier/ESLint/Clippy, eliminate test sleeps, flag unexpected HTTP 4xx/5xx in E2E, harden release guards & workflows, reconcile stale docs, and prep `v1.12.14`.
@@ -993,3 +1000,9 @@ Changed preview cover to contain to show uncropped video; initialization request
 ## 2026-11-12 — Portrait camera UX
 
 Replaced letterboxed preview with a portrait cover surface and matched center-crop capture. Added double-tap refocus and inline sun exposure slider. Focus marker records interaction location, not a verified hardware focus point. Hardware behavior requires physical-device validation.
+
+## 2026-12-05 — 3-theme switcher (dark-glass / OG Paper / OG Ink)
+
+- **Objective.** Restore the `729994b` OG Paper and OG Ink identities 1:1 alongside the current dark-glass default, switchable at runtime with no duplicated tool trees.
+- **Work.** `theme.ts` owns the frozen three-id contract (`folio.theme`), coercion/defaults, private-mode-safe persistence, and one shared external store. `applyThemeToDom` is DOM-only (zero storage writes); the cross-tab `storage` listener validates every event against live storage before replaying, so a stale queued event can never overwrite a newer choice. `public/theme-init.js` — an external script, CSP-safe under `script-src 'self'` with no inline code — paints `data-theme`, `.dark` and `meta[name=theme-color]` pre-paint, and is precached by the service worker; `StudioApp`'s mount/sync effect is DOM-only. Pickers: the 44x44px header Settings gear and the About Appearance cards share the same 3 options and active-ring language. `theme.test.ts` pins the contract including two new regressions: stale-event rejection and strict zero-`setItem` cross-tab application.
+- **Verification.** Prettier clean; `tsc` 0 errors; ESLint 0 errors / 0 warnings; Vitest **62 files / 799 tests**; production build **40 precache entries / 7771.39 KiB** (7,976,777 / 9,437,184 bytes = 84.5% of the 9 MiB budget), `dist/theme-init.js` (967 B) present and precached in `dist/sw.js`; smoke E2E **17/17**; studio E2E **103/103** on one strict-port preview at `127.0.0.1:5199`, then stopped with the port free and no stray process. `engine/` and `wasm/` untouched; no version bump, no CHANGELOG edit, no push/merge.

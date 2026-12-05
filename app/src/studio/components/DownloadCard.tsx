@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from 'react';
 import { m } from 'framer-motion';
 import { sanitizeFileName } from './downloadNaming';
 import { studioShare } from '../services/folio';
+import { useTheme } from '../theme';
 import { DoneBanner, FIELD_INPUT, FOCUS_RING } from './ui';
 
 const CUSTOM_PLACEHOLDER = 'my-document';
@@ -90,6 +91,28 @@ function ModeToggle({
   mode: 'smart' | 'custom';
   onChange: (mode: 'smart' | 'custom') => void;
 }) {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
+  const groupClass = isPaper
+    ? 'gap-1 rounded-xl border border-paper-300 bg-paper-100 p-1'
+    : isInk
+      ? 'gap-1 rounded-xl border border-ink-700 bg-ink-900 p-1'
+      : 'gap-0.5 rounded-xl border border-white/10 bg-black/25 p-0.5';
+
+  const activeClass = isPaper
+    ? 'border border-transparent bg-brass-400 text-ink-900 shadow-sm'
+    : isInk
+      ? 'border border-transparent bg-brass-400 text-ink-950 shadow-sm'
+      : 'border border-cyan-300/25 bg-cyan-300/15 text-cyan-200';
+
+  const idleClass = isPaper
+    ? 'border border-transparent text-ink-500 hover:bg-brass-400/15'
+    : isInk
+      ? 'border border-transparent text-ink-300 hover:bg-brass-400/15'
+      : 'border border-transparent text-white/60 hover:bg-white/[0.06] hover:text-white/85';
+
   const btn = (value: 'smart' | 'custom', label: string) => {
     const active = mode === value;
     return (
@@ -101,31 +124,21 @@ function ModeToggle({
         onClick={() => onChange(value)}
         whileTap={{ scale: 0.95 }}
         transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-        className={
-          `rounded-lg px-3 min-h-[44px] text-xs font-semibold transition-colors ${FOCUS_RING} ` +
-          (active
-            ? 'border border-cyan-300/25 bg-cyan-300/15 text-cyan-200'
-            : 'border border-transparent text-white/60 hover:bg-white/[0.06] hover:text-white/85')
-        }
+        className={`rounded-lg px-3 min-h-[44px] text-xs font-semibold transition-colors ${FOCUS_RING} ${
+          active ? activeClass : idleClass
+        }`}
       >
         {label}
       </m.button>
     );
   };
   return (
-    <div
-      role="group"
-      aria-label="Naming mode"
-      className="inline-flex items-center gap-0.5 rounded-xl border border-white/10 bg-black/25 p-0.5"
-    >
+    <div role="group" aria-label="Naming mode" className={`inline-flex items-center ${groupClass}`}>
       {btn('smart', 'Smart')}
       {btn('custom', 'Custom')}
     </div>
   );
 }
-
-/** Shared tinted dark chrome for the naming panel (single and multi). */
-const PANEL = 'mt-5 rounded-2xl border border-white/12 bg-white/[0.05] p-4 backdrop-blur-xl';
 
 const FIELD = `font-mono ${FIELD_INPUT}`;
 
@@ -144,6 +157,7 @@ export function DownloadCard({
   /** Card heading. */
   title?: string;
 }) {
+  const { theme } = useTheme();
   const [card, setCard] = useState({
     mode: 'smart' as 'smart' | 'custom',
     text: suggestedName,
@@ -167,10 +181,33 @@ export function DownloadCard({
     return <DoneBanner name={finalName} blob={blob} shareable={shareable} url={url} />;
   }
 
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
+  const panelClass = isPaper
+    ? 'mt-5 rounded-xl border border-brass-400/40 bg-brass-400/[0.07] px-4 py-3.5'
+    : isInk
+      ? 'mt-5 rounded-xl border border-brass-400/35 bg-brass-400/[0.07] px-4 py-3.5'
+      : 'mt-5 rounded-2xl border border-white/12 bg-white/[0.05] p-4 backdrop-blur-xl';
+  const titleClass = isPaper ? 'text-ink-700' : isInk ? 'text-paper-100' : 'text-white';
+  const hintClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/50';
+  const savesClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60';
+  const savesNameClass = isPaper ? 'text-ink-700' : isInk ? 'text-paper-100' : 'text-white/70';
+  const primaryBtnClass = isPaper
+    ? 'bg-ink-900 text-paper-50 shadow-sm hover:bg-ink-800'
+    : isInk
+      ? 'bg-paper-50 text-ink-900 shadow-sm hover:bg-paper-200'
+      : 'bg-cyan-300 text-ink-950 shadow-[0_2px_8px_rgba(0,0,0,0.35)] hover:bg-cyan-200 focus-visible:ring-offset-2';
+  const shareBtnClass = isPaper
+    ? 'border-paper-300 text-ink-700 hover:border-brass-400/40 hover:bg-paper-200'
+    : isInk
+      ? 'border-ink-700 text-paper-100 hover:border-brass-400/40 hover:bg-ink-800'
+      : 'border-white/15 text-white/75 hover:border-cyan-300/40 hover:bg-white/[0.06] hover:text-white';
+
   return (
-    <div className={PANEL}>
+    <div className={panelClass}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-white">{title}</p>
+        <p className={`text-sm font-semibold ${titleClass}`}>{title}</p>
         <ModeToggle
           mode={card.mode}
           onChange={(next) => {
@@ -182,7 +219,7 @@ export function DownloadCard({
           }}
         />
       </div>
-      <p className="mt-1.5 text-xs leading-relaxed text-white/50">
+      <p className={`mt-1.5 text-xs leading-relaxed ${hintClass}`}>
         {card.mode === 'smart'
           ? 'Based on your file names — tweak it or switch to Custom.'
           : 'Your own name — “.pdf” is added automatically.'}
@@ -198,8 +235,8 @@ export function DownloadCard({
         spellCheck={false}
         className={`mt-2.5 ${FIELD}`}
       />
-      <p className="mt-1.5 truncate font-mono text-[11px] text-white/60">
-        Saves as: <span className="font-semibold text-white/70">{finalName}</span>
+      <p className={`mt-1.5 truncate font-mono text-[11px] ${savesClass}`}>
+        Saves as: <span className={`font-semibold ${savesNameClass}`}>{finalName}</span>
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {url && (
@@ -208,7 +245,7 @@ export function DownloadCard({
             download={finalName}
             aria-label="Download PDF"
             onClick={() => setCard((prev) => ({ ...prev, downloaded: true }))}
-            className={`inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-4 py-2.5 text-sm font-semibold text-ink-950 shadow-[0_2px_8px_rgba(0,0,0,0.35)] hover:bg-cyan-200 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black ${PRESS}`}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold min-h-[44px] ${FOCUS_RING} ${primaryBtnClass} ${PRESS}`}
           >
             <DownloadIcon />
             Download
@@ -223,7 +260,7 @@ export function DownloadCard({
               const r = await studioShare(blob, finalName);
               if (r === 'shared') setCard((prev) => ({ ...prev, shared: true }));
             }}
-            className={`inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-sm font-medium text-white/75 transition-colors hover:border-cyan-300/40 hover:bg-white/[0.06] hover:text-white min-h-[44px] ${FOCUS_RING}`}
+            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors min-h-[44px] ${shareBtnClass} ${FOCUS_RING}`}
           >
             <ShareIcon />
             {card.shared ? 'Shared' : 'Share…'}
@@ -252,6 +289,7 @@ function PartRow({
   shareable: boolean;
   anchorRef: (el: HTMLAnchorElement | null) => void;
 }) {
+  const { theme } = useTheme();
   const [text, setText] = useState(part.suggestedName);
   // A new completion reuses the stable row (same key) — resync the editable
   // text instead of keeping a stale name (the single-DownloadCard reset
@@ -264,8 +302,24 @@ function PartRow({
     text.trim() === '' ? part.suggestedName : text,
     part.suggestedName,
   );
+
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
+  const rowClass = isPaper
+    ? 'border-paper-300 bg-paper-50 hover:border-paper-400'
+    : isInk
+      ? 'border-ink-700 bg-ink-900/60 hover:border-ink-600'
+      : 'border-white/10 bg-black/20 hover:border-white/20';
+  const saveClass =
+    isPaper || isInk
+      ? 'bg-forest-600 hover:bg-forest-500 text-white'
+      : 'border border-cyan-300/35 bg-cyan-400/[0.08] text-cyan-200 hover:bg-cyan-400/[0.16]';
+  const savesClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60';
+  const savesNameClass = isPaper ? 'text-ink-700' : isInk ? 'text-paper-100' : 'text-white/70';
+
   return (
-    <div className="rounded-xl border border-white/10 bg-black/20 px-3 py-2.5 transition-colors hover:border-white/20">
+    <div className={`rounded-xl border px-3 py-2.5 transition-colors ${rowClass}`}>
       <div className="flex items-center gap-2">
         <input
           type="text"
@@ -284,7 +338,7 @@ function PartRow({
             download={finalName}
             aria-label={`Download part ${index + 1}`}
             data-download-part={index}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-cyan-300/35 bg-cyan-400/[0.08] px-3 py-2 text-[13px] font-semibold text-cyan-200 transition-[transform,background-color] duration-150 hover:bg-cyan-400/[0.16] active:scale-[0.97] min-h-[44px]`}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-[transform,background-color] duration-150 active:scale-[0.97] min-h-[44px] ${FOCUS_RING} ${saveClass}`}
           >
             <DownloadIcon />
             Save
@@ -292,8 +346,8 @@ function PartRow({
         )}
       </div>
       <div className="mt-1 flex items-center justify-between gap-2">
-        <p className="truncate font-mono text-[11px] text-white/60">
-          Saves as: <span className="font-semibold text-white/70">{finalName}</span>
+        <p className={`truncate font-mono text-[11px] ${savesClass}`}>
+          Saves as: <span className={`font-semibold ${savesNameClass}`}>{finalName}</span>
         </p>
         {shareable && <PartShare blob={part.blob} finalName={finalName} index={index} />}
       </div>
@@ -302,7 +356,15 @@ function PartRow({
 }
 
 function PartShare({ blob, finalName, index }: { blob: Blob; finalName: string; index: number }) {
+  const { theme } = useTheme();
   const [shared, setShared] = useState(false);
+  const shareClass =
+    theme === 'og-paper'
+      ? 'text-forest-600 hover:underline'
+      : theme === 'og-ink'
+        ? 'text-forest-300 hover:underline'
+        : 'text-cyan-200/80 hover:text-cyan-100';
+
   return (
     <button
       type="button"
@@ -311,7 +373,7 @@ function PartShare({ blob, finalName, index }: { blob: Blob; finalName: string; 
         const r = await studioShare(blob, finalName);
         if (r === 'shared') setShared(true);
       }}
-      className="inline-flex shrink-0 items-center gap-1 px-1 text-xs font-medium text-cyan-200/80 transition-colors hover:text-cyan-100 min-h-[44px]"
+      className={`inline-flex shrink-0 items-center gap-1 px-1 text-xs font-medium transition-colors min-h-[44px] ${FOCUS_RING} ${shareClass}`}
     >
       {shared ? 'Shared' : 'Share…'}
     </button>
@@ -327,6 +389,7 @@ export function MultiDownloadCard({
   shareable?: boolean;
   title?: string;
 }) {
+  const { theme } = useTheme();
   const anchorsRef = useRef<Array<HTMLAnchorElement | null>>([]);
   // Honest post-click state: an anchor click is fire-and-forget — no browser
   // API reports whether the file actually landed — so this records only that
@@ -357,23 +420,39 @@ export function MultiDownloadCard({
     setStarted(true);
   };
 
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
+  const panelClass = isPaper
+    ? 'mt-5 rounded-xl border border-brass-400/40 bg-brass-400/[0.07] px-4 py-3.5'
+    : isInk
+      ? 'mt-5 rounded-xl border border-brass-400/35 bg-brass-400/[0.07] px-4 py-3.5'
+      : 'mt-5 rounded-2xl border border-white/12 bg-white/[0.05] p-4 backdrop-blur-xl';
+  const titleClass = isPaper ? 'text-ink-700' : isInk ? 'text-paper-100' : 'text-white';
+  const hintClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/50';
+  const allBtnClass =
+    isPaper || isInk
+      ? 'bg-forest-600 hover:bg-forest-500 text-white shadow-sm'
+      : 'bg-cyan-300 text-ink-950 shadow-[0_2px_8px_rgba(0,0,0,0.35)] hover:bg-cyan-200';
+  const statusClass = isPaper ? 'text-forest-600' : isInk ? 'text-forest-300' : 'text-cyan-200/80';
+
   return (
-    <div className={PANEL}>
+    <div className={panelClass}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-white">{title}</p>
+        <p className={`text-sm font-semibold ${titleClass}`}>{title}</p>
         <m.button
           type="button"
           onClick={() => void downloadAll()}
           aria-label="Download all parts"
           whileTap={{ scale: 0.97 }}
           transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-          className={`inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-4 py-2 text-sm font-semibold text-ink-950 shadow-[0_2px_8px_rgba(0,0,0,0.35)] transition-colors hover:bg-cyan-200 min-h-[44px] ${FOCUS_RING}`}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors min-h-[44px] ${allBtnClass} ${FOCUS_RING}`}
         >
           <DownloadIcon />
           Download all ({parts.length})
         </m.button>
       </div>
-      <p className="mt-1.5 text-xs leading-relaxed text-white/50">
+      <p className={`mt-1.5 text-xs leading-relaxed ${hintClass}`}>
         Names come from your file and page ranges — edit any row before saving.
       </p>
       <div className="mt-2.5 space-y-2">
@@ -390,7 +469,7 @@ export function MultiDownloadCard({
         ))}
       </div>
       {started && (
-        <p className="mt-2 text-xs leading-relaxed text-cyan-200/80" role="status">
+        <p className={`mt-2 text-xs leading-relaxed ${statusClass}`} role="status">
           {startedCount >= parts.length
             ? `Downloads started for all ${parts.length} parts — check your downloads shelf; tap any row’s Save again if one didn’t come through.`
             : `Started ${startedCount} of ${parts.length} downloads — tap any row’s Save again for the rest.`}
