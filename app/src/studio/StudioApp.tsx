@@ -3,6 +3,9 @@ import React from 'react';
 import { AnimatePresence, LazyMotion, MotionConfig, m } from 'framer-motion';
 import Home from './Home';
 import HomeBackdrop from './HomeBackdrop';
+import ThemeSettingsButton from './components/ThemeSettingsButton';
+import { FOCUS_RING } from './components/ui';
+import { applyThemeToDom, readStoredTheme, useTheme, type ThemeId } from './theme';
 import { updateManager, usePwaUpdate } from '../pwa/usePwaUpdate';
 
 // lazy tools — keep hash routing snappy by code-splitting per tool
@@ -23,31 +26,51 @@ export type ToolId =
 export const TOOL_FALLBACK_STALL_MS = 10000;
 
 export function ToolFallback({ label = 'Loading tool…' }: { label?: string } = {}) {
+  const { theme } = useTheme();
   const [stalled, setStalled] = useState(false);
   useEffect(() => {
     const id = globalThis.setTimeout(() => setStalled(true), TOOL_FALLBACK_STALL_MS);
     return () => globalThis.clearTimeout(id);
   }, []);
+
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
+  const spinnerClass = isPaper
+    ? 'border-paper-300 border-t-brass-500'
+    : isInk
+      ? 'border-ink-700 border-t-brass-500'
+      : 'border-white/10 border-t-cyan-300';
+  const labelClass = isPaper ? 'text-ink-400' : isInk ? 'text-ink-300' : 'text-white/60';
+  const boxClass = isPaper
+    ? 'border-brass-400/40 bg-brass-400/[0.07]'
+    : isInk
+      ? 'border-brass-400/40 bg-brass-400/[0.07]'
+      : 'border-cyan-300/30 bg-cyan-400/10';
+  const boxTextClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60';
+  const reloadBtnClass = isPaper
+    ? 'bg-ink-900 text-paper-50 hover:bg-ink-800 font-medium'
+    : isInk
+      ? 'bg-paper-50 text-ink-900 hover:bg-paper-200 font-medium'
+      : 'bg-cyan-300 text-ink-950 hover:bg-cyan-200 font-semibold';
+
   return (
     <div className="flex flex-col items-center justify-center gap-3 py-16">
-      <span
-        aria-hidden
-        className="w-8 h-8 rounded-full border-2 border-white/10 border-t-cyan-300 animate-spin"
-      />
-      <p className="text-sm text-white/60">{label}</p>
+      <span aria-hidden className={`w-8 h-8 rounded-full border-2 animate-spin ${spinnerClass}`} />
+      <p className={`text-sm ${labelClass}`}>{label}</p>
       {stalled && (
         <div
           role="alert"
-          className="mt-2 max-w-sm rounded-xl border border-cyan-300/30 bg-cyan-400/10 px-4 py-3 text-center"
+          className={`mt-2 max-w-sm rounded-xl border px-4 py-3 text-center ${boxClass}`}
         >
-          <p className="text-sm text-white/60">
+          <p className={`text-sm ${boxTextClass}`}>
             Loading is taking longer than expected — a new app version may have been released while
             this page was open.
           </p>
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="mt-2 rounded-xl bg-cyan-300 text-ink-950 px-4 py-2 min-h-[44px] text-sm font-semibold shadow-sm hover:bg-cyan-200 transition-colors"
+            className={`mt-2 rounded-xl px-4 py-2 min-h-[44px] text-sm shadow-sm transition-colors ${reloadBtnClass} ${FOCUS_RING}`}
           >
             Reload app
           </button>
@@ -75,7 +98,7 @@ export function isRouteChunkError(error: unknown): boolean {
    back/forward cache restore) previously blanked the whole app. Now we show
    a recovery card that reloads the route cleanly. */
 class RouteErrorBoundary extends React.Component<
-  { children: ReactNode; resetKey: string },
+  { children: ReactNode; resetKey: string; theme: ThemeId },
   { error: Error | null }
 > {
   state = { error: null as Error | null };
@@ -93,9 +116,31 @@ class RouteErrorBoundary extends React.Component<
   render() {
     if (this.state.error) {
       const isChunk = isRouteChunkError(this.state.error);
+      const { theme } = this.props;
+      const isPaper = theme === 'og-paper';
+      const isInk = theme === 'og-ink';
+
+      const badgeClass = isPaper
+        ? 'bg-brass-400/15 text-brass-600'
+        : isInk
+          ? 'bg-brass-400/15 text-brass-300'
+          : 'bg-cyan-400/15 text-cyan-200';
+      const titleClass = isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white';
+      const bodyClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60';
+      const homeBtnClass = isPaper
+        ? 'border-paper-300 text-ink-700 hover:bg-paper-200'
+        : isInk
+          ? 'border-ink-700 text-paper-100 hover:bg-ink-800'
+          : 'border-white/15 text-white/70 hover:bg-white/10';
+      const reloadBtnClass = isPaper
+        ? 'bg-ink-900 text-paper-50 hover:bg-ink-800 font-medium'
+        : isInk
+          ? 'bg-paper-50 text-ink-900 hover:bg-paper-200 font-medium'
+          : 'bg-cyan-300 text-ink-950 hover:bg-cyan-200 font-semibold';
+
       return (
         <div className="flex flex-col items-center justify-center gap-4 py-20 px-4 text-center">
-          <span className="w-12 h-12 rounded-2xl bg-cyan-400/15 text-cyan-200 flex items-center justify-center">
+          <span className={`w-12 h-12 rounded-2xl flex items-center justify-center ${badgeClass}`}>
             <svg
               width="22"
               height="22"
@@ -112,8 +157,10 @@ class RouteErrorBoundary extends React.Component<
             </svg>
           </span>
           <div>
-            <p className="font-display text-lg font-semibold text-white">This view hit a snag</p>
-            <p className="text-sm text-white/60 mt-1 max-w-sm">
+            <p className={`font-display text-lg font-semibold ${titleClass}`}>
+              This view hit a snag
+            </p>
+            <p className={`text-sm mt-1 max-w-sm ${bodyClass}`}>
               {isChunk
                 ? 'A new app version was released while this page was open.'
                 : 'Something went wrong while rendering this view.'}
@@ -121,16 +168,18 @@ class RouteErrorBoundary extends React.Component<
           </div>
           <div className="flex gap-2">
             <button
+              type="button"
               onClick={() => {
                 window.location.hash = '#/';
               }}
-              className="rounded-xl border border-white/15 px-4 py-2 min-h-[44px] text-sm font-medium text-white/70 hover:bg-white/10 transition-colors"
+              className={`rounded-xl border px-4 py-2 min-h-[44px] text-sm font-medium transition-colors ${homeBtnClass} ${FOCUS_RING}`}
             >
               Go home
             </button>
             <button
+              type="button"
               onClick={() => window.location.reload()}
-              className="rounded-xl bg-cyan-300 text-ink-950 px-4 py-2 min-h-[44px] text-sm font-semibold shadow-sm hover:bg-cyan-200 transition-colors"
+              className={`rounded-xl px-4 py-2 min-h-[44px] text-sm shadow-sm transition-colors ${reloadBtnClass} ${FOCUS_RING}`}
             >
               Reload app
             </button>
@@ -161,6 +210,7 @@ function useHashRoute(): string {
  * compositor-only (no React re-render per frame, #21).
  */
 function ScrollProgress() {
+  const { theme } = useTheme();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let frame = 0;
@@ -183,12 +233,18 @@ function ScrollProgress() {
       window.removeEventListener('resize', schedule);
     };
   }, []);
+
+  const barGradient =
+    theme === 'dark-glass'
+      ? 'bg-gradient-to-r from-cyan-400 via-cyan-300 to-transparent'
+      : 'bg-gradient-to-r from-brass-500 via-brass-400 to-forest-400';
+
   return (
     <div
       ref={ref}
       aria-hidden
       style={{ transform: 'scaleX(0)' }}
-      className="fixed top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-cyan-400 via-cyan-300 to-transparent origin-left z-[60] pointer-events-none transition-transform duration-150 ease-out motion-reduce:transition-none"
+      className={`fixed top-0 left-0 right-0 h-[2px] ${barGradient} origin-left z-[60] pointer-events-none transition-transform duration-150 ease-out motion-reduce:transition-none`}
     />
   );
 }
@@ -203,18 +259,22 @@ export default function StudioApp() {
   const isTool = (
     ['merge', 'split', 'rearrange', 'rotate', 'compress', 'metadata', 'images'] as string[]
   ).includes(id);
-  // Single dark identity: the backdrop IS the theme, so there is exactly
-  // one mode. No toggle, no stored preference — the `dark` class is always
-  // on and the mobile browser chrome stays black.
+
+  // Sync theme dataset, `.dark` class, and meta[name=theme-color] — DOM ONLY.
+  // theme-init.js owns the real pre-paint boot; the first pass here re-reads
+  // storage to cover jsdom/tests plus any in-memory staleness, later passes
+  // apply live theme changes. Persistence lives in `setTheme`/`applyTheme`;
+  // this effect never writes to localStorage (no cross-tab write-back loop).
+  const { theme } = useTheme();
+  const themeSeeded = useRef(false);
   useEffect(() => {
-    document.documentElement.classList.add('dark');
-    try {
-      localStorage.removeItem('folio-theme');
-    } catch {
-      // Private mode may block storage — the class above is what matters.
+    if (!themeSeeded.current) {
+      themeSeeded.current = true;
+      applyThemeToDom(readStoredTheme());
+    } else {
+      applyThemeToDom(theme);
     }
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#000000');
-  }, []);
+  }, [theme]);
 
   // PWA update manager: register the worker once, then check immediately —
   // a fresh deploy must be detected on first paint, not on the next manual
@@ -240,14 +300,14 @@ export default function StudioApp() {
         images: <ImagesTool />,
       };
       return (
-        <RouteErrorBoundary resetKey={route}>
+        <RouteErrorBoundary resetKey={route} theme={theme}>
           <Suspense fallback={<ToolFallback />}>{map[id]}</Suspense>
         </RouteErrorBoundary>
       );
     }
     if (isAbout) {
       return (
-        <RouteErrorBoundary resetKey={route}>
+        <RouteErrorBoundary resetKey={route} theme={theme}>
           <Suspense fallback={<ToolFallback label="Loading About…" />}>
             <About />
           </Suspense>
@@ -255,11 +315,11 @@ export default function StudioApp() {
       );
     }
     return (
-      <RouteErrorBoundary resetKey={route}>
+      <RouteErrorBoundary resetKey={route} theme={theme}>
         <Home />
       </RouteErrorBoundary>
     );
-  }, [id, isTool, isAbout, route]);
+  }, [id, isTool, isAbout, route, theme]);
 
   // The bottom nav exists only inside tools — reserve page space for it only there.
   const showMobileNav = !isHome && isTool;
@@ -272,10 +332,9 @@ export default function StudioApp() {
             'relative min-h-screen flex flex-col' + (showMobileNav ? ' pb-[92px] sm:pb-0' : '')
           }
         >
-          {/* Full-viewport aurora backdrop on every route: the background IS the
-              identity, so home and tools share one canvas. Fixed + z-0; every
-              chrome layer above carries its own z-index, and the main + footer
-              below are lifted to z-1 so page content always paints above it. */}
+          {/* Full-viewport themed backdrop on every route: home and tools share one
+              canvas. Fixed + z-0; chrome layers above carry their own z-index, and
+              main + footer below are lifted to z-[1] so content paints above it. */}
           <HomeBackdrop fixed />
           {!isHome && <ScrollProgress />}
 
@@ -321,27 +380,50 @@ function Page({ children }: { children: ReactNode }) {
  * never reach this button on their own.
  */
 function UpdateToast({ offsetForMobileNav = false }: { offsetForMobileNav?: boolean }) {
+  const { theme } = useTheme();
   const state = usePwaUpdate();
   const [dismissed, setDismissed] = useState(false);
   if (state.phase !== 'waiting' || dismissed) return null;
   const bottomPos = offsetForMobileNav
     ? 'bottom-[calc(5.25rem+env(safe-area-inset-bottom))] sm:bottom-6'
     : 'bottom-[max(1rem,env(safe-area-inset-bottom))] sm:bottom-6';
+
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
+  const cardClass = isPaper
+    ? 'border-brass-500/30 bg-paper-50 shadow-soft'
+    : isInk
+      ? 'border-brass-400/25 bg-ink-800 shadow-soft'
+      : 'border-white/15 bg-black/80 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.5)]';
+  const titleClass = isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white';
+  const bodyClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60';
+  const updateBtnClass = isPaper
+    ? 'bg-ink-900 text-paper-50 hover:bg-ink-800 font-medium'
+    : isInk
+      ? 'bg-paper-50 text-ink-900 hover:bg-paper-200 font-medium'
+      : 'bg-cyan-300 text-ink-950 hover:bg-cyan-200 font-semibold';
+  const dismissBtnClass = isPaper
+    ? 'border-paper-300 text-ink-500 hover:bg-paper-200/60'
+    : isInk
+      ? 'border-ink-700 text-ink-300 hover:bg-ink-700/60'
+      : 'border-white/15 text-white/60 hover:bg-white/10';
+
   return (
     <div
       role="status"
       aria-label="App update ready"
-      className={`fixed ${bottomPos} inset-x-4 sm:inset-x-auto sm:right-6 sm:max-w-sm z-50 rounded-2xl border border-white/15 bg-black/80 backdrop-blur-xl p-4 shadow-[0_8px_32px_rgba(0,0,0,0.5)]`}
+      className={`fixed ${bottomPos} inset-x-4 sm:inset-x-auto sm:right-6 sm:max-w-sm z-50 rounded-2xl border p-4 ${cardClass}`}
     >
-      <p className="text-sm font-medium text-white">A Folio update is ready</p>
-      <p className="mt-0.5 text-xs text-white/60 leading-relaxed">
+      <p className={`text-sm font-medium ${titleClass}`}>A Folio update is ready</p>
+      <p className={`mt-0.5 text-xs leading-relaxed ${bodyClass}`}>
         Your open work is safe until you update — one tap reloads onto the new version.
       </p>
       <div className="mt-3 flex items-center gap-2">
         <button
           type="button"
           onClick={() => void updateManager.applyUpdate()}
-          className="rounded-xl bg-cyan-300 text-ink-950 px-4 py-2 min-h-[44px] text-sm font-semibold shadow-sm hover:bg-cyan-200 transition-colors"
+          className={`rounded-xl px-4 py-2 min-h-[44px] text-sm shadow-sm transition-colors ${updateBtnClass} ${FOCUS_RING}`}
         >
           Update now
         </button>
@@ -349,7 +431,7 @@ function UpdateToast({ offsetForMobileNav = false }: { offsetForMobileNav?: bool
           type="button"
           aria-label="Dismiss update notification"
           onClick={() => setDismissed(true)}
-          className="rounded-xl border border-white/15 px-3 py-2 min-h-[44px] min-w-[44px] text-sm text-white/60 hover:bg-white/10 transition-colors"
+          className={`rounded-xl border px-3 py-2 min-h-[44px] min-w-[44px] text-sm transition-colors ${dismissBtnClass} ${FOCUS_RING}`}
         >
           <span aria-hidden>×</span>
         </button>
@@ -359,6 +441,7 @@ function UpdateToast({ offsetForMobileNav = false }: { offsetForMobileNav?: bool
 }
 
 function Header({ overlay, isAbout }: { overlay: boolean; isAbout: boolean }) {
+  const { theme } = useTheme();
   const [scrolled, setScrolled] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -374,6 +457,42 @@ function Header({ overlay, isAbout }: { overlay: boolean; isAbout: boolean }) {
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, []);
+
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+  const isOg = isPaper || isInk;
+
+  const headerSurfaceClass = scrolled
+    ? isPaper
+      ? 'glass bg-paper-100/85 border-paper-300/70 shadow-soft'
+      : isInk
+        ? 'glass bg-ink-950/85 border-ink-800/70 shadow-soft'
+        : overlay
+          ? 'bg-black/25 backdrop-blur-2xl border-white/5'
+          : 'glass bg-black/40 backdrop-blur-2xl border-white/10'
+    : 'bg-transparent border-transparent';
+
+  const logoTileClass = isPaper
+    ? 'bg-ink-900 ring-1 ring-black/5'
+    : isInk
+      ? 'bg-paper-100 ring-1 ring-white/10'
+      : 'bg-white ring-1 ring-white/20';
+
+  const brandTitleClass = isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white';
+  const brandSubClass = isPaper ? 'text-ink-400' : isInk ? 'text-ink-300' : 'text-white/60';
+
+  const aboutLinkClass = isPaper
+    ? isAbout
+      ? 'text-ink-900 font-medium bg-paper-200/60'
+      : 'text-ink-500 hover:text-ink-900 hover:bg-paper-200/60'
+    : isInk
+      ? isAbout
+        ? 'text-paper-100 font-medium bg-ink-800/70'
+        : 'text-ink-300 hover:text-paper-100 hover:bg-ink-800/70'
+      : isAbout
+        ? 'text-white'
+        : 'text-white/60 hover:text-white';
+
   return (
     <>
       <div
@@ -382,31 +501,52 @@ function Header({ overlay, isAbout }: { overlay: boolean; isAbout: boolean }) {
         className="pointer-events-none absolute top-0 left-0 h-2 w-px"
       />
       <header
-        className={
-          'sticky top-0 z-40 border-b transition-colors duration-300 ' +
-          (scrolled
-            ? overlay
-              ? 'bg-black/25 backdrop-blur-2xl border-white/5'
-              : 'glass bg-black/40 backdrop-blur-2xl border-white/10'
-            : 'bg-transparent border-transparent')
-        }
+        className={`sticky top-0 z-40 border-b transition-colors duration-300 ${headerSurfaceClass}`}
       >
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between">
-          <a href="#/" className="inline-flex min-h-[44px] min-w-[44px] items-center gap-2.5 group">
-            <span className="w-9 h-9 rounded-xl bg-white flex items-center justify-center shadow-sm ring-1 ring-white/20 transition-transform duration-200 group-hover:rotate-6 group-hover:scale-105 group-active:scale-95">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-2">
+          <a
+            href="#/"
+            className={`inline-flex min-h-[44px] min-w-[44px] items-center gap-2.5 group rounded-xl ${FOCUS_RING}`}
+          >
+            <span
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-sm transition-transform duration-200 group-hover:rotate-6 group-hover:scale-105 group-active:scale-95 ${logoTileClass}`}
+            >
               <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden>
-                <rect x="2.5" y="2" width="4" height="16" rx="1" className="fill-cyan-300" />
-                <rect x="8" y="2" width="4" height="16" rx="1" className="fill-cyan-400" />
-                <rect x="13.5" y="2" width="4" height="16" rx="1" className="fill-cyan-600" />
+                <rect
+                  x="2.5"
+                  y="2"
+                  width="4"
+                  height="16"
+                  rx="1"
+                  className={isOg ? 'fill-brass-400' : 'fill-cyan-300'}
+                />
+                <rect
+                  x="8"
+                  y="2"
+                  width="4"
+                  height="16"
+                  rx="1"
+                  className={isOg ? 'fill-brass-300' : 'fill-cyan-400'}
+                />
+                <rect
+                  x="13.5"
+                  y="2"
+                  width="4"
+                  height="16"
+                  rx="1"
+                  className={isOg ? 'fill-brass-500' : 'fill-cyan-600'}
+                />
               </svg>
             </span>
             <div className="hidden sm:block">
-              <span className="font-display text-[17px] font-semibold leading-none tracking-tight text-white">
+              <span
+                className={`font-display text-[17px] font-semibold leading-none tracking-tight ${brandTitleClass}`}
+              >
                 Folio
               </span>
               <span
                 aria-hidden
-                className="block text-[11px] text-white/60 leading-none mt-0.5 tracking-wide"
+                className={`block text-[11px] leading-none mt-0.5 tracking-wide ${brandSubClass}`}
               >
                 private PDF tools
               </span>
@@ -420,13 +560,11 @@ function Header({ overlay, isAbout }: { overlay: boolean; isAbout: boolean }) {
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.97 }}
               aria-current={isAbout ? 'page' : undefined}
-              className={
-                'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-sm transition-colors px-3 py-2 ' +
-                (isAbout ? 'text-white' : 'text-white/60 hover:text-white')
-              }
+              className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-sm transition-colors px-3 py-2 ${aboutLinkClass} ${FOCUS_RING}`}
             >
               About
             </m.a>
+            <ThemeSettingsButton />
           </nav>
         </div>
       </header>
@@ -435,11 +573,42 @@ function Header({ overlay, isAbout }: { overlay: boolean; isAbout: boolean }) {
 }
 
 function Footer() {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
+  const footerBorderClass = isPaper
+    ? 'border-paper-200/70'
+    : isInk
+      ? 'border-ink-800/70'
+      : 'border-white/10';
+  const textClass = isPaper ? 'text-ink-400' : isInk ? 'text-ink-300' : 'text-white/60';
+  const lockBadgeClass = isPaper
+    ? 'bg-forest-500/10 border-forest-500/15 text-forest-600'
+    : isInk
+      ? 'bg-forest-500/15 border-forest-500/15 text-forest-300'
+      : 'bg-cyan-400/10 border-cyan-300/20 text-cyan-200';
+  const linkHoverClass = isPaper
+    ? 'hover:text-ink-900'
+    : isInk
+      ? 'hover:text-paper-100'
+      : 'hover:text-white';
+  const versionPillClass = isPaper
+    ? 'border-paper-200 bg-paper-50 text-ink-400'
+    : isInk
+      ? 'border-ink-700 bg-ink-800 text-ink-300'
+      : 'border-white/10 bg-white/[0.06] text-white/60';
+  const versionDotClass = isPaper || isInk ? 'bg-forest-500' : 'bg-cyan-300';
+
   return (
-    <footer className="relative z-[1] border-t border-white/10 py-6 mt-8 mb-2 sm:mb-0">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/60">
+    <footer className={`relative z-[1] border-t py-6 mt-8 mb-2 sm:mb-0 ${footerBorderClass}`}>
+      <div
+        className={`max-w-5xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs ${textClass}`}
+      >
         <div className="flex items-center gap-2">
-          <span className="w-7 h-7 rounded-full bg-cyan-400/10 border border-cyan-300/20 flex items-center justify-center text-cyan-200">
+          <span
+            className={`w-7 h-7 rounded-full border flex items-center justify-center ${lockBadgeClass}`}
+          >
             <LockIcon />
           </span>
           <span>100% in-browser — files never leave your device.</span>
@@ -447,7 +616,7 @@ function Footer() {
         <div className="flex items-center gap-1 sm:gap-2">
           <a
             href="#/about"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-2 hover:text-white transition-colors"
+            className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-2 transition-colors ${linkHoverClass}`}
           >
             About
           </a>
@@ -455,7 +624,7 @@ function Footer() {
             href="https://www.linkedin.com/in/sai-sumanth-giduthuri-0a9956329/"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-2 hover:text-white transition-colors"
+            className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-2 transition-colors ${linkHoverClass}`}
           >
             LinkedIn
           </a>
@@ -463,12 +632,14 @@ function Footer() {
             href="https://github.com/SUMANTHXT900/folio"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-2 hover:text-white transition-colors"
+            className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-2 transition-colors ${linkHoverClass}`}
           >
             GitHub
           </a>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 font-mono text-[11px] text-white/60">
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-300" /> v{__FOLIO_VERSION__}
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[11px] ${versionPillClass}`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${versionDotClass}`} /> v{__FOLIO_VERSION__}
           </span>
         </div>
       </div>
@@ -499,10 +670,31 @@ export const TOOL_LIST: { id: ToolId; name: string; tagline: string }[] = [
    and focused items scroll into view, so keyboard users never lose the
    focus ring under the mask. */
 export function MobileNav({ route }: { route: string }) {
+  const { theme } = useTheme();
   const active = route as ToolId;
+
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
+  const navClass = isPaper
+    ? 'glass bg-paper-100/92 border-paper-300/60'
+    : isInk
+      ? 'glass bg-ink-950/92 border-ink-800/60'
+      : 'glass bg-black/40 backdrop-blur-2xl border-white/10';
+  const idleTextClass = isPaper ? 'text-ink-400' : isInk ? 'text-ink-300' : 'text-white/60';
+  const activePillClass =
+    isPaper || isInk
+      ? 'bg-brass-400/12 border border-brass-400/20'
+      : 'bg-cyan-400/15 border border-cyan-300/25';
+  const activeTextClass = isPaper
+    ? 'text-brass-600 font-semibold'
+    : isInk
+      ? 'text-brass-300 font-semibold'
+      : 'text-cyan-200 font-semibold';
+
   return (
     <nav
-      className="sm:hidden fixed bottom-0 inset-x-0 z-50 glass bg-black/40 backdrop-blur-2xl border-t border-white/10 pb-[env(safe-area-inset-bottom)]"
+      className={`sm:hidden fixed bottom-0 inset-x-0 z-50 border-t pb-[env(safe-area-inset-bottom)] ${navClass}`}
       aria-label="Tools"
     >
       <div
@@ -523,7 +715,7 @@ export function MobileNav({ route }: { route: string }) {
           className="relative flex shrink-0 snap-start flex-col items-center justify-center gap-0.5 rounded-xl px-3.5 py-1.5 min-h-[56px] min-w-[62px]"
           aria-label="All tools"
         >
-          <span className="w-8 h-8 rounded-lg flex items-center justify-center text-white/60">
+          <span className={`w-8 h-8 rounded-lg flex items-center justify-center ${idleTextClass}`}>
             <svg
               width="19"
               height="19"
@@ -538,7 +730,7 @@ export function MobileNav({ route }: { route: string }) {
               <path d="M5 9.5V21h14V9.5" />
             </svg>
           </span>
-          <span className="text-[10px] text-white/60">Home</span>
+          <span className={`text-[10px] ${idleTextClass}`}>Home</span>
         </a>
         {TOOL_LIST.map((t) => {
           if (t.id === 'compress') {
@@ -551,10 +743,14 @@ export function MobileNav({ route }: { route: string }) {
                 title="Reserved for a future update"
                 className="relative flex shrink-0 snap-start flex-col items-center justify-center gap-0.5 rounded-xl px-3.5 py-1.5 min-h-[56px] min-w-[62px] opacity-60 saturate-50 cursor-not-allowed"
               >
-                <span className="relative w-8 h-8 rounded-lg flex items-center justify-center text-white/60">
+                <span
+                  className={`relative w-8 h-8 rounded-lg flex items-center justify-center ${idleTextClass}`}
+                >
                   {ICONS_MOBILE[t.id]}
                 </span>
-                <span className="relative text-[10px] leading-none text-white/60">{t.name}</span>
+                <span className={`relative text-[10px] leading-none ${idleTextClass}`}>
+                  {t.name}
+                </span>
               </span>
             );
           }
@@ -569,14 +765,14 @@ export function MobileNav({ route }: { route: string }) {
               {isActive && (
                 <m.span
                   layoutId="mobile-active"
-                  className="absolute inset-x-0.5 inset-y-0 rounded-xl bg-cyan-400/15 border border-cyan-300/25"
+                  className={`absolute inset-x-0.5 inset-y-0 rounded-xl ${activePillClass}`}
                   transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                 />
               )}
               <span
                 className={
                   'relative w-8 h-8 rounded-lg flex items-center justify-center transition-colors ' +
-                  (isActive ? 'text-cyan-200 font-semibold' : 'text-white/60')
+                  (isActive ? activeTextClass : idleTextClass)
                 }
               >
                 {ICONS_MOBILE[t.id]}
@@ -584,7 +780,7 @@ export function MobileNav({ route }: { route: string }) {
               <span
                 className={
                   'relative text-[10px] leading-none ' +
-                  (isActive ? 'text-cyan-200 font-semibold' : 'text-white/60')
+                  (isActive ? activeTextClass : idleTextClass)
                 }
               >
                 {t.name}

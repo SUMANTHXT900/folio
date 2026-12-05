@@ -108,6 +108,8 @@ const jsdomFiles = [
   'src/studio/services/folio.test.ts',
   'src/studio/tools/imageImport.test.ts',
   'src/studio/tools/imagePrepare.test.ts',
+  // Theme contract lane mounts StudioApp + useTheme (renderHook/cleanup).
+  'src/studio/theme.test.ts',
 ];
 
 export default defineConfig({

@@ -16,6 +16,7 @@ import type { ScanicCommitResult, ScanicCommittedPage } from './ScanicCapture';
 import { browserImageRenderer, preparePageBytes, type ImageRenderer } from './imagePrepare';
 import { MAX_IMAGE_BATCH_BYTES } from './imageImport';
 import type { ImagePage } from './imagePages';
+import { useTheme, type ThemeId } from '../theme';
 
 const ScanicCapture = lazy(() => import('./ScanicCapture'));
 
@@ -38,11 +39,25 @@ const ICON = (
 
 const ACCEPT = 'image/jpeg,image/png,.jpg,.jpeg,.png';
 
-/* Tinted dark surface, hairline border, one soft shadow (no scroll blur). */
-const PANEL =
-  'relative overflow-hidden rounded-2xl border border-white/[0.12] bg-white/[0.05] backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.32)]';
+function imagesPanelClass(theme: ThemeId): string {
+  if (theme === 'og-paper') {
+    return 'relative overflow-hidden rounded-2xl border border-paper-300/70 bg-paper-50/80 backdrop-blur shadow-soft';
+  }
+  if (theme === 'og-ink') {
+    return 'relative overflow-hidden rounded-2xl border border-ink-700 bg-ink-800/60 backdrop-blur shadow-soft';
+  }
+  return 'relative overflow-hidden rounded-2xl border border-white/[0.12] bg-white/[0.05] backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.32)]';
+}
 
-const SECTION_LABEL = 'text-[11px] font-semibold uppercase tracking-[0.16em] text-white/65';
+function imagesSectionLabelClass(theme: ThemeId): string {
+  if (theme === 'og-paper') {
+    return 'text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-500';
+  }
+  if (theme === 'og-ink') {
+    return 'text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-300';
+  }
+  return 'text-[11px] font-semibold uppercase tracking-[0.16em] text-white/65';
+}
 
 /**
  * Build-loop staging: prepares pages SEQUENTIALLY in collection order
@@ -167,6 +182,12 @@ export function toPdfOutput(first: StudioOutput, sourceName: string): StudioOutp
  * any pending transfer is ignored and left for PDF tools.
  */
 export default function ImagesTool() {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+  const panelClass = imagesPanelClass(theme);
+  const sectionLabelClass = imagesSectionLabelClass(theme);
+
   const { pages, importFiles, addEntriesWithPages, move, remove, rotate, clear, reorder } =
     useImagePages();
   const [pageSize, setPageSize] = useState<'fit' | 'standard'>('fit');
@@ -438,6 +459,25 @@ export default function ImagesTool() {
   const totalBytes = pages.reduce((sum, page) => sum + page.size, 0);
   const cameraCount = pages.filter((p) => p.source === 'camera').length;
 
+  const pagesHeadingClass = isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white/90';
+  const mutedClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/55';
+  const clearAllClass = isPaper
+    ? 'border-paper-300 text-ink-500 hover:border-red-600/30 hover:bg-red-50 hover:text-red-700'
+    : isInk
+      ? 'border-ink-700 text-ink-300 hover:border-red-500/40 hover:bg-red-950/30 hover:text-red-300'
+      : 'border-white/10 text-white/55 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-300';
+  const scanBtnClass = isPaper
+    ? 'border-paper-300 text-ink-700 hover:border-brass-400/50 hover:bg-paper-200'
+    : isInk
+      ? 'border-ink-700 text-paper-100 hover:border-brass-400/50 hover:bg-ink-800'
+      : 'border-white/15 text-white/80 hover:border-cyan-300/40 hover:bg-white/10';
+  const radioCardClass = isPaper
+    ? 'border-paper-300 bg-paper-100/70 text-ink-700 peer-checked:border-brass-500 peer-checked:bg-brass-400/15 peer-checked:text-ink-900 peer-focus-visible:ring-2 peer-focus-visible:ring-brass-400/60 peer-hover:border-paper-400'
+    : isInk
+      ? 'border-ink-700 bg-ink-900/60 text-ink-300 peer-checked:border-brass-400 peer-checked:bg-brass-400/15 peer-checked:text-paper-100 peer-focus-visible:ring-2 peer-focus-visible:ring-brass-400/60 peer-hover:border-ink-600'
+      : 'border-white/10 bg-white/[0.04] text-white/60 peer-checked:border-cyan-300/50 peer-checked:bg-cyan-400/[0.12] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-300/60 peer-hover:border-white/20';
+  const radioSubClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60';
+
   return (
     <div className="py-6">
       <ToolHeading
@@ -459,24 +499,27 @@ export default function ImagesTool() {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ type: 'spring', stiffness: 320, damping: 34 }}
-              className={`${PANEL} p-3 sm:p-4`}
+              className={`${panelClass} p-3 sm:p-4`}
             >
               <div className="mb-3 flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
                 <div className="min-w-0 flex-1">
-                  <h2 id="images-pages-heading" className="text-sm font-semibold text-white/90">
+                  <h2
+                    id="images-pages-heading"
+                    className={`text-sm font-semibold ${pagesHeadingClass}`}
+                  >
                     {pages.length} page{pages.length === 1 ? '' : 's'}
-                    <span className="ml-2 font-mono text-[11px] font-normal text-white/55">
+                    <span className={`ml-2 font-mono text-[11px] font-normal ${mutedClass}`}>
                       {formatBytes(totalBytes)}
                     </span>
                   </h2>
-                  <p className="mt-0.5 text-[11px] text-white/55">
+                  <p className={`mt-0.5 text-[11px] ${mutedClass}`}>
                     Top to bottom is PDF order. Drag the handle, or use the arrows.
                     {cameraCount > 0 ? ` ${cameraCount} from the camera.` : ''}
                   </p>
                 </div>
                 <button
                   onClick={clear}
-                  className="shrink-0 whitespace-nowrap rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-white/55 transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-300"
+                  className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs transition-colors ${clearAllClass}`}
                 >
                   Clear all
                 </button>
@@ -509,13 +552,13 @@ export default function ImagesTool() {
                   type="button"
                   data-scan-open
                   onClick={() => setScannerOpen(true)}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-white/15 px-5 py-2.5 text-sm font-medium text-white/80 transition-colors hover:border-cyan-300/40 hover:bg-white/10"
+                  className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-5 py-2.5 text-sm font-medium transition-colors ${scanBtnClass}`}
                 >
                   <CameraIcon />
                   Scan
                 </button>
                 {importing !== null && (
-                  <p role="status" className="text-xs text-white/55">
+                  <p role="status" className={`text-xs ${mutedClass}`}>
                     {importing}
                   </p>
                 )}
@@ -527,14 +570,14 @@ export default function ImagesTool() {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.06 }}
-              className={`${PANEL} mt-4 p-3 sm:p-4`}
+              className={`${panelClass} mt-4 p-3 sm:p-4`}
             >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <h2 id="images-page-size-heading" className={SECTION_LABEL}>
+                  <h2 id="images-page-size-heading" className={sectionLabelClass}>
                     Page size
                   </h2>
-                  <p className="mt-0.5 text-[11px] text-white/55">
+                  <p className={`mt-0.5 text-[11px] ${mutedClass}`}>
                     How each image sits on its page.
                   </p>
                 </div>
@@ -551,9 +594,11 @@ export default function ImagesTool() {
                       onChange={() => setPageSize('fit')}
                       className="peer sr-only"
                     />
-                    <span className="flex min-h-[44px] w-full flex-col justify-center rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-sm text-white/60 transition-colors peer-checked:border-cyan-300/50 peer-checked:bg-cyan-400/[0.12] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-300/60 peer-hover:border-white/20 sm:min-w-[168px]">
+                    <span
+                      className={`flex min-h-[44px] w-full flex-col justify-center rounded-xl border px-3 py-1.5 text-sm transition-colors sm:min-w-[168px] ${radioCardClass}`}
+                    >
                       <span className="font-medium">Fit image</span>
-                      <span className="text-[10px] leading-tight text-white/60">
+                      <span className={`text-[10px] leading-tight ${radioSubClass}`}>
                         page matches the image
                       </span>
                     </span>
@@ -566,9 +611,11 @@ export default function ImagesTool() {
                       onChange={() => setPageSize('standard')}
                       className="peer sr-only"
                     />
-                    <span className="flex min-h-[44px] w-full flex-col justify-center rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-sm text-white/60 transition-colors peer-checked:border-cyan-300/50 peer-checked:bg-cyan-400/[0.12] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-300/60 peer-hover:border-white/20 sm:min-w-[168px]">
+                    <span
+                      className={`flex min-h-[44px] w-full flex-col justify-center rounded-xl border px-3 py-1.5 text-sm transition-colors sm:min-w-[168px] ${radioCardClass}`}
+                    >
                       <span className="font-medium">A4</span>
-                      <span className="text-[10px] leading-tight text-white/60">
+                      <span className={`text-[10px] leading-tight ${radioSubClass}`}>
                         fit inside, centered
                       </span>
                     </span>
@@ -673,8 +720,60 @@ function CameraIcon() {
  * captures join the same ordered collection.
  */
 function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onScan: () => void }) {
+  const { theme } = useTheme();
   const inputRef = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
+
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+  const isOg = isPaper || isInk;
+  const panelClass = imagesPanelClass(theme);
+
+  const uploadTileClass = isPaper
+    ? over
+      ? 'border-brass-400 bg-brass-400/[0.1] shadow-[0_0_0_5px_color-mix(in_srgb,var(--color-brass-400)_16%,transparent)]'
+      : 'border-brass-500/35 bg-paper-100/50 hover:border-brass-400/60 hover:bg-brass-400/[0.05]'
+    : isInk
+      ? over
+        ? 'border-brass-400 bg-brass-400/[0.12] shadow-[0_0_0_5px_color-mix(in_srgb,var(--color-brass-400)_16%,transparent)]'
+        : 'border-brass-400/25 bg-ink-900/50 hover:border-brass-400/60 hover:bg-brass-400/[0.06]'
+      : over
+        ? 'border-cyan-300/60 bg-cyan-400/[0.08]'
+        : 'border-white/15 bg-white/[0.04] hover:border-cyan-300/40 hover:bg-white/[0.07]';
+
+  const uploadIconClass = isPaper
+    ? over
+      ? 'border-brass-400 bg-brass-400 text-ink-950'
+      : 'border-black/5 bg-ink-900 text-paper-50 group-hover:bg-brass-500 group-hover:text-white'
+    : isInk
+      ? over
+        ? 'border-brass-400 bg-brass-400 text-ink-950'
+        : 'border-white/10 bg-paper-100 text-ink-900 group-hover:bg-brass-400 group-hover:text-ink-950'
+      : over
+        ? 'border-cyan-300/50 bg-cyan-400/20 text-cyan-100'
+        : 'border-white/15 bg-white/[0.07] text-white/80 group-hover:border-cyan-300/30 group-hover:text-cyan-200';
+
+  const scanTileClass = isPaper
+    ? 'border-brass-500/35 bg-paper-100/50 hover:border-brass-400/60 hover:bg-brass-400/[0.05]'
+    : isInk
+      ? 'border-brass-400/25 bg-ink-900/50 hover:border-brass-400/60 hover:bg-brass-400/[0.06]'
+      : 'border-white/15 bg-white/[0.04] hover:border-cyan-300/40 hover:bg-white/[0.07]';
+
+  const scanIconClass = isPaper
+    ? 'border-black/5 bg-ink-900 text-paper-50 group-hover:bg-brass-500 group-hover:text-white'
+    : isInk
+      ? 'border-white/10 bg-paper-100 text-ink-900 group-hover:bg-brass-400 group-hover:text-ink-950'
+      : 'border-white/15 bg-white/[0.07] text-white/80 group-hover:border-cyan-300/30 group-hover:text-cyan-200';
+
+  const titleClass = isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white';
+  const subClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/55';
+  const scanSubClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/65';
+  const releaseClass = isPaper ? 'text-brass-600' : isInk ? 'text-brass-300' : 'text-cyan-200';
+  const formatBadgeClass = isPaper
+    ? 'border-paper-300 bg-paper-100 text-ink-500'
+    : isInk
+      ? 'border-ink-700 bg-ink-900 text-ink-300'
+      : 'border-white/10 bg-white/[0.04] text-white/55';
 
   const tiles = (
     <>
@@ -690,11 +789,7 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
           e.preventDefault();
           setOver(true);
         }}
-        className={`group relative flex flex-1 items-center gap-3.5 overflow-hidden rounded-2xl border border-dashed px-4 py-4 text-left transition-colors sm:flex-col sm:items-center sm:gap-3 sm:py-7 sm:text-center ${
-          over
-            ? 'border-cyan-300/60 bg-cyan-400/[0.08]'
-            : 'border-white/15 bg-white/[0.04] hover:border-cyan-300/40 hover:bg-white/[0.07]'
-        }`}
+        className={`group relative flex flex-1 items-center gap-3.5 overflow-hidden rounded-2xl border border-dashed px-4 py-4 text-left transition-colors sm:flex-col sm:items-center sm:gap-3 sm:py-7 sm:text-center ${uploadTileClass}`}
       >
         {/* sheen sweep on hover — same language as every drop surface */}
         <span
@@ -704,11 +799,7 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
         <m.span
           animate={over ? { scale: 1.08, rotate: -4 } : { scale: 1, rotate: 0 }}
           transition={{ type: 'spring', stiffness: 400, damping: 24 }}
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border transition-colors sm:h-12 sm:w-12 ${
-            over
-              ? 'border-cyan-300/50 bg-cyan-400/20 text-cyan-100'
-              : 'border-white/15 bg-white/[0.07] text-white/80 group-hover:border-cyan-300/30 group-hover:text-cyan-200'
-          }`}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border transition-colors sm:h-12 sm:w-12 ${uploadIconClass}`}
           aria-hidden
         >
           <svg
@@ -727,10 +818,10 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
           </svg>
         </m.span>
         <span>
-          <span className="block font-display text-base font-semibold text-white">
+          <span className={`block font-display text-base font-semibold ${titleClass}`}>
             Upload images
           </span>
-          <span className="mt-1 block text-[11px] text-white/55">
+          <span className={`mt-1 block text-[11px] ${subClass}`}>
             Gallery, screenshots, downloads
           </span>
         </span>
@@ -740,7 +831,7 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              className="hidden text-[10px] font-semibold uppercase tracking-[0.14em] text-cyan-200 sm:inline-block"
+              className={`hidden text-[10px] font-semibold uppercase tracking-[0.14em] sm:inline-block ${releaseClass}`}
             >
               release to add
             </m.span>
@@ -756,7 +847,7 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
         transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.12 }}
         whileHover={{ y: -4 }}
         whileTap={{ scale: 0.985 }}
-        className="group relative flex flex-1 items-center gap-3.5 overflow-hidden rounded-2xl border border-dashed border-white/15 bg-white/[0.04] px-4 py-4 text-left transition-colors hover:border-cyan-300/40 hover:bg-white/[0.07] sm:flex-col sm:items-center sm:gap-3 sm:py-7 sm:text-center"
+        className={`group relative flex flex-1 items-center gap-3.5 overflow-hidden rounded-2xl border border-dashed px-4 py-4 text-left transition-colors sm:flex-col sm:items-center sm:gap-3 sm:py-7 sm:text-center ${scanTileClass}`}
       >
         {/* sheen sweep on hover — same language as every drop surface */}
         <span
@@ -764,16 +855,18 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
           className="pointer-events-none absolute inset-0 -translate-x-[140%] -skew-x-12 bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 transition-all duration-700 ease-out group-hover:translate-x-[140%] group-hover:opacity-100"
         />
         <span
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.07] text-white/80 transition-colors group-hover:border-cyan-300/30 group-hover:text-cyan-200 sm:h-12 sm:w-12"
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border transition-colors sm:h-12 sm:w-12 ${scanIconClass}`}
           aria-hidden
         >
           <CameraIconLarge />
         </span>
         <span>
-          <span className="block font-display text-base font-semibold text-white">
+          <span className={`block font-display text-base font-semibold ${titleClass}`}>
             Scan document
           </span>
-          <span className="mt-1 block text-[11px] text-white/65">Camera capture, auto-cropped</span>
+          <span className={`mt-1 block text-[11px] ${scanSubClass}`}>
+            Camera capture, auto-cropped
+          </span>
         </span>
       </m.button>
     </>
@@ -795,15 +888,16 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
         const files = Array.from(e.dataTransfer.files);
         if (files.length) onFiles(files);
       }}
-      className={`${PANEL} p-4 sm:p-5`}
+      className={`${panelClass} p-4 sm:p-5`}
     >
       {/* subtle grid */}
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-[0.06]"
+        className={`pointer-events-none absolute inset-0 ${isPaper ? 'opacity-[0.05]' : isInk ? 'opacity-[0.07]' : 'opacity-[0.06]'}`}
         style={{
-          backgroundImage:
-            'radial-gradient(circle at 1px 1px, rgba(255,255,255,0.55) 1px, transparent 0)',
+          backgroundImage: isOg
+            ? 'radial-gradient(circle at 1px 1px, var(--color-brass-500) 1px, transparent 0)'
+            : 'radial-gradient(circle at 1px 1px, rgba(255,255,255,0.55) 1px, transparent 0)',
           backgroundSize: '20px 20px',
         }}
       />
@@ -820,22 +914,24 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
       />
       <div className="relative mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <h2 className="font-display text-lg font-semibold tracking-tight text-white">
+          <h2 className={`font-display text-lg font-semibold tracking-tight ${titleClass}`}>
             Add pages
           </h2>
-          <p className="mt-0.5 text-[11px] text-white/55">
+          <p className={`mt-0.5 text-[11px] ${subClass}`}>
             Each image becomes one page, in the order you add it.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-medium text-white/55">
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-medium ${formatBadgeClass}`}
+        >
           JPEG · PNG
         </span>
       </div>
       <div className="relative flex flex-col gap-3 sm:flex-row">{tiles}</div>
       <div className="relative mt-3 space-y-0.5 text-center">
-        <p className="text-[11px] text-white/55">Files stay on your device.</p>
+        <p className={`text-[11px] ${subClass}`}>Files stay on your device.</p>
         {/* AGENT11 copy (literal, short): bulk-import pacing hint. */}
-        <p className="text-[11px] text-white/55">
+        <p className={`text-[11px] ${subClass}`}>
           Photos decode one at a time, so large batches take a moment.
         </p>
       </div>

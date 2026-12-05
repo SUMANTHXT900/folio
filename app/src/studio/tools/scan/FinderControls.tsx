@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CameraRange } from './cameraControls';
+import { useTheme } from '../../theme';
 
 export default function FinderControls({
   range,
@@ -10,6 +11,8 @@ export default function FinderControls({
   zoom: number;
   onZoom: (value: number) => void;
 }) {
+  const { theme } = useTheme();
+  const isOg = theme !== 'dark-glass';
   const [draft, setDraft] = useState(zoom);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => setDraft(zoom), [zoom]);
@@ -25,7 +28,7 @@ export default function FinderControls({
           max={range.max}
           step={range.step}
           value={draft}
-          className="h-11 min-w-0 flex-1 accent-cyan-300"
+          className={`h-11 min-w-0 flex-1 ${isOg ? 'accent-brass-400' : 'accent-cyan-300'}`}
           onChange={(event) => {
             const value = Number(event.target.value);
             setDraft(value);
@@ -36,7 +39,7 @@ export default function FinderControls({
       </label>
       <button
         type="button"
-        className="min-h-11 px-2 text-cyan-200"
+        className={`min-h-11 px-2 ${isOg ? 'text-brass-300' : 'text-cyan-200'}`}
         onClick={() => {
           clearTimeout(timer.current);
           setDraft(range.min);

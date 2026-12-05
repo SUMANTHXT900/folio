@@ -1,15 +1,214 @@
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
-  /* Ink-950 high-contrast dark label token for cyan-300 primary actions */
+  /* Paper & ink editorial palette (verbatim 729994b) */
+  --color-paper-50: #fdfbf7;
+  --color-paper-100: #f7f3eb;
+  --color-paper-200: #efe8da;
+  --color-paper-300: #e2d7c2;
+  --color-paper-400: #d4c5a8;
+
   --color-ink-950: #17130e;
+  --color-ink-900: #1e1913;
+  --color-ink-800: #2a2319;
+  --color-ink-700: #3a3126;
+  --color-ink-600: #4a4033;
+  --color-ink-500: #64594a;
+  /* Ink-400 is the lightest running-text token on paper: 4.5:1 minimum at
+     text-xs on paper-50/paper-100 (#776a57 → 5.1/4.8:1). Usages on dark
+     surfaces pair with og-ink / dark:text-ink-300. */
+  --color-ink-400: #776a57;
+  --color-ink-300: #c3b69e;
+
+  /* Rust / brass accent */
+  --color-brass-200: #f4c98a;
+  --color-brass-300: #eec176;
+  --color-brass-400: #d9902d;
+  --color-brass-500: #c97a1f;
+  --color-brass-600: #a45e16;
+
+  /* Deep forest secondary */
+  --color-forest-300: #7fa084;
+  --color-forest-400: #5f7d63;
+  --color-forest-500: #43614b;
+  --color-forest-600: #2e4534;
 
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-display: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
+}
+
+/* Semantic theme tokens — :root defaults to dark-glass for zero-flash parity. */
+:root,
+[data-theme='dark-glass'] {
+  --folio-canvas: #000000;
+  --folio-surface: rgba(255, 255, 255, 0.05);
+  --folio-surface-elevated: rgba(10, 15, 24, 0.95);
+  --folio-surface-subtle: rgba(255, 255, 255, 0.04);
+  --folio-surface-hover: rgba(255, 255, 255, 0.08);
+  --folio-field-bg: rgba(0, 0, 0, 0.25);
+  --folio-well-bg: rgba(0, 0, 0, 0.25);
+
+  --folio-border: rgba(255, 255, 255, 0.1);
+  --folio-border-strong: rgba(255, 255, 255, 0.15);
+  --folio-border-hover: rgba(255, 255, 255, 0.25);
+
+  --folio-text: #ffffff;
+  --folio-text-secondary: rgba(255, 255, 255, 0.8);
+  --folio-text-muted: rgba(255, 255, 255, 0.6);
+  --folio-text-subtle: rgba(255, 255, 255, 0.6);
+
+  --folio-cta-bg: #67e8f9;
+  --folio-cta-hover: #a5f3fc;
+  --folio-cta-text: #17130e;
+
+  --folio-accent: #22d3ee;
+  --folio-accent-hover: #67e8f9;
+  --folio-accent-text: #a5f3fc;
+  --folio-accent-surface: rgba(34, 211, 238, 0.12);
+  --folio-accent-border: rgba(103, 232, 249, 0.4);
+
+  --folio-success-surface: rgba(34, 211, 238, 0.08);
+  --folio-success-border: rgba(103, 232, 249, 0.25);
+  --folio-success-text: #a5f3fc;
+  --folio-success-btn-bg: #67e8f9;
+  --folio-success-btn-hover: #a5f3fc;
+  --folio-success-btn-text: #17130e;
+
+  --folio-focus-ring: color-mix(in srgb, #67e8f9 60%, transparent);
+  --folio-focus-offset: #000000;
+
+  --folio-danger-surface: rgba(239, 68, 68, 0.1);
+  --folio-danger-border: rgba(248, 113, 113, 0.3);
+  --folio-danger-text: #fecaca;
+  --folio-danger-hover: rgba(239, 68, 68, 0.1);
+
+  --folio-header-bg: rgba(0, 0, 0, 0.4);
+  --folio-header-home-bg: rgba(0, 0, 0, 0.25);
+  --folio-header-border: rgba(255, 255, 255, 0.1);
+  --folio-nav-bg: rgba(0, 0, 0, 0.4);
+  --folio-toast-bg: rgba(0, 0, 0, 0.8);
+  --folio-dialog-backdrop: rgba(0, 0, 0, 0.75);
+  --folio-dialog-bg: rgba(10, 15, 24, 0.95);
+}
+
+[data-theme='og-paper'] {
+  --folio-canvas: var(--color-paper-100);
+  --folio-surface: rgba(253, 251, 247, 0.8);
+  --folio-surface-elevated: var(--color-paper-50);
+  --folio-surface-subtle: rgba(253, 251, 247, 0.7);
+  --folio-surface-hover: var(--color-paper-200);
+  --folio-field-bg: var(--color-paper-50);
+  --folio-well-bg: var(--color-paper-100);
+
+  --folio-border: rgba(226, 215, 194, 0.7);
+  --folio-border-strong: var(--color-paper-300);
+  --folio-border-hover: var(--color-paper-400);
+
+  --folio-text: var(--color-ink-900);
+  --folio-text-secondary: var(--color-ink-700);
+  --folio-text-muted: var(--color-ink-500);
+  --folio-text-subtle: var(--color-ink-400);
+
+  --folio-cta-bg: var(--color-ink-900);
+  --folio-cta-hover: var(--color-ink-800);
+  --folio-cta-text: var(--color-paper-50);
+
+  --folio-accent: var(--color-brass-400);
+  --folio-accent-hover: var(--color-brass-500);
+  --folio-accent-text: var(--color-brass-600);
+  --folio-accent-surface: rgba(217, 144, 45, 0.12);
+  --folio-accent-border: rgba(217, 144, 45, 0.4);
+
+  --folio-success-surface: rgba(67, 97, 75, 0.08);
+  --folio-success-border: rgba(67, 97, 75, 0.3);
+  --folio-success-text: var(--color-forest-600);
+  --folio-success-btn-bg: var(--color-forest-600);
+  --folio-success-btn-hover: var(--color-forest-500);
+  --folio-success-btn-text: #ffffff;
+
+  --folio-focus-ring: var(--color-brass-600);
+  --folio-focus-offset: var(--color-paper-100);
+
+  --folio-danger-surface: rgba(220, 38, 38, 0.06);
+  --folio-danger-border: rgba(220, 38, 38, 0.3);
+  --folio-danger-text: #b91c1c;
+  --folio-danger-hover: #fef2f2;
+
+  --folio-header-bg: rgba(247, 243, 235, 0.85);
+  --folio-header-home-bg: rgba(247, 243, 235, 0.85);
+  --folio-header-border: rgba(226, 215, 194, 0.7);
+  --folio-nav-bg: rgba(247, 243, 235, 0.92);
+  --folio-toast-bg: var(--color-paper-50);
+  --folio-dialog-backdrop: rgba(23, 19, 14, 0.45);
+  --folio-dialog-bg: var(--color-paper-50);
+}
+
+[data-theme='og-ink'] {
+  --folio-canvas: var(--color-ink-950);
+  --folio-surface: rgba(42, 35, 25, 0.6);
+  --folio-surface-elevated: var(--color-ink-800);
+  --folio-surface-subtle: rgba(42, 35, 25, 0.4);
+  --folio-surface-hover: var(--color-ink-800);
+  --folio-field-bg: var(--color-ink-900);
+  --folio-well-bg: rgba(30, 25, 19, 0.6);
+
+  --folio-border: var(--color-ink-700);
+  --folio-border-strong: var(--color-ink-700);
+  --folio-border-hover: var(--color-ink-600);
+
+  --folio-text: var(--color-paper-100);
+  --folio-text-secondary: var(--color-paper-100);
+  --folio-text-muted: var(--color-ink-300);
+  --folio-text-subtle: var(--color-ink-300);
+
+  --folio-cta-bg: var(--color-paper-50);
+  --folio-cta-hover: var(--color-paper-200);
+  --folio-cta-text: var(--color-ink-900);
+
+  --folio-accent: var(--color-brass-300);
+  --folio-accent-hover: var(--color-brass-200);
+  --folio-accent-text: var(--color-brass-300);
+  --folio-accent-surface: rgba(217, 144, 45, 0.14);
+  --folio-accent-border: rgba(217, 144, 45, 0.4);
+
+  --folio-success-surface: rgba(67, 97, 75, 0.08);
+  --folio-success-border: rgba(67, 97, 75, 0.3);
+  --folio-success-text: var(--color-forest-300);
+  --folio-success-btn-bg: var(--color-forest-600);
+  --folio-success-btn-hover: var(--color-forest-500);
+  --folio-success-btn-text: #ffffff;
+
+  --folio-focus-ring: color-mix(in srgb, var(--color-brass-300) 80%, transparent);
+  --folio-focus-offset: var(--color-ink-950);
+
+  --folio-danger-surface: rgba(220, 38, 38, 0.08);
+  --folio-danger-border: rgba(248, 113, 113, 0.35);
+  --folio-danger-text: #fca5a5;
+  --folio-danger-hover: rgba(69, 10, 10, 0.3);
+
+  --folio-header-bg: rgba(23, 19, 14, 0.85);
+  --folio-header-home-bg: rgba(23, 19, 14, 0.85);
+  --folio-header-border: rgba(42, 35, 25, 0.7);
+  --folio-nav-bg: rgba(23, 19, 14, 0.92);
+  --folio-toast-bg: var(--color-ink-800);
+  --folio-dialog-backdrop: rgba(0, 0, 0, 0.75);
+  --folio-dialog-bg: var(--color-ink-900);
 }
 
 html {
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
   background-color: #000;
+  color-scheme: dark;
+}
+
+html[data-theme='og-paper'] {
+  background-color: var(--color-paper-100);
+  color-scheme: light;
+}
+
+html[data-theme='og-ink'] {
+  background-color: var(--color-ink-950);
   color-scheme: dark;
 }
 
@@ -29,6 +228,38 @@ body {
     );
   background-attachment: fixed;
   overflow-x: hidden;
+}
+
+[data-theme='og-paper'] body {
+  background-color: var(--color-paper-100);
+  color: var(--color-ink-900);
+  background-image:
+    radial-gradient(
+      60rem 60rem at 85% -10%,
+      color-mix(in srgb, var(--color-brass-400) 9%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      50rem 50rem at -10% 110%,
+      color-mix(in srgb, var(--color-forest-500) 7%, transparent),
+      transparent 55%
+    );
+}
+
+[data-theme='og-ink'] body {
+  background-color: var(--color-ink-950);
+  color: var(--color-paper-100);
+  background-image:
+    radial-gradient(
+      60rem 60rem at 85% -10%,
+      color-mix(in srgb, var(--color-brass-500) 12%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      50rem 50rem at -10% 110%,
+      color-mix(in srgb, var(--color-forest-600) 12%, transparent),
+      transparent 55%
+    );
 }
 
 /* Subtle paper grain — fixed layer, no layout cost */
@@ -62,6 +293,17 @@ body::before {
       0 1px 2px rgba(0, 0, 0, 0.3),
       0 10px 30px -14px rgba(0, 0, 0, 0.55);
   }
+  [data-theme='og-paper'] .shadow-soft {
+    box-shadow:
+      0 1px 2px rgba(23, 19, 14, 0.04),
+      0 8px 24px -12px rgba(23, 19, 14, 0.12);
+  }
+  [data-theme='og-ink'] .shadow-soft,
+  .dark .shadow-soft {
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.3),
+      0 10px 30px -14px rgba(0, 0, 0, 0.55);
+  }
   .glass {
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
@@ -75,8 +317,50 @@ body::before {
   }
 }
 
+/* Shared focus-ring & input overrides so static FOCUS_RING / FIELD_INPUT exports
+   theme cleanly across dark-glass, og-paper, and og-ink without altering dark-glass classes. */
+[data-theme='og-paper'] .folio-focus-ring:focus-visible,
+[data-theme='og-ink'] .folio-focus-ring:focus-visible {
+  --tw-ring-color: var(--folio-focus-ring);
+  --tw-ring-offset-color: var(--folio-focus-offset);
+}
+
+[data-theme='og-paper'] .folio-field {
+  border-color: var(--color-ink-400);
+  background-color: var(--folio-field-bg);
+  color: var(--folio-text);
+}
+[data-theme='og-ink'] .folio-field {
+  border-color: var(--color-ink-300);
+  background-color: var(--folio-field-bg);
+  color: var(--folio-text);
+}
+
+[data-theme='og-paper'] .folio-field::placeholder,
+[data-theme='og-ink'] .folio-field::placeholder {
+  color: var(--folio-text-muted);
+}
+
+[data-theme='og-paper'] .folio-field:hover {
+  border-color: var(--color-brass-500);
+}
+[data-theme='og-ink'] .folio-field:hover {
+  border-color: var(--color-brass-300);
+}
+
+[data-theme='og-paper'] .folio-field:focus {
+  border-color: var(--color-brass-600);
+}
+[data-theme='og-ink'] .folio-field:focus {
+  border-color: var(--color-brass-300);
+}
+
 ::selection {
   background-color: color-mix(in srgb, #22d3ee 45%, transparent);
+}
+[data-theme='og-paper'] ::selection,
+[data-theme='og-ink'] ::selection {
+  background-color: color-mix(in srgb, var(--color-brass-400) 40%, transparent);
 }
 
 ::-webkit-scrollbar {
@@ -85,6 +369,14 @@ body::before {
 }
 ::-webkit-scrollbar-thumb {
   @apply bg-white/20 rounded-full;
+}
+[data-theme='og-paper'] ::-webkit-scrollbar-thumb {
+  background-color: var(--color-paper-300);
+  border-radius: 9999px;
+}
+[data-theme='og-ink'] ::-webkit-scrollbar-thumb {
+  background-color: var(--color-ink-700);
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
@@ -98,6 +390,14 @@ body::before {
 /* Focus ring polish */
 :focus-visible {
   outline: 2px solid color-mix(in srgb, #22d3ee 60%, transparent);
+  outline-offset: 2px;
+}
+[data-theme='og-paper'] :focus-visible {
+  outline: 2px solid var(--color-brass-600);
+  outline-offset: 2px;
+}
+[data-theme='og-ink'] :focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-brass-400) 60%, transparent);
   outline-offset: 2px;
 }
 

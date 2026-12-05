@@ -24,6 +24,7 @@ import { usePendingTransfer } from './usePendingTransfer';
 import { cancelledError, useCancelOnUnmount } from './studioJob';
 import type { DocumentMetadataData, PdfDateData } from '../../types/engine';
 import { parseMetadataDate } from '../../utils/parse';
+import { useTheme } from '../theme';
 
 const ICON = (
   <svg
@@ -76,12 +77,6 @@ const MAX_METADATA_TEXT_LENGTH = 500;
 type TextKey = (typeof TEXT_FIELDS)[number]['key'];
 type DateKey = (typeof DATE_FIELDS)[number]['key'];
 
-/* Tinted dark surface, hairline border, one soft shadow. */
-const PANEL =
-  'relative overflow-hidden rounded-2xl border border-white/[0.12] bg-white/[0.05] backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.32)]';
-
-const SECTION_LABEL = 'text-[11px] font-semibold uppercase tracking-[0.16em] text-white/65';
-
 /* One field cell: label + Clear toggle on the first line, input below. The
    Clear checkbox stays the same native control in the same DOM order (the
    suites index them), just restyled as a pill. */
@@ -106,10 +101,28 @@ function FieldCell({
   onChange: (value: string) => void;
   onClear: (cleared: boolean) => void;
 }) {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
+  const labelClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60';
+  const clearPillClass = isPaper
+    ? 'border-paper-300 bg-paper-100 text-ink-700 hover:border-paper-400 peer-checked:border-brass-500/50 peer-checked:bg-brass-400/15 peer-checked:text-ink-900 peer-focus-visible:ring-2 peer-focus-visible:ring-brass-600 peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-paper-50'
+    : isInk
+      ? 'border-ink-700 bg-ink-900 text-ink-300 hover:border-ink-600 peer-checked:border-brass-400/50 peer-checked:bg-brass-400/15 peer-checked:text-brass-300 peer-focus-visible:ring-2 peer-focus-visible:ring-brass-400/60 peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-ink-800'
+      : 'border-white/10 bg-white/[0.04] text-white/55 hover:border-white/25 peer-checked:border-cyan-300/50 peer-checked:bg-cyan-400/[0.12] peer-checked:text-cyan-200 peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-300/60 peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-black';
+  const clearedInputClass = cleared
+    ? isPaper
+      ? 'border-dashed'
+      : isInk
+        ? 'border-dashed opacity-55'
+        : 'border-dashed border-white/20 opacity-45'
+    : '';
+
   return (
     <div className={mono ? 'sm:col-span-2' : ''}>
       <div className="mb-1.5 flex min-h-[44px] items-center justify-between gap-2 sm:min-h-0">
-        <label htmlFor={id} className="block text-xs font-medium text-white/60">
+        <label htmlFor={id} className={`block text-xs font-medium ${labelClass}`}>
           {label}
         </label>
         <label className="flex cursor-pointer items-center">
@@ -120,16 +133,16 @@ function FieldCell({
             checked={cleared}
             onChange={(e) => onClear(e.target.checked)}
           />
-          <span className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-white/55 transition-colors hover:border-white/25 peer-checked:border-cyan-300/50 peer-checked:bg-cyan-400/[0.12] peer-checked:text-cyan-200 peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-300/60 peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-black sm:min-h-[32px] sm:py-1">
+          <span
+            className={`flex min-h-[44px] items-center gap-1.5 rounded-full border px-2.5 text-[10px] font-semibold uppercase tracking-[0.08em] transition-colors sm:min-h-[32px] sm:py-1 ${clearPillClass}`}
+          >
             Clear
           </span>
         </label>
       </div>
       <input
         id={id}
-        className={`${FIELD_INPUT} ${
-          cleared ? 'border-dashed border-white/20 opacity-45' : ''
-        } ${mono ? 'font-mono text-[13px]' : ''}`}
+        className={`${FIELD_INPUT} ${clearedInputClass} ${mono ? 'font-mono text-[13px]' : ''}`}
         value={value}
         placeholder={placeholder}
         maxLength={maxLength}
@@ -146,6 +159,10 @@ function FieldCell({
  * custom keys (both unsupported by the engine, by design).
  */
 export default function MetadataTool() {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
   const { files, setFiles, addFiles, remove, opening, error: filesError } = usePdfFiles();
   const file = files[0] ?? null;
   const [meta, setMeta] = useState<DocumentMetadataData | null>(null);
@@ -383,6 +400,37 @@ export default function MetadataTool() {
       ]
     : [];
 
+  const panelClass = isPaper
+    ? 'relative overflow-hidden rounded-2xl border border-paper-300/70 bg-paper-50/80 backdrop-blur shadow-soft'
+    : isInk
+      ? 'relative overflow-hidden rounded-2xl border border-ink-700 bg-ink-800/60 backdrop-blur shadow-soft'
+      : 'relative overflow-hidden rounded-2xl border border-white/[0.12] bg-white/[0.05] backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.32)]';
+  const sectionLabelClass = isPaper
+    ? 'text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-500'
+    : isInk
+      ? 'text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-300'
+      : 'text-[11px] font-semibold uppercase tracking-[0.16em] text-white/65';
+  const statusMutedClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/50';
+  const mutedClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/55';
+  const continuedClass = isPaper
+    ? 'border-brass-500/25 bg-brass-400/[0.07] text-brass-600'
+    : isInk
+      ? 'border-brass-400/25 bg-brass-400/[0.07] text-brass-300'
+      : 'border-cyan-300/25 bg-cyan-400/[0.07] text-cyan-100/90';
+  const readOnlyBadgeClass = isPaper
+    ? 'border-paper-300 bg-paper-100 text-ink-500'
+    : isInk
+      ? 'border-ink-700 bg-ink-900 text-ink-300'
+      : 'border-white/10 bg-white/[0.04] text-white/55';
+  const readingDotClass = isPaper ? 'bg-brass-500' : isInk ? 'bg-brass-300' : 'bg-cyan-300';
+  const rowBorderClass = isPaper
+    ? 'border-paper-200'
+    : isInk
+      ? 'border-ink-700/70'
+      : 'border-white/[0.07]';
+  const rowValueClass = isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white/85';
+  const dateExampleClass = isPaper ? 'text-ink-700' : isInk ? 'text-paper-100' : 'text-white/60';
+
   return (
     <div className="py-6">
       <ToolHeading
@@ -392,7 +440,7 @@ export default function MetadataTool() {
       />
 
       {opening && (
-        <p role="status" className="text-sm text-white/50">
+        <p role="status" className={`text-sm ${statusMutedClass}`}>
           Opening PDF…
         </p>
       )}
@@ -411,7 +459,9 @@ export default function MetadataTool() {
       {file && (
         <div className="space-y-4">
           {continuedFrom && (
-            <p className="rounded-xl border border-cyan-300/25 bg-cyan-400/[0.07] px-4 py-2.5 text-xs leading-relaxed text-cyan-100/90">
+            <p
+              className={`rounded-xl border px-4 py-2.5 text-xs leading-relaxed ${continuedClass}`}
+            >
               Continued from{' '}
               {continuedFrom.producedBy.charAt(0).toUpperCase() + continuedFrom.producedBy.slice(1)}{' '}
               — {continuedFrom.sourceName} is loaded below by reference (not re-uploaded).
@@ -433,7 +483,7 @@ export default function MetadataTool() {
             />
 
             {previewError && (
-              <p role="status" className="mt-3 text-xs text-white/50">
+              <p role="status" className={`mt-3 text-xs ${statusMutedClass}`}>
                 {previewError}
               </p>
             )}
@@ -443,23 +493,25 @@ export default function MetadataTool() {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ type: 'spring', stiffness: 320, damping: 34 }}
-              className={`${PANEL} mt-4 p-4 sm:p-5`}
+              className={`${panelClass} mt-4 p-4 sm:p-5`}
             >
               <div className="mb-3 flex items-center justify-between gap-3">
-                <h2 id="studio-meta-current-heading" className={SECTION_LABEL}>
+                <h2 id="studio-meta-current-heading" className={sectionLabelClass}>
                   Current properties
                 </h2>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-white/55">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium ${readOnlyBadgeClass}`}
+                >
                   <LockIcon size={10} /> Read-only
                 </span>
               </div>
               {reading ? (
-                <p className="flex items-center gap-2 text-sm text-white/50" role="status">
+                <p className={`flex items-center gap-2 text-sm ${statusMutedClass}`} role="status">
                   <m.span
                     aria-hidden
                     animate={{ opacity: [0.35, 1, 0.35] }}
                     transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
-                    className="h-1.5 w-1.5 rounded-full bg-cyan-300"
+                    className={`h-1.5 w-1.5 rounded-full ${readingDotClass}`}
                   />
                   Reading…
                 </p>
@@ -468,17 +520,17 @@ export default function MetadataTool() {
                   {rows.map(([label, value]) => (
                     <div
                       key={label}
-                      className="flex items-baseline justify-between gap-3 border-b border-white/[0.07] py-1.5 last:border-0"
+                      className={`flex items-baseline justify-between gap-3 border-b py-1.5 last:border-0 ${rowBorderClass}`}
                     >
-                      <dt className="shrink-0 text-xs text-white/55">{label}</dt>
-                      <dd className="truncate text-right text-xs text-white/85" title={value}>
+                      <dt className={`shrink-0 text-xs ${mutedClass}`}>{label}</dt>
+                      <dd className={`truncate text-right text-xs ${rowValueClass}`} title={value}>
                         {value}
                       </dd>
                     </div>
                   ))}
                 </dl>
               ) : (
-                <p className="text-xs text-white/55">No metadata yet.</p>
+                <p className={`text-xs ${mutedClass}`}>No metadata yet.</p>
               )}
             </m.section>
 
@@ -487,15 +539,15 @@ export default function MetadataTool() {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.06 }}
-              className={`${PANEL} mt-4 p-4 sm:p-5`}
+              className={`${panelClass} mt-4 p-4 sm:p-5`}
             >
-              <h2 id="studio-meta-edit-heading" className={`${SECTION_LABEL} mb-1`}>
+              <h2 id="studio-meta-edit-heading" className={`${sectionLabelClass} mb-1`}>
                 Edit properties
               </h2>
-              <p className="mb-4 text-xs leading-relaxed text-white/55">
+              <p className={`mb-4 text-xs leading-relaxed ${mutedClass}`}>
                 Blank means leave unchanged. To remove a value, tick Clear — empty values can’t be
                 saved. Dates use{' '}
-                <span className="font-mono text-white/60">YYYY-MM-DD HH:MM:SS +HHMM</span>.
+                <span className={`font-mono ${dateExampleClass}`}>YYYY-MM-DD HH:MM:SS +HHMM</span>.
               </p>
               <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
                 {TEXT_FIELDS.map(({ key, label }) => (
@@ -544,7 +596,7 @@ export default function MetadataTool() {
             </div>
           )}
           {!done && !working && !reading && !hasChanges && (
-            <p className="text-xs text-white/55">
+            <p className={`text-xs ${mutedClass}`}>
               No changes yet — edit a field or tick Clear to remove a value.
             </p>
           )}

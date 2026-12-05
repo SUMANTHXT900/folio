@@ -1,6 +1,7 @@
 import { m } from 'framer-motion';
 import { updateManager, usePwaUpdate } from '../pwa/usePwaUpdate';
 import { formatIso } from '../utils/format';
+import { useTheme, THEMES, THEME_META, type ThemeId } from './theme';
 import InstallCard from './InstallCard';
 import { DEV_NOTES } from './devNotes';
 import { RELEASE_NOTES } from './releaseNotes';
@@ -10,23 +11,62 @@ declare const __FOLIO_BUILD_TIME__: string;
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
-/** One shared dark-glass surface for every card on this page. */
-const GLASS =
-  'relative overflow-hidden rounded-3xl border border-white/12 bg-white/[0.06] backdrop-blur-2xl ' +
-  'shadow-[0_8px_32px_-12px_rgba(0,0,0,0.55)]';
+/** Theme-aware chrome: one shared surface language per theme. Dark-glass
+    keeps its exact glass; OG Paper / OG Ink reproduce 729994b editorial
+    surfaces (paper card + brass hairlines, ink card + brass hairlines). */
+function glassClass(theme: ThemeId): string {
+  if (theme === 'og-paper')
+    return 'relative overflow-hidden rounded-3xl border border-paper-300 bg-paper-50 shadow-soft';
+  if (theme === 'og-ink')
+    return 'relative overflow-hidden rounded-3xl border border-ink-700 bg-ink-800/50 shadow-soft';
+  return (
+    'relative overflow-hidden rounded-3xl border border-white/12 bg-white/[0.06] backdrop-blur-2xl ' +
+    'shadow-[0_8px_32px_-12px_rgba(0,0,0,0.55)]'
+  );
+}
 
-/** Nested, darker well for secondary information inside a glass card. */
-const WELL = 'rounded-2xl border border-white/10 bg-black/25';
+/** Nested, darker well for secondary information inside a card. */
+function wellClass(theme: ThemeId): string {
+  if (theme === 'og-paper') return 'rounded-2xl border border-paper-300 bg-paper-100';
+  if (theme === 'og-ink') return 'rounded-2xl border border-ink-700 bg-ink-900/60';
+  return 'rounded-2xl border border-white/10 bg-black/25';
+}
 
 const ENTRANCE = { initial: { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 } };
 
-const BADGE =
-  'inline-flex items-center rounded-full border border-white/12 bg-white/[0.06] ' +
-  'px-3 py-1 font-mono text-[11px] tabular-nums text-white/70';
+function badgeClass(theme: ThemeId): string {
+  if (theme === 'og-paper')
+    return (
+      'inline-flex items-center rounded-full border border-paper-300 bg-paper-100 ' +
+      'px-3 py-1 font-mono text-[11px] tabular-nums text-ink-500'
+    );
+  if (theme === 'og-ink')
+    return (
+      'inline-flex items-center rounded-full border border-ink-600 bg-ink-900 ' +
+      'px-3 py-1 font-mono text-[11px] tabular-nums text-ink-300'
+    );
+  return (
+    'inline-flex items-center rounded-full border border-white/12 bg-white/[0.06] ' +
+    'px-3 py-1 font-mono text-[11px] tabular-nums text-white/70'
+  );
+}
 
-const ACCENT_BADGE =
-  'inline-flex items-center rounded-full border border-cyan-300/30 bg-cyan-400/10 ' +
-  'px-3 py-1 font-mono text-xs text-cyan-200';
+function accentBadgeClass(theme: ThemeId): string {
+  if (theme === 'og-paper')
+    return (
+      'inline-flex items-center rounded-full border border-brass-500/30 bg-brass-400/[0.12] ' +
+      'px-3 py-1 font-mono text-xs text-brass-600'
+    );
+  if (theme === 'og-ink')
+    return (
+      'inline-flex items-center rounded-full border border-brass-400/30 bg-brass-400/[0.12] ' +
+      'px-3 py-1 font-mono text-xs text-brass-300'
+    );
+  return (
+    'inline-flex items-center rounded-full border border-cyan-300/30 bg-cyan-400/10 ' +
+    'px-3 py-1 font-mono text-xs text-cyan-200'
+  );
+}
 
 export type FolioChannel = 'production' | 'dev-preview' | 'local';
 
@@ -85,12 +125,42 @@ function ClockIcon({ className = '' }: { className?: string }) {
  */
 function DevChannelCard() {
   const state = usePwaUpdate();
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
   const channel = folioChannel(typeof window !== 'undefined' ? window.location.hostname : '');
   // Hooks run unconditionally; production (or an empty notes list) renders
   // nothing at all — hence the early return AFTER the hooks above.
   if (channel === 'production' || !DEV_NOTES[0]) return null;
   const version = typeof __FOLIO_VERSION__ !== 'undefined' ? __FOLIO_VERSION__ : '1.1.0';
   const buildTime = typeof __FOLIO_BUILD_TIME__ !== 'undefined' ? __FOLIO_BUILD_TIME__ : '';
+  const h2 =
+    'font-display text-base font-semibold tracking-tight ' +
+    (isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white');
+  const channelPill =
+    'inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] ' +
+    (isPaper
+      ? 'border-paper-300 bg-paper-100 text-ink-500'
+      : isInk
+        ? 'border-ink-600 bg-ink-900 text-ink-300'
+        : 'border-white/12 bg-white/[0.07] text-white/70');
+  const eyebrow =
+    'text-[10px] font-semibold uppercase tracking-[0.12em] ' +
+    (isPaper ? 'text-ink-400' : isInk ? 'text-ink-300' : 'text-white/65');
+  const bodySm =
+    'mt-1 text-sm leading-relaxed ' +
+    (isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60');
+  const topRule =
+    'pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent ' +
+    (isPaper || isInk ? 'via-brass-400/40' : 'via-cyan-300/40') +
+    ' to-transparent';
+  const prodLink =
+    'underline underline-offset-4 transition-colors ' +
+    (isPaper
+      ? 'text-ink-700 decoration-paper-300 hover:text-brass-600 hover:decoration-brass-400/40'
+      : isInk
+        ? 'text-paper-100/75 decoration-ink-600 hover:text-brass-300 hover:decoration-brass-400/40'
+        : 'text-white/75 decoration-white/20 hover:text-cyan-200 hover:decoration-cyan-300/40');
   return (
     <m.section
       data-dev-channel={channel}
@@ -99,23 +169,16 @@ function DevChannelCard() {
       animate={ENTRANCE.animate}
       transition={{ duration: 0.45, ease, delay: 0.05 }}
       aria-label="Build channel"
-      className={`mb-5 scroll-mt-24 p-5 sm:p-6 ${GLASS}`}
+      className={`mb-5 scroll-mt-24 p-5 sm:p-6 ${glassClass(theme)}`}
     >
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/40 to-transparent"
-      />
+      <span aria-hidden className={topRule} />
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-display text-base font-semibold tracking-tight text-white">
-              Build channel
-            </h2>
-            <span className="inline-flex items-center rounded-full border border-white/12 bg-white/[0.07] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/70">
-              {CHANNEL_BADGE[channel]}
-            </span>
+            <h2 className={h2}>Build channel</h2>
+            <span className={channelPill}>{CHANNEL_BADGE[channel]}</span>
           </div>
-          <p className="mt-1 text-sm leading-relaxed text-white/60">
+          <p className={bodySm}>
             A non-production build. This card exists so a fresh load proves which update actually
             landed.
           </p>
@@ -123,39 +186,48 @@ function DevChannelCard() {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <span className={ACCENT_BADGE}>v{version}</span>
+        <span className={accentBadgeClass(theme)}>v{version}</span>
         <time
           dateTime={buildTime || undefined}
-          className={`${BADGE} inline-flex items-center gap-1.5`}
+          className={`${badgeClass(theme)} inline-flex items-center gap-1.5`}
         >
-          <ClockIcon className="text-white/65" />
+          <ClockIcon
+            className={isPaper ? 'text-ink-400' : isInk ? 'text-ink-300' : 'text-white/65'}
+          />
           Built {buildTime ? formatIso(buildTime) : '— time unavailable'}
         </time>
       </div>
 
-      <div className={`mt-3 px-3.5 py-3 ${WELL}`}>
-        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/65">
-          Service worker
-        </p>
-        <p className="mt-1 text-xs leading-relaxed text-white/70" role="status">
+      <div className={`mt-3 px-3.5 py-3 ${wellClass(theme)}`}>
+        <p className={eyebrow}>Service worker</p>
+        <p
+          className={
+            'mt-1 text-xs leading-relaxed ' +
+            (isPaper ? 'text-ink-700' : isInk ? 'text-paper-100' : 'text-white/70')
+          }
+          role="status"
+        >
           {state.statusText}
         </p>
       </div>
 
       <div className="mt-4">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/65">
-          Shipped waves — this build and the one before
-        </p>
+        <p className={eyebrow}>Shipped waves — this build and the one before</p>
         <NotesPair entries={DEV_NOTES} changelogBranch="dev" />
       </div>
 
-      <p className="mt-4 text-xs leading-relaxed text-white/65">
+      <p
+        className={
+          'mt-4 text-xs leading-relaxed ' +
+          (isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/65')
+        }
+      >
         This preview build may change daily. Production is{' '}
         <a
           href="https://folio-pdf.pages.dev"
           target="_blank"
           rel="noopener noreferrer"
-          className="text-white/75 underline decoration-white/20 underline-offset-4 transition-colors hover:text-cyan-200 hover:decoration-cyan-300/40"
+          className={prodLink}
         >
           folio-pdf.pages.dev
         </a>
@@ -213,54 +285,96 @@ const CHANGELOG_BASE = 'https://github.com/SUMANTHXT900/folio/blob';
  * pair reads as "this is new, that is what you had".
  */
 function NoteCard({ entry, tone }: { entry: NotesEntry; tone: 'current' | 'previous' }) {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
   const isCurrent = tone === 'current';
+  const card =
+    'rounded-2xl border px-4 py-3 ' +
+    (isCurrent
+      ? isPaper
+        ? 'border-brass-500/25 bg-brass-400/[0.07]'
+        : isInk
+          ? 'border-brass-400/25 bg-brass-400/[0.07]'
+          : 'border-cyan-300/25 bg-cyan-400/[0.07]'
+      : isPaper
+        ? 'border-paper-300 bg-paper-100'
+        : isInk
+          ? 'border-ink-700 bg-ink-900/50'
+          : 'border-white/10 bg-white/[0.03]');
+  const label =
+    'inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] ' +
+    (isCurrent
+      ? isPaper
+        ? 'text-brass-600'
+        : isInk
+          ? 'text-brass-300'
+          : 'text-cyan-200'
+      : isPaper
+        ? 'text-ink-400'
+        : isInk
+          ? 'text-ink-300'
+          : 'text-white/65');
+  const dot =
+    'h-1.5 w-1.5 rounded-full shadow-sm ' + (isPaper || isInk ? 'bg-brass-400' : 'bg-cyan-300');
+  const build =
+    'mt-1 font-mono text-xs ' +
+    (isCurrent
+      ? isPaper
+        ? 'font-semibold text-ink-900'
+        : isInk
+          ? 'font-semibold text-paper-100'
+          : 'font-semibold text-cyan-100'
+      : isPaper
+        ? 'text-ink-500'
+        : isInk
+          ? 'text-ink-300'
+          : 'text-white/65');
+  const noteText =
+    'flex gap-2.5 text-sm leading-relaxed ' +
+    (isCurrent
+      ? isPaper
+        ? 'text-ink-700'
+        : isInk
+          ? 'text-paper-100/80'
+          : 'text-white/70'
+      : isPaper
+        ? 'text-ink-500'
+        : isInk
+          ? 'text-ink-300'
+          : 'text-white/55');
+  const bullet =
+    'mt-[7px] h-1 w-1 shrink-0 rounded-full ' +
+    (isCurrent
+      ? isPaper || isInk
+        ? 'bg-brass-400/70'
+        : 'bg-cyan-300/70'
+      : isPaper
+        ? 'bg-paper-400'
+        : isInk
+          ? 'bg-ink-600'
+          : 'bg-white/20');
   return (
-    <div
-      data-note-tone={tone}
-      className={
-        'rounded-2xl border px-4 py-3 ' +
-        (isCurrent ? 'border-cyan-300/25 bg-cyan-400/[0.07]' : 'border-white/10 bg-white/[0.03]')
-      }
-    >
+    <div data-note-tone={tone} className={card}>
       <div className="flex items-center gap-2">
-        <span
-          className={
-            'inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] ' +
-            (isCurrent ? 'text-cyan-200' : 'text-white/65')
-          }
-        >
-          {isCurrent && (
-            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-sm" />
-          )}
+        <span className={label}>
+          {isCurrent && <span aria-hidden className={dot} />}
           {isCurrent ? 'Current' : 'Previous'}
         </span>
-        <span className="ml-auto font-mono text-[11px] tabular-nums text-white/65">
+        <span
+          className={
+            'ml-auto font-mono text-[11px] tabular-nums ' +
+            (isPaper ? 'text-ink-400' : isInk ? 'text-ink-300' : 'text-white/65')
+          }
+        >
           {formatNoteDate(entry.date)}
         </span>
       </div>
-      <p
-        className={
-          'mt-1 font-mono text-xs ' + (isCurrent ? 'font-semibold text-cyan-100' : 'text-white/65')
-        }
-      >
-        {entry.build}
-      </p>
+      <p className={build}>{entry.build}</p>
       <ul className="mt-2 space-y-1.5">
         {entry.notes.map((note) => (
-          <li
-            key={note.slice(0, 24)}
-            className={
-              'flex gap-2.5 text-sm leading-relaxed ' +
-              (isCurrent ? 'text-white/70' : 'text-white/55')
-            }
-          >
-            <span
-              aria-hidden
-              className={
-                'mt-[7px] h-1 w-1 shrink-0 rounded-full ' +
-                (isCurrent ? 'bg-cyan-300/70' : 'bg-white/20')
-              }
-            />
+          <li key={note.slice(0, 24)} className={noteText}>
+            <span aria-hidden className={bullet} />
             <span className="text-pretty">{note}</span>
           </li>
         ))}
@@ -283,9 +397,19 @@ function NotesPair({
   entries: readonly NotesEntry[];
   changelogBranch: 'dev' | 'main';
 }) {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
   const current = entries[0];
   const previous = entries[1];
   if (!current) return null;
+  const link =
+    'mt-2 inline-flex min-h-[44px] items-center gap-1 text-xs underline underline-offset-4 transition-colors ' +
+    (isPaper
+      ? 'text-ink-500 decoration-paper-300 hover:text-brass-600 hover:decoration-brass-400/40'
+      : isInk
+        ? 'text-ink-300 decoration-ink-600 hover:text-brass-300 hover:decoration-brass-400/40'
+        : 'text-white/65 decoration-white/20 hover:text-cyan-200 hover:decoration-cyan-300/40');
   return (
     <div className="mt-2">
       <div className={`grid gap-2 ${previous ? 'sm:grid-cols-2' : ''}`}>
@@ -296,7 +420,7 @@ function NotesPair({
         href={`${CHANGELOG_BASE}/${changelogBranch}/docs/CHANGELOG.md`}
         target="_blank"
         rel="noopener noreferrer"
-        className="mt-2 inline-flex min-h-[44px] items-center gap-1 text-xs text-white/65 underline decoration-white/20 underline-offset-4 transition-colors hover:text-cyan-200 hover:decoration-cyan-300/40"
+        className={link}
       >
         Every earlier release is in the changelog
         <svg
@@ -326,16 +450,33 @@ function NotesPair({
  * never pose as production release notes). Never fetched at runtime.
  */
 function UpdateNotes({ channel }: { channel: FolioChannel }) {
-  const chrome = `mt-4 ${WELL} px-4 py-1`;
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+  const chrome = `mt-4 ${wellClass(theme)} px-4 py-1`;
+  const downLink =
+    'group inline-flex min-h-[44px] items-center gap-1.5 text-sm transition-colors ' +
+    (isPaper
+      ? 'text-ink-700 hover:text-brass-600'
+      : isInk
+        ? 'text-paper-100/80 hover:text-brass-300'
+        : 'text-white/70 hover:text-cyan-200');
+  const downUnderline =
+    'underline underline-offset-4 ' +
+    (isPaper
+      ? 'decoration-paper-300 group-hover:decoration-brass-400/40'
+      : isInk
+        ? 'decoration-ink-600 group-hover:decoration-brass-400/40'
+        : 'decoration-white/20 group-hover:decoration-cyan-300/40');
   if (channel !== 'production') {
     return (
       <div aria-label="What changed" className={chrome}>
         <a
           href="#build-channel"
           onClick={(event) => scrollToId(event, 'build-channel')}
-          className="group inline-flex min-h-[44px] items-center gap-1.5 text-sm text-white/70 transition-colors hover:text-cyan-200"
+          className={downLink}
         >
-          <span className="underline decoration-white/20 underline-offset-4 group-hover:decoration-cyan-300/40">
+          <span className={downUnderline}>
             See what&apos;s new in the Build channel card below.
           </span>
           <svg
@@ -361,15 +502,25 @@ function UpdateNotes({ channel }: { channel: FolioChannel }) {
   if (!notes[0]) {
     return (
       <div aria-label="What changed" className={`${chrome} py-3`}>
-        <p className="text-sm leading-relaxed text-white/60">
+        <p
+          className={
+            'text-sm leading-relaxed ' +
+            (isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60')
+          }
+        >
           Update installed (v{version}). What&apos;s-new notes aren&apos;t included with this build.
         </p>
       </div>
     );
   }
   return (
-    <div aria-label="What changed" className={`${WELL} mt-4 px-4 py-3.5`}>
-      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-white/65">
+    <div aria-label="What changed" className={`${wellClass(theme)} mt-4 px-4 py-3.5`}>
+      <p
+        className={
+          'text-[10px] font-semibold uppercase tracking-[0.12em] ' +
+          (isPaper ? 'text-ink-400' : isInk ? 'text-ink-300' : 'text-white/65')
+        }
+      >
         What changed — this release and the one before
       </p>
       <NotesPair entries={notes} changelogBranch="main" />
@@ -380,6 +531,9 @@ function UpdateNotes({ channel }: { channel: FolioChannel }) {
 /** App updates: checks for a worker and explains when it is waiting. */
 function UpdateCard() {
   const state = usePwaUpdate();
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
   const busy = state.phase === 'checking' || state.phase === 'applying';
   const disabled = !state.canCheck || busy;
   const version = typeof __FOLIO_VERSION__ !== 'undefined' ? __FOLIO_VERSION__ : '1.1.0';
@@ -410,30 +564,58 @@ function UpdateCard() {
       animate={ENTRANCE.animate}
       transition={{ duration: 0.45, ease }}
       aria-label="App updates"
-      className={`mb-5 scroll-mt-24 p-5 sm:p-6 ${GLASS}`}
+      className={`mb-5 scroll-mt-24 p-5 sm:p-6 ${glassClass(theme)}`}
     >
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/50 to-transparent"
+        className={
+          'pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent to-transparent ' +
+          (isPaper || isInk ? 'via-brass-400/50' : 'via-cyan-300/50')
+        }
       />
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h2 className="font-display text-base font-semibold tracking-tight text-white">
+          <h2
+            className={
+              'font-display text-base font-semibold tracking-tight ' +
+              (isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white')
+            }
+          >
             App updates
           </h2>
-          <p className="mt-1 text-sm leading-relaxed text-white/60" role="status">
+          <p
+            className={
+              'mt-1 text-sm leading-relaxed ' +
+              (isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60')
+            }
+            role="status"
+          >
             {state.statusText}
           </p>
           {state.offlineReady === false &&
             state.phase !== 'local' &&
             state.phase !== 'unsupported' && (
-              <p className="mt-1 text-sm leading-relaxed text-white/50">
+              <p
+                className={
+                  'mt-1 text-sm leading-relaxed ' +
+                  (isPaper ? 'text-ink-400' : isInk ? 'text-ink-300' : 'text-white/50')
+                }
+              >
                 Offline setup has not completed yet.
               </p>
             )}
-          {proof !== null && <p className="mt-1 font-mono text-xs text-cyan-200/80">{proof}</p>}
+          {proof !== null && (
+            <p
+              className={
+                'mt-1 font-mono text-xs ' +
+                (isPaper ? 'text-brass-600' : isInk ? 'text-brass-300/80' : 'text-cyan-200/80')
+              }
+            >
+              {proof}
+            </p>
+          )}
         </div>
-        <span className={ACCENT_BADGE}>v{version}</span>
+        <span className={accentBadgeClass(theme)}>v{version}</span>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -444,7 +626,14 @@ function UpdateCard() {
           whileHover={disabled ? undefined : { y: -1 }}
           whileTap={disabled ? undefined : { scale: 0.97 }}
           transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-          className="group inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-cyan-300 px-5 text-sm font-semibold text-ink-950 shadow-[0_2px_8px_rgba(0,0,0,0.35)] transition-colors hover:bg-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black disabled:cursor-not-allowed disabled:opacity-40"
+          className={
+            'group inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-sm font-semibold shadow-[0_2px_8px_rgba(0,0,0,0.35)] transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-40 ' +
+            (isPaper
+              ? 'bg-ink-900 text-paper-50 hover:bg-ink-800 focus-visible:ring-brass-400/60 focus-visible:ring-offset-2 focus-visible:ring-offset-paper-50'
+              : isInk
+                ? 'bg-paper-50 text-ink-900 hover:bg-paper-200 focus-visible:ring-brass-400/60 focus-visible:ring-offset-2 focus-visible:ring-offset-ink-900'
+                : 'bg-cyan-300 text-ink-950 hover:bg-cyan-200 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black')
+          }
         >
           {busy ? (
             <span
@@ -472,9 +661,11 @@ function UpdateCard() {
         </m.button>
         <time
           dateTime={buildTime || undefined}
-          className={`${BADGE} inline-flex items-center gap-1.5`}
+          className={`${badgeClass(theme)} inline-flex items-center gap-1.5`}
         >
-          <ClockIcon className="text-white/65" />
+          <ClockIcon
+            className={isPaper ? 'text-ink-400' : isInk ? 'text-ink-300' : 'text-white/65'}
+          />
           Built {buildTime ? formatIso(buildTime) : '— time unavailable'}
         </time>
       </div>
@@ -486,7 +677,121 @@ function UpdateCard() {
   );
 }
 
+/** Appearance — the same 3-option theme picker as the header gear,
+    for users who look inside About first. Synced via useTheme. */
+function AppearanceCard() {
+  const { theme, setTheme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+  return (
+    <m.section
+      initial={ENTRANCE.initial}
+      animate={ENTRANCE.animate}
+      transition={{ duration: 0.45, ease }}
+      aria-label="Appearance"
+      className={`mb-5 scroll-mt-24 p-5 sm:p-6 ${glassClass(theme)}`}
+    >
+      <h2
+        className={
+          'font-display text-base font-semibold tracking-tight ' +
+          (isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white')
+        }
+      >
+        Appearance
+      </h2>
+      <p
+        className={
+          'mt-1 text-sm leading-relaxed ' +
+          (isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60')
+        }
+      >
+        Pick the Folio look. It applies instantly and stays on this device.
+      </p>
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" aria-label="Theme">
+        {THEMES.map((id) => {
+          const meta = THEME_META[id];
+          const active = id === theme;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setTheme(id)}
+              className={
+                'flex min-h-[44px] items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors ' +
+                (active
+                  ? isPaper
+                    ? 'border-brass-500/50 bg-brass-400/[0.12] ring-2 ring-brass-400/50'
+                    : isInk
+                      ? 'border-brass-400/50 bg-brass-400/[0.12] ring-2 ring-brass-400/50'
+                      : 'border-cyan-300/50 bg-cyan-400/[0.12] ring-2 ring-cyan-300/40'
+                  : isPaper
+                    ? 'border-paper-300 bg-paper-100 hover:border-paper-400'
+                    : isInk
+                      ? 'border-ink-700 bg-ink-900/60 hover:border-ink-600'
+                      : 'border-white/10 bg-white/[0.04] hover:border-white/25')
+              }
+            >
+              <span aria-hidden className="flex shrink-0 -space-x-1">
+                {meta.swatches.map((hex) => (
+                  <span
+                    key={hex}
+                    className="h-5 w-5 rounded-full border border-black/10"
+                    style={{ backgroundColor: hex }}
+                  />
+                ))}
+              </span>
+              <span className="min-w-0">
+                <span
+                  className={
+                    'block text-sm font-semibold ' +
+                    (isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white')
+                  }
+                >
+                  {meta.label}
+                  {active ? ' ✓' : ''}
+                </span>
+                <span
+                  className={
+                    'block truncate text-xs ' +
+                    (isPaper ? 'text-ink-400' : isInk ? 'text-ink-300' : 'text-white/55')
+                  }
+                >
+                  {meta.description}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </m.section>
+  );
+}
+
 export default function About() {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+  const backLink =
+    'group inline-flex min-h-[44px] items-center gap-2 text-sm transition-colors ' +
+    (isPaper
+      ? 'text-ink-500 hover:text-ink-900'
+      : isInk
+        ? 'text-ink-300 hover:text-paper-100'
+        : 'text-white/65 hover:text-white');
+  const backCircle =
+    'flex h-7 w-7 items-center justify-center rounded-full border transition-[transform,border-color] group-hover:-translate-x-0.5 ' +
+    (isPaper
+      ? 'border-paper-300 bg-paper-100 group-hover:border-brass-400/60'
+      : isInk
+        ? 'border-ink-700 bg-ink-900 group-hover:border-brass-400/40'
+        : 'border-white/12 bg-white/[0.05] group-hover:border-cyan-300/40');
+  const h1 =
+    'mt-2 font-display text-2xl font-semibold tracking-tight sm:text-3xl ' +
+    (isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white');
+  const sub =
+    'mt-1.5 max-w-xl text-sm leading-relaxed text-pretty ' +
+    (isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/65');
   return (
     <div className="mx-auto max-w-2xl py-2">
       {/* Header — a single back-link, then the name and the one promise the
@@ -497,11 +802,8 @@ export default function About() {
         transition={{ duration: 0.4, ease }}
         className="mb-6"
       >
-        <a
-          href="#/"
-          className="group inline-flex min-h-[44px] items-center gap-2 text-sm text-white/65 transition-colors hover:text-white"
-        >
-          <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/12 bg-white/[0.05] transition-[transform,border-color] group-hover:-translate-x-0.5 group-hover:border-cyan-300/40">
+        <a href="#/" className={backLink}>
+          <span className={backCircle}>
             <svg
               width="12"
               height="12"
@@ -518,18 +820,17 @@ export default function About() {
           </span>
           All tools
         </a>
-        <h1 className="mt-2 font-display text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-          About Folio
-        </h1>
-        <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-white/65 text-pretty">
-          Private PDF tools that run entirely on this device.
-        </p>
+        <h1 className={h1}>About Folio</h1>
+        <p className={sub}>Private PDF tools that run entirely on this device.</p>
       </m.header>
 
       {/* App updates — one Update button (F-13). The worker check runs on
           every launch and auto-applies; the button runs the same check on
           demand. Version + build stamp prove which build actually landed. */}
       <UpdateCard />
+
+      {/* Appearance — the in-page theme picker (mirrors the header gear). */}
+      <AppearanceCard />
 
       {/* Install app — home-screen entry (PWA installability). Chromium
           spends the stashed beforeinstallprompt; iOS gets manual steps;
@@ -548,10 +849,19 @@ export default function About() {
         animate={ENTRANCE.animate}
         transition={{ duration: 0.45, ease, delay: 0.1 }}
         aria-label="Privacy"
-        className={`p-5 sm:p-6 ${GLASS}`}
+        className={`p-5 sm:p-6 ${glassClass(theme)}`}
       >
         <div className="flex items-start gap-3">
-          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-white/[0.05] text-cyan-200">
+          <span
+            className={
+              'mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ' +
+              (isPaper
+                ? 'border-paper-300 bg-paper-100 text-brass-600'
+                : isInk
+                  ? 'border-ink-700 bg-ink-900 text-brass-300'
+                  : 'border-white/12 bg-white/[0.05] text-cyan-200')
+            }
+          >
             <svg
               width="16"
               height="16"
@@ -568,23 +878,49 @@ export default function About() {
             </svg>
           </span>
           <div className="min-w-0">
-            <h2 className="font-display text-base font-semibold tracking-tight text-white">
+            <h2
+              className={
+                'font-display text-base font-semibold tracking-tight ' +
+                (isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white')
+              }
+            >
               Private by design
             </h2>
-            <p className="mt-1 text-sm leading-relaxed text-white/60">
+            <p
+              className={
+                'mt-1 text-sm leading-relaxed ' +
+                (isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60')
+              }
+            >
               Every tool runs on your device with a local engine — files are read in the browser and
               stay on your device. No accounts, works offline.
             </p>
           </div>
         </div>
-        <div className="mt-3 border-t border-white/8 pt-3 text-xs leading-relaxed text-white/65">
+        <div
+          className={
+            'mt-3 border-t pt-3 text-xs leading-relaxed ' +
+            (isPaper
+              ? 'border-paper-300 text-ink-500'
+              : isInk
+                ? 'border-ink-700 text-ink-300'
+                : 'border-white/8 text-white/65')
+          }
+        >
           When you&apos;re online, Folio loads a cookieless Cloudflare analytics script that counts
           visits only — no cookies, no personal data, and nothing about your documents.{' '}
           <a
             href="https://github.com/SUMANTHXT900/folio"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-white/75 underline decoration-white/20 underline-offset-4 transition-colors hover:text-cyan-200 hover:decoration-cyan-300/40"
+            className={
+              'underline underline-offset-4 transition-colors ' +
+              (isPaper
+                ? 'text-ink-700 decoration-paper-300 hover:text-brass-600 hover:decoration-brass-400/40'
+                : isInk
+                  ? 'text-paper-100/75 decoration-ink-600 hover:text-brass-300 hover:decoration-brass-400/40'
+                  : 'text-white/75 decoration-white/20 hover:text-cyan-200 hover:decoration-cyan-300/40')
+            }
           >
             Open source
           </a>
@@ -598,13 +934,32 @@ export default function About() {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.5, delay: 0.2 }}
-        className="mt-8 flex flex-col items-center gap-2 border-t border-white/10 pt-5 text-center"
+        className={
+          'mt-8 flex flex-col items-center gap-2 border-t pt-5 text-center ' +
+          (isPaper ? 'border-paper-300' : isInk ? 'border-ink-700' : 'border-white/10')
+        }
       >
-        <p className="text-xs text-white/65">
-          Built by <span className="font-medium text-white/80">Sai Sumanth Giduthuri</span> · ECE @
-          GITAM
+        <p
+          className={
+            'text-xs ' + (isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/65')
+          }
+        >
+          Built by{' '}
+          <span
+            className={
+              'font-medium ' +
+              (isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white/80')
+            }
+          >
+            Sai Sumanth Giduthuri
+          </span>{' '}
+          · ECE @ GITAM
         </p>
-        <p className="text-[11px] text-white/65">
+        <p
+          className={
+            'text-[11px] ' + (isPaper ? 'text-ink-400' : isInk ? 'text-ink-300' : 'text-white/65')
+          }
+        >
           Scanning by scanic (MIT) — detector assets self-hosted, runs on-device.
         </p>
       </m.footer>

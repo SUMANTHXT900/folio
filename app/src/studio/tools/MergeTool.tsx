@@ -15,6 +15,7 @@ import { usePdfFiles } from '../hooks/usePdfFiles';
 import { runStudioOperation, type StudioOutput, type StudioJob } from '../services/folio';
 import { usePendingTransfer } from './usePendingTransfer';
 import { cancelledError, useCancelOnUnmount } from './studioJob';
+import { useTheme } from '../theme';
 
 /** Total input budget for one merge (engine + memory guard). */
 const MAX_TOTAL_BYTES = 100 * 1024 * 1024;
@@ -106,7 +107,12 @@ const MergeDragRow = memo(function MergeDragRow({
   onRemove: (id: string) => void;
   onMoveKey: (index: number, dir: -1 | 1) => void;
 }) {
+  const { theme } = useTheme();
   const controls = useDragControls();
+  const dragShadow =
+    theme === 'og-paper'
+      ? '0 18px 36px -14px rgba(23,19,14,0.22)'
+      : '0 22px 44px -20px rgba(0,0,0,0.85)';
   return (
     <Reorder.Item
       value={file.id}
@@ -116,7 +122,7 @@ const MergeDragRow = memo(function MergeDragRow({
       style={{ touchAction: 'pan-y' }}
       whileDrag={{
         scale: 1.02,
-        boxShadow: '0 22px 44px -20px rgba(0,0,0,0.85)',
+        boxShadow: dragShadow,
       }}
     >
       {/* Entrance runs on an inner wrapper so it never fights the reorder
@@ -157,8 +163,40 @@ const MergeRow = memo(function MergeRow({
   onMoveKey: (index: number, dir: -1 | 1) => void;
   dragControls: DragControls;
 }) {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
+  const rowClass = isPaper
+    ? 'border-paper-300 bg-paper-50 hover:border-paper-400 hover:bg-paper-50 shadow-soft'
+    : isInk
+      ? 'border-ink-700 bg-ink-800/70 hover:border-ink-600 hover:bg-ink-800'
+      : 'border-white/10 bg-white/[0.05] hover:border-white/20 hover:bg-white/[0.08]';
+
+  const handleClass = isPaper
+    ? 'text-ink-400 hover:bg-paper-200 hover:text-brass-600 folio-focus-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60 focus-visible:ring-offset-1 focus-visible:ring-offset-paper-50'
+    : isInk
+      ? 'text-ink-300 hover:bg-ink-700 hover:text-brass-300 folio-focus-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60 focus-visible:ring-offset-1 focus-visible:ring-offset-ink-800'
+      : 'text-white/50 hover:bg-white/[0.06] hover:text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-1 focus-visible:ring-offset-black';
+
+  const indexClass = isPaper ? 'text-brass-600' : isInk ? 'text-brass-300' : 'text-white/50';
+  const iconClass = isPaper
+    ? 'border-brass-500/20 bg-brass-400/15 text-brass-600'
+    : isInk
+      ? 'border-brass-400/25 bg-brass-400/15 text-brass-300'
+      : 'border-white/10 bg-white/[0.05] text-cyan-200/80';
+  const nameClass = isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white';
+  const metaClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/55';
+  const removeClass = isPaper
+    ? 'text-ink-500 hover:bg-red-50 hover:text-red-700 folio-focus-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60 focus-visible:ring-offset-1 focus-visible:ring-offset-paper-50'
+    : isInk
+      ? 'text-ink-300 hover:bg-red-950/40 hover:text-red-300 folio-focus-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60 focus-visible:ring-offset-1 focus-visible:ring-offset-ink-800'
+      : 'text-white/50 hover:bg-red-500/10 hover:text-red-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-1 focus-visible:ring-offset-black';
+
   return (
-    <div className="group flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.05] px-2 py-1.5 transition-colors hover:border-white/20 hover:bg-white/[0.08] sm:gap-3 sm:py-2.5 sm:pl-3">
+    <div
+      className={`group flex items-center gap-2 rounded-2xl border px-2 py-1.5 transition-colors sm:gap-3 sm:py-2.5 sm:pl-3 ${rowClass}`}
+    >
       {/* Drag handle — the ONLY touch point that starts a drag. The rest of
           the row keeps the page's vertical scroll (pan-y). Keyboard: a real
           button (Tab-reachable) — arrows nudge, Enter/Space moves later.
@@ -180,7 +218,7 @@ const MergeRow = memo(function MergeRow({
             onMoveKey(index, 1);
           }
         }}
-        className="flex w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-white/50 transition-colors hover:bg-white/[0.06] hover:text-cyan-200 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-1 focus-visible:ring-offset-black"
+        className={`flex w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 cursor-grab touch-none items-center justify-center rounded-lg transition-colors active:cursor-grabbing ${handleClass}`}
         aria-label={`Reorder ${file.name}: arrow keys move, Enter moves later`}
       >
         <svg
@@ -199,22 +237,24 @@ const MergeRow = memo(function MergeRow({
           <circle cx="12" cy="18" r="1.6" />
         </svg>
       </button>
-      <span className="w-5 shrink-0 text-center font-mono text-[13px] tabular-nums text-white/50">
+      <span className={`w-5 shrink-0 text-center font-mono text-[13px] tabular-nums ${indexClass}`}>
         {index + 1}
       </span>
-      <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] text-cyan-200/80 transition-transform duration-300 group-hover:-rotate-3 group-hover:scale-105 sm:flex">
+      <span
+        className={`hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-transform duration-300 group-hover:-rotate-3 group-hover:scale-105 sm:flex ${iconClass}`}
+      >
         <DocIcon />
       </span>
       <div className="flex-1 min-w-0">
-        <p className="truncate text-sm font-medium text-white">{file.name}</p>
-        <p className="mt-0.5 font-mono text-[11px] tabular-nums text-white/55">
+        <p className={`truncate text-sm font-medium ${nameClass}`}>{file.name}</p>
+        <p className={`mt-0.5 font-mono text-[11px] tabular-nums ${metaClass}`}>
           {formatBytes(file.sizeBytes)} · {file.pageCount} pages
         </p>
       </div>
       <button
         type="button"
         onClick={() => onRemove(file.id)}
-        className="flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-white/50 transition-colors hover:bg-red-500/10 hover:text-red-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 focus-visible:ring-offset-1 focus-visible:ring-offset-black"
+        className={`flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg transition-colors ${removeClass}`}
         aria-label={`Remove ${file.name}`}
       >
         <svg
@@ -240,7 +280,41 @@ const MergeRow = memo(function MergeRow({
    language with a taller, merge-first surface, and it keeps the exact title +
    input `aria-label` the tests and E2E depend on. */
 function MergeDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
+  const { theme } = useTheme();
   const [over, setOver] = useState(false);
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+  const isOg = isPaper || isInk;
+
+  const surfaceClass = isOg
+    ? over
+      ? 'border-brass-400 bg-brass-400/[0.08] shadow-[0_0_0_5px_color-mix(in_srgb,var(--color-brass-400)_16%,transparent)]'
+      : isPaper
+        ? 'border-brass-500/35 bg-paper-50/70 hover:border-brass-400/60 hover:bg-paper-50'
+        : 'border-brass-400/25 bg-ink-800/40 hover:border-brass-400/60 hover:bg-ink-800/60'
+    : over
+      ? 'border-cyan-300/60 bg-cyan-400/[0.07]'
+      : 'border-white/25 bg-white/[0.04] backdrop-blur-xl hover:border-cyan-300/40 hover:bg-white/[0.07]';
+
+  const iconBoxClass = isPaper
+    ? 'border-black/5 bg-ink-900 text-paper-50 shadow-sm'
+    : isInk
+      ? 'border-white/10 bg-paper-100 text-ink-900 shadow-sm'
+      : 'border-white/15 bg-white/[0.08] text-cyan-200 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.7)]';
+
+  const titleClass = isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white';
+  const hintClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60';
+  const ctaClass = isPaper
+    ? 'bg-ink-900 font-medium text-paper-50 shadow-sm'
+    : isInk
+      ? 'bg-paper-50 font-medium text-ink-900 shadow-sm'
+      : 'bg-cyan-300 font-semibold text-ink-950 shadow-sm';
+  const pillClass = isPaper
+    ? 'border-brass-500/20 bg-brass-400/[0.07] text-ink-500'
+    : isInk
+      ? 'border-brass-400/20 bg-brass-400/[0.09] text-ink-300'
+      : 'border-white/10 bg-white/[0.05] text-white/60';
+
   return (
     <m.div
       initial={{ opacity: 0, y: 12 }}
@@ -257,18 +331,15 @@ function MergeDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
         const dropped = Array.from(e.dataTransfer.files);
         if (dropped.length) onFiles(dropped);
       }}
-      className={
-        'group relative flex min-h-[300px] w-full flex-col items-center justify-center gap-4 overflow-hidden rounded-3xl border-2 border-dashed p-8 text-center transition-colors sm:min-h-[380px] sm:p-12 ' +
-        (over
-          ? 'border-cyan-300/60 bg-cyan-400/[0.07]'
-          : 'border-white/25 bg-white/[0.04] backdrop-blur-xl hover:border-cyan-300/40 hover:bg-white/[0.07]')
-      }
+      className={`group relative flex min-h-[300px] w-full flex-col items-center justify-center gap-4 overflow-hidden rounded-3xl border-2 border-dashed p-8 text-center transition-colors sm:min-h-[380px] sm:p-12 ${surfaceClass}`}
     >
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-[0.06]"
+        className={`pointer-events-none absolute inset-0 ${isPaper ? 'opacity-[0.05]' : isInk ? 'opacity-[0.07]' : 'opacity-[0.06]'}`}
         style={{
-          backgroundImage: 'radial-gradient(circle at 1px 1px, #fff 1px, transparent 0)',
+          backgroundImage: isOg
+            ? 'radial-gradient(circle at 1px 1px, var(--color-brass-500) 1px, transparent 0)'
+            : 'radial-gradient(circle at 1px 1px, #fff 1px, transparent 0)',
           backgroundSize: '20px 20px',
         }}
       />
@@ -280,22 +351,24 @@ function MergeDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
       <m.span
         animate={over ? { y: -4, scale: 1.06 } : { y: 0, scale: 1 }}
         transition={{ type: 'spring', stiffness: 400, damping: 24 }}
-        className="relative flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.08] text-cyan-200 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.7)]"
+        className={`relative flex h-14 w-14 items-center justify-center rounded-2xl border ${iconBoxClass}`}
       >
         <UploadIcon />
       </m.span>
       <div className="relative">
-        <p className="font-display text-lg font-semibold text-white">Drop your PDFs here</p>
-        <p className="mt-1 text-sm text-white/60">or pick files — up to 100 MB total per merge.</p>
+        <p className={`font-display text-lg font-semibold ${titleClass}`}>Drop your PDFs here</p>
+        <p className={`mt-1 text-sm ${hintClass}`}>or pick files — up to 100 MB total per merge.</p>
       </div>
       <span
         aria-hidden
-        className="relative inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-5 py-2.5 text-sm font-semibold text-ink-950 shadow-sm"
+        className={`relative inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm ${ctaClass}`}
       >
         <DocIcon />
         Select PDFs
       </span>
-      <span className="relative inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-[11px] text-white/60">
+      <span
+        className={`relative inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] ${pillClass}`}
+      >
         <LockIcon />
         PDF only · stays on this device
       </span>
@@ -318,12 +391,30 @@ function MergeDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
 /* One batch stat: a small tile in the mobile 3-up strip, a plain labelled
    row in the desktop rail. Same DOM, no duplicated values. */
 function Stat({ label, value }: { label: string; value: string | number }) {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+  const boxClass = isPaper
+    ? 'border-paper-300/70 bg-paper-100/70'
+    : isInk
+      ? 'border-ink-700 bg-ink-900/60'
+      : 'border-white/10 bg-white/[0.04]';
+  const dtClass = isPaper
+    ? 'text-ink-500'
+    : isInk
+      ? 'text-ink-300'
+      : 'text-white/55 lg:text-white/50';
+  const ddClass = isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white';
   return (
-    <div className="rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-1.5 lg:flex lg:items-baseline lg:justify-between lg:gap-3 lg:rounded-none lg:border-0 lg:bg-transparent lg:px-0 lg:py-0">
-      <dt className="text-[10px] font-medium uppercase tracking-[0.12em] text-white/55 lg:text-sm lg:normal-case lg:tracking-normal lg:text-white/50">
+    <div
+      className={`rounded-xl border px-2.5 py-1.5 lg:flex lg:items-baseline lg:justify-between lg:gap-3 lg:rounded-none lg:border-0 lg:bg-transparent lg:px-0 lg:py-0 ${boxClass}`}
+    >
+      <dt
+        className={`text-[10px] font-medium uppercase tracking-[0.12em] lg:text-sm lg:normal-case lg:tracking-normal ${dtClass}`}
+      >
         {label}
       </dt>
-      <dd className="mt-0.5 font-mono text-sm tabular-nums text-white lg:mt-0">{value}</dd>
+      <dd className={`mt-0.5 font-mono text-sm tabular-nums lg:mt-0 ${ddClass}`}>{value}</dd>
     </div>
   );
 }
@@ -344,14 +435,32 @@ const FACTS: { title: string; body: string }[] = [
 ];
 
 function MergeFacts() {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+  const asideClass = isPaper
+    ? 'border-paper-300/70 bg-paper-50/80 shadow-soft backdrop-blur'
+    : isInk
+      ? 'border-ink-700 bg-ink-800/60 shadow-soft backdrop-blur'
+      : 'border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.28)] backdrop-blur-xl';
+  const headingClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/65';
+  const dotClass = isPaper ? 'bg-brass-500' : isInk ? 'bg-brass-300' : 'bg-cyan-300/70';
+  const titleClass = isPaper ? 'text-ink-900' : isInk ? 'text-paper-100' : 'text-white/85';
+  const bodyClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60';
+  const tipClass = isPaper
+    ? 'border-paper-200 text-ink-500'
+    : isInk
+      ? 'border-ink-700 text-ink-300'
+      : 'border-white/10 text-white/60';
+
   return (
     <m.aside
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.08 }}
-      className="flex flex-col rounded-3xl border border-white/10 bg-white/[0.05] p-5 shadow-[0_8px_32px_rgba(0,0,0,0.28)] backdrop-blur-xl"
+      className={`flex flex-col rounded-3xl border p-5 ${asideClass}`}
     >
-      <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/65">
+      <h2 className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${headingClass}`}>
         Before you merge
       </h2>
       <ul className="mt-3.5 space-y-3.5">
@@ -359,16 +468,16 @@ function MergeFacts() {
           <li key={fact.title} className="flex gap-3">
             <span
               aria-hidden
-              className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300/70"
+              className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`}
             />
             <div className="min-w-0">
-              <p className="text-sm font-medium text-white/85">{fact.title}</p>
-              <p className="mt-0.5 text-xs leading-relaxed text-white/60">{fact.body}</p>
+              <p className={`text-sm font-medium ${titleClass}`}>{fact.title}</p>
+              <p className={`mt-0.5 text-xs leading-relaxed ${bodyClass}`}>{fact.body}</p>
             </div>
           </li>
         ))}
       </ul>
-      <p className="mt-auto border-t border-white/10 pt-3 text-[11px] leading-relaxed text-white/60">
+      <p className={`mt-auto border-t pt-3 text-[11px] leading-relaxed ${tipClass}`}>
         Tip: you can drop files straight onto the panel.
       </p>
     </m.aside>
@@ -384,6 +493,10 @@ function MergeFacts() {
 /* ------------------------------------------------------------------ */
 
 export default function MergeTool() {
+  const { theme } = useTheme();
+  const isPaper = theme === 'og-paper';
+  const isInk = theme === 'og-ink';
+
   const {
     files,
     setFiles,
@@ -529,6 +642,49 @@ export default function MergeTool() {
   const totalBytes = files.reduce((sum, file) => sum + file.sizeBytes, 0);
   const totalPages = files.reduce((sum, file) => sum + file.pageCount, 0);
 
+  const openingClass = isPaper
+    ? 'border-paper-300/70 bg-paper-50/80 text-ink-500'
+    : isInk
+      ? 'border-ink-700 bg-ink-800/60 text-ink-300'
+      : 'border-white/10 bg-white/[0.05] text-white/60';
+  const listHeaderClass = isPaper ? 'text-ink-700' : isInk ? 'text-paper-100' : 'text-white/80';
+  const pageCountBadgeClass = isPaper
+    ? 'border-paper-300 bg-paper-50 text-ink-500'
+    : isInk
+      ? 'border-ink-700 bg-ink-800 text-ink-300'
+      : 'border-white/10 bg-white/[0.06] text-white/55';
+  const clearAllClass = isPaper
+    ? 'text-ink-500 hover:bg-red-50 hover:text-red-700 folio-focus-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60'
+    : isInk
+      ? 'text-ink-300 hover:bg-red-950/30 hover:text-red-300 folio-focus-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60'
+      : 'text-white/55 hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60';
+  const infoBannerClass = isPaper
+    ? 'border-brass-500/25 bg-brass-400/[0.07] text-brass-600'
+    : isInk
+      ? 'border-brass-400/25 bg-brass-400/[0.07] text-brass-300'
+      : 'border-cyan-300/25 bg-cyan-400/[0.07] text-cyan-100/80';
+  const infoDotClass = isPaper ? 'bg-brass-500' : isInk ? 'bg-brass-300' : 'bg-cyan-300';
+  const addMoreClass = isPaper
+    ? 'border-brass-500/40 text-ink-700 hover:border-brass-400/60 hover:bg-brass-400/[0.07] hover:text-ink-900 folio-focus-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60'
+    : isInk
+      ? 'border-brass-400/30 text-paper-100 hover:border-brass-400/60 hover:bg-brass-400/[0.08] hover:text-paper-50 folio-focus-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/60'
+      : 'border-white/25 text-white/75 hover:border-cyan-300/40 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60';
+  const mutedTextClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/55';
+  const mutedSubtleClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60';
+  const usedBytesClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/50';
+  const railCardClass = isPaper
+    ? 'border-paper-300/70 bg-paper-50/80 shadow-soft backdrop-blur'
+    : isInk
+      ? 'border-ink-700 bg-ink-800/60 shadow-soft backdrop-blur'
+      : 'border-white/10 bg-white/[0.05] shadow-[0_8px_32px_rgba(0,0,0,0.3)] backdrop-blur-xl';
+  const orderCardClass = isPaper
+    ? 'border-paper-300/70 bg-paper-50/70'
+    : isInk
+      ? 'border-ink-700 bg-ink-800/40'
+      : 'border-white/10 bg-white/[0.04]';
+  const railHeadingClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/65';
+  const dividerClass = isPaper ? 'border-paper-200' : isInk ? 'border-ink-700' : 'border-white/10';
+
   return (
     <div className="pb-4">
       <ToolHeading
@@ -540,10 +696,7 @@ export default function MergeTool() {
       {filesError && <IntakeAlert message={filesError} />}
 
       {opening && (
-        <p
-          role="status"
-          className="mb-4 rounded-xl border border-white/10 bg-white/[0.05] px-4 py-3 text-sm text-white/60"
-        >
+        <p role="status" className={`mb-4 rounded-xl border px-4 py-3 text-sm ${openingClass}`}>
           Opening PDFs…
         </p>
       )}
@@ -559,20 +712,22 @@ export default function MergeTool() {
             <div className="min-w-0">
               {/* file list header */}
               <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                <p className="text-sm font-medium text-white/80">
+                <p className={`text-sm font-medium ${listHeaderClass}`}>
                   {files.length < 2
                     ? '1 file selected — add one more PDF to merge'
                     : `${files.length} files selected — ready to merge`}
                 </p>
                 <div className="flex items-center gap-2">
-                  <span className="rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-1 font-mono text-[11px] tabular-nums text-white/55">
+                  <span
+                    className={`rounded-full border px-2.5 py-1 font-mono text-[11px] tabular-nums ${pageCountBadgeClass}`}
+                  >
                     {totalPages} pages
                   </span>
                   <button
                     type="button"
                     onClick={handleClear}
                     disabled={working}
-                    className="min-h-[44px] rounded-lg px-3 text-xs text-white/55 transition-colors hover:bg-white/[0.08] hover:text-white disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
+                    className={`min-h-[44px] rounded-lg px-3 text-xs transition-colors disabled:pointer-events-none disabled:opacity-40 ${clearAllClass}`}
                   >
                     Clear all
                   </button>
@@ -580,10 +735,12 @@ export default function MergeTool() {
               </div>
 
               {continuedFrom && (
-                <p className="mb-3 flex items-start gap-2 rounded-xl border border-cyan-300/25 bg-cyan-400/[0.07] px-4 py-2.5 text-xs leading-relaxed text-cyan-100/80">
+                <p
+                  className={`mb-3 flex items-start gap-2 rounded-xl border px-4 py-2.5 text-xs leading-relaxed ${infoBannerClass}`}
+                >
                   <span
                     aria-hidden
-                    className="mt-[3px] h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300"
+                    className={`mt-[3px] h-1.5 w-1.5 shrink-0 rounded-full ${infoDotClass}`}
                   />
                   <span>
                     Continued from{' '}
@@ -633,7 +790,7 @@ export default function MergeTool() {
                   whileHover={{ y: -2 }}
                   whileTap={{ scale: 0.985 }}
                   transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-                  className="group inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-dashed border-white/25 px-4 py-2.5 text-sm font-medium text-white/75 transition-colors hover:border-cyan-300/40 hover:bg-white/[0.06] hover:text-white disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
+                  className={`group inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-2.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-40 ${addMoreClass}`}
                 >
                   <svg
                     width="14"
@@ -663,16 +820,18 @@ export default function MergeTool() {
                     e.target.value = '';
                   }}
                 />
-                <span className="text-xs text-white/50">
+                <span className={`text-xs ${usedBytesClass}`}>
                   {formatBytes(totalBytes)} of 100 MB used
                 </span>
               </div>
 
               {notice && (
-                <p className="mt-3 flex items-start gap-2 rounded-xl border border-cyan-300/25 bg-cyan-400/[0.07] px-4 py-2.5 text-xs leading-relaxed text-cyan-100/80">
+                <p
+                  className={`mt-3 flex items-start gap-2 rounded-xl border px-4 py-2.5 text-xs leading-relaxed ${infoBannerClass}`}
+                >
                   <span
                     aria-hidden
-                    className="mt-[3px] h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300"
+                    className={`mt-[3px] h-1.5 w-1.5 shrink-0 rounded-full ${infoDotClass}`}
                   />
                   <span>{notice}</span>
                 </p>
@@ -686,8 +845,10 @@ export default function MergeTool() {
               transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.05 }}
               className="space-y-3 lg:sticky lg:top-24"
             >
-              <div className="rounded-2xl border border-white/10 bg-white/[0.05] p-4 shadow-[0_8px_32px_rgba(0,0,0,0.3)] backdrop-blur-xl">
-                <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/65">
+              <div className={`rounded-2xl border p-4 ${railCardClass}`}>
+                <h2
+                  className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${railHeadingClass}`}
+                >
                   Batch
                 </h2>
                 <dl className="mt-3 grid grid-cols-3 gap-2 text-sm lg:grid-cols-1">
@@ -695,7 +856,7 @@ export default function MergeTool() {
                   <Stat label="Pages" value={totalPages} />
                   <Stat label="Size" value={formatBytes(totalBytes)} />
                 </dl>
-                <div className="mt-3 flex flex-col gap-2 border-t border-white/10 pt-3">
+                <div className={`mt-3 flex flex-col gap-2 border-t pt-3 ${dividerClass}`}>
                   <Button
                     onClick={onMerge}
                     disabled={files.length < 2 || working || opening}
@@ -728,7 +889,7 @@ export default function MergeTool() {
                     </Button>
                   )}
                   {files.length < 2 && !working && (
-                    <p className="text-xs leading-relaxed text-white/55">
+                    <p className={`text-xs leading-relaxed ${mutedTextClass}`}>
                       Add another PDF to continue.
                     </p>
                   )}
@@ -742,17 +903,19 @@ export default function MergeTool() {
                 {working && fraction === null && stage !== null && <StageLine stage={stage} />}
               </div>
 
-              <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-                <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/65">
+              <div className={`rounded-2xl border p-4 ${orderCardClass}`}>
+                <h2
+                  className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${railHeadingClass}`}
+                >
                   Order
                 </h2>
-                <p className="mt-2 text-xs leading-relaxed text-white/60">
+                <p className={`mt-2 text-xs leading-relaxed ${mutedSubtleClass}`}>
                   The first row becomes the start of the merged file. Move rows with the handle, or
                   with ↑ / ↓ while a handle has focus.
                 </p>
               </div>
 
-              <p className="px-1 text-xs leading-relaxed text-white/60">
+              <p className={`px-1 text-xs leading-relaxed ${mutedSubtleClass}`}>
                 Files stay on this device. Only the app shell uses the network.
               </p>
             </m.aside>
