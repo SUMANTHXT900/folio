@@ -1,9 +1,11 @@
 # Folio — Status
 
-> Current development: v1.13.0 on `dev` (2026-12-05, 3-theme switcher release prep): Dark Glass (default) + 1:1 OG Paper / OG Ink themes (D66, commit `4096358` + Gate 1/2 refinements), `44×44px` header Settings picker + About Appearance picker, CSP-safe `theme-init.js` pre-paint boot, WCAG AA contrast + cross-tab zero-write sync, E2E theme coverage. Full gates green (see Current verification). Awaiting push to `origin/dev` for CI dev deploy.
+> Current development: v1.13.0 (2026-12-05, 3-theme switcher): Dark Glass (default) + 1:1 OG Paper / OG Ink themes (D66, commit `4096358` + Gate 1/2 refinements), `44×44px` header Settings picker + About Appearance picker, CSP-safe `theme-init.js` pre-paint boot, WCAG AA contrast + cross-tab zero-write sync, E2E theme coverage. Full gates green (see Current verification). Promoted to `main` at merge commit `fb9be30`; production `deploy-prod.yml` run `47547552637` green, live at `https://f6c2ac24.folio-pdf.pages.dev` (alias `https://folio-pdf.pages.dev/`).
 > After any verification run, update the baseline table below — never leave stale numbers here.
 
 ## Current phase
+
+**v1.13.0 3-theme switcher (promoted `dev` → `main` 2026-12-05, production run `47547552637`).** Merge commit `fb9be30`; production `deploy-prod.yml` green in 3m15s (verify 2m37s, deploy 33s): release guards PASS v1.13.0, Rust `423/423`, Vitest 62 files / 799 tests, build 40 precache entries / 7696.52 KiB, studio E2E `103/103`. Deployed to `https://f6c2ac24.folio-pdf.pages.dev`; post-deploy header check verified CSP (incl. both analytics hosts), HSTS/frame/content-type/referrer/permissions headers, and `Cache-Control` on `/`, `/sw.js`, `/manifest.webmanifest`, and the hashed JS asset. `dev` fast-forwarded to `main` after the docs record.
 
 **v1.12.14 Waves 1–3 (`dev`, 2026-12-03, pre-`main` promotion).** Streamlined viewfinder + WYSIWYG Fit/A4 scanner review & cropper (`9d485e0`, Wave 1 / D63), immutable asset caching + Workbox deduplication + Latin WOFF2 fonts + lazy scanner/`LazyMotion` + WASM `[profile.release]` + dark-glass GPU/a11y/cleanup (`cc4c1ea`, Wave 2 / D64), and scoped `workbox-`/`folio-` cache cleanup, iOS `pagehide` camera release, zero-warning ESLint/Prettier/Clippy, and hardened CI/release guards (Wave 3 / D65). Verified locally: `check-release-guards` PASS v1.12.14, Clippy 0 warnings, Rust `423/423`, Prettier/TypeScript/ESLint 0 warnings, Vitest `60` files / `763` tests, `vite build` `40` entries / `7674.52 KiB`, `smoke.e2e.mjs` `9/9`, `studio.e2e.mjs` `103/103`.
 
@@ -154,10 +156,10 @@ The v2.0.0 version bump and release are HELD pending the user's real-device phon
 ## Repository state
 
 - GitHub: `https://github.com/SUMANTHXT900/folio` (renamed from `pdf-studio`; old URL redirects).
-- Branch: `dev`; package version `1.13.0` (3-theme switcher complete on `dev`, commit `4096358` + refinements; release-prep pending push to `origin/dev` for CI dev deploy). Production/`main` serves `v1.12.14`. v2.0.0 remains HELD; this task does not promote `main`.
+- Branch: `dev`; package version `1.13.0` (3-theme switcher, commit `4096358` + refinements; promoted to `main` at merge commit `fb9be30`, 2026-12-05). Production/`main` serves `v1.13.0`. v2.0.0 remains HELD.
 - Layout: `engine/` (Rust engine) + `wasm/` (bridge) + `app/` (frontend) + `docs/` (project memory); no Cargo workspace. The `scan/` crate is deleted (D33).
 - Current local workspace: `D:\hobby_projects\folio`. The old `folio-engine` workspace is retired.
-- `main` at v1.12.4 scanner-flow build (merged from `dev` 2026-10-21, deployed to production as `5d48a7cd`).
+- `main` at v1.13.0 3-theme switcher (promoted from `dev` 2026-12-05, merge commit `fb9be30`, deployed to production as `f6c2ac24`).
 - Generated/ignored: `wasm/pkg/`, `engine/target/`, `app/dist/`, `app/node_modules/`, optional `test pdfs/` corpus, E2E artifacts — none committed.
 
 ## Immediate next steps

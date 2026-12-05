@@ -2,6 +2,11 @@
 
 Chronological record of meaningful development events. Each entry records objective, work, findings, decisions, verification, and remaining work - not command-by-command activity. Lesson references in code comments (Lesson 0-14) belong to engine development that predates this log's detail level; they are cited where the code cites them.
 
+## 2026-12-05 - Promote v1.13.0 to production (3-theme switcher)
+
+- **Merge.** `git merge --no-ff dev` on `main` → merge commit `fb9be30` (`release: promote v1.13.0 — 3-theme switcher (Dark Glass, OG Paper, OG Ink) to production`), pushed `8888047..fb9be30`. Release Notes and dev verification summary carried in the merge message; no conflicts.
+- **Production run `47547552637` green** (3m15s total: verify 2m37s, deploy 33s). Release guards PASS v1.13.0 (6/6), vendor check, production audit, cache-hit WASM build, Rust `423/423` (295 unit + 128 integration), `format:check`/typecheck/lint clean, Vitest 62 files / 799 tests, build 40 precache entries / 7696.52 KiB, full studio E2E `103/103`. Deployed to `https://f6c2ac24.folio-pdf.pages.dev` (alias `https://folio-pdf.pages.dev/`); post-deploy header check against the immutable deployment URL verified CSP (incl. both analytics hosts), `x-frame-options`, `x-content-type-options`, `referrer-policy`, `permissions-policy`, `strict-transport-security`, and `Cache-Control` on `/`, `/sw.js`, `/manifest.webmanifest`, `/assets/index-BitPZgu5.js`.
+
 ## 2026-12-05 - Release prep v1.13.0: 3-theme switcher (D66, `dev`)
 
 - **Objective.** Prepare the `v1.13.0` minor release covering the 3-theme switcher (commit `4096358` + Gate 1/2 refinements) for CI dev deploy: version bump, notes, changelog, decision record, and guard verification, then push `origin/dev`.
