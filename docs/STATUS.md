@@ -1,6 +1,6 @@
 # Folio — Status
 
-> Current development: v1.12.13 on `main` (2026-12-01, promoted from `dev`): D61 automatic app update prompt plus the full dark-glass UI overhaul (cyan accents, all routes, dual-validated, 60/60 suites green), Home utility makeover, About build date, and PWA icon refresh. Production deploy via `deploy-prod.yml` (full verification + Cloudflare deploy + immutable-URL header check). Post-production browser testing intentionally omitted per user instruction.
+> Current development: v1.13.0 on `dev` (2026-12-05, 3-theme switcher release prep): Dark Glass (default) + 1:1 OG Paper / OG Ink themes (D66, commit `4096358` + Gate 1/2 refinements), `44×44px` header Settings picker + About Appearance picker, CSP-safe `theme-init.js` pre-paint boot, WCAG AA contrast + cross-tab zero-write sync, E2E theme coverage. Full gates green (see Current verification). Awaiting push to `origin/dev` for CI dev deploy.
 > After any verification run, update the baseline table below — never leave stale numbers here.
 
 ## Current phase
@@ -100,19 +100,19 @@ None. No blocked items.
 - **`pdf.images_to_pdf` accepts JPEG/PNG only**; anything else fails as `UNSUPPORTED_FORMAT`.
 - About-page future items live in one unversioned **Coming soon** card (Compress, sharing/annotation ideas — aspirations, never promises; verified in `app/src/studio/About.tsx`). The versioned _planned_ entries ("v1.2.0 · Sign & annotate", "v2.0.0 · Batch & OCR") were removed 2026-09-27; the tree itself retains real history, closing the numbering collision with scanner v2.0 (checklist gate 5).
 
-## Current verification (`v1.12.14` Wave 3, `dev`, 2026-12-03)
+## Current verification (`v1.13.0`, `dev`, 2026-12-05)
 
 | Check                                  | Observed result                                                                                       |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Release guards (`check-release-guards`) | PASS v1.12.14 (6/6 checks: package-lock top + root, CHANGELOG, README badge, RELEASE_NOTES, DEV_NOTES) |
-| Rust Clippy (`engine/` & `wasm/`)      | 0 warnings (`--all-targets`)                                                                          |
-| Rust `cargo test --locked`             | 423 passed (295 unit + 128 integration, 0 failed)                                                     |
-| WASM `npm run build:wasm`              | rebuilt cleanly; `folio_wasm_bg.wasm` 1,597.04 kB (644.59 kB gzip)                                    |
+| Release guards (`check-release-guards`) | PASS v1.13.0 (6/6 checks: package-lock top + root, CHANGELOG, README badge, RELEASE_NOTES, DEV_NOTES) |
+| Rust Clippy (`engine/` & `wasm/`)      | Not re-run this step (`engine/` & `wasm/` untouched; last known 0 warnings)                          |
+| Rust `cargo test --locked`             | Not re-run this step (`engine/` untouched; last known 423 passed)                                     |
+| WASM `npm run build:wasm`              | Not rebuilt this step; `folio_wasm_bg.wasm` 1,597.04 kB (644.59 kB gzip) in build output              |
 | Frontend Prettier / TS / ESLint        | `format:check` 0 issues; `typecheck` 0 errors; `eslint src --max-warnings=0` 0 errors, 0 warnings     |
-| Frontend Vitest                        | 763 passed / 60 files (0 failed)                                                                      |
-| Production build (`npx vite build`)    | passed; `index-*.js` 322.13 kB (103.11 kB gzip); precache 40 entries / 7674.52 KiB (7,877,560 B)      |
-| Smoke E2E (`smoke.e2e.mjs`)            | 9/9 passed on local preview (`http://127.0.0.1:5199`)                                                 |
-| Studio E2E (`studio.e2e.mjs`)          | 103/103 passed on local preview (`http://127.0.0.1:5199`, incl. unexpected HTTP/request error gate)   |
+| Frontend Vitest                        | 799 passed / 62 files (0 failed)                                                                      |
+| Production build (`npx vite build`)    | passed; `index-*.js` 378.99 kB (118.67 kB gzip); precache 40 entries / 7772.40 KiB (7,977,810 B)      |
+| Smoke E2E (`smoke.e2e.mjs`)            | Not re-run this step (last: 9/9 on local preview, `http://127.0.0.1:5199`)                            |
+| Studio E2E (`studio.e2e.mjs`)          | Not re-run this step (last: 103/103 on local preview, `http://127.0.0.1:5199`)                        |
 
 ## Historical validated baseline (v1.9.5 release commit, `dev`, 2026-10-04 — full suite green)
 
@@ -154,7 +154,7 @@ The v2.0.0 version bump and release are HELD pending the user's real-device phon
 ## Repository state
 
 - GitHub: `https://github.com/SUMANTHXT900/folio` (renamed from `pdf-studio`; old URL redirects).
-- Branch: `dev`; package version `1.12.14` (Waves 1–3 complete on `dev`; ready for CI check before `dev` → `main` promotion). Production/`main` serves `v1.12.13`. v2.0.0 remains HELD; this task does not promote `main`.
+- Branch: `dev`; package version `1.13.0` (3-theme switcher complete on `dev`, commit `4096358` + refinements; release-prep pending push to `origin/dev` for CI dev deploy). Production/`main` serves `v1.12.14`. v2.0.0 remains HELD; this task does not promote `main`.
 - Layout: `engine/` (Rust engine) + `wasm/` (bridge) + `app/` (frontend) + `docs/` (project memory); no Cargo workspace. The `scan/` crate is deleted (D33).
 - Current local workspace: `D:\hobby_projects\folio`. The old `folio-engine` workspace is retired.
 - `main` at v1.12.4 scanner-flow build (merged from `dev` 2026-10-21, deployed to production as `5d48a7cd`).

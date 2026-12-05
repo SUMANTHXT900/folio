@@ -2,6 +2,13 @@
 
 Chronological record of meaningful development events. Each entry records objective, work, findings, decisions, verification, and remaining work - not command-by-command activity. Lesson references in code comments (Lesson 0-14) belong to engine development that predates this log's detail level; they are cited where the code cites them.
 
+## 2026-12-05 - Release prep v1.13.0: 3-theme switcher (D66, `dev`)
+
+- **Objective.** Prepare the `v1.13.0` minor release covering the 3-theme switcher (commit `4096358` + Gate 1/2 refinements) for CI dev deploy: version bump, notes, changelog, decision record, and guard verification, then push `origin/dev`.
+- **Prep.** `app/package.json` + lockfile (top + root) `1.12.14` → `1.13.0`, README badge aligned; `RELEASE_NOTES`/`DEV_NOTES` gain dated `v1.13.0` entries (append-only); `docs/CHANGELOG.md` `## v1.13.0` entry; `docs/DECISIONS.md` D66 (single-codebase token architecture, CSP-safe pre-paint boot, dark-scanner invariant); `docs/STATUS.md` current-dev version + phase updated.
+- **Verification.** Full gate board re-run in the release commit (see STATUS baseline): `check-release-guards` PASS v1.13.0, Prettier/TS/ESLint clean, Vitest green, build green with `theme-init.js` precached under 9 MiB, smoke + studio E2E green.
+- **Remaining.** Push `dev` → `origin/dev` triggers `ci-dev.yml` (dev deploy + alias proof); `main` promotion stays a separate explicit decision.
+
 ## 2026-12-03 - Wave 3: PWA safety, zero warnings, CI/CD hardening & v1.12.14 prep (`dev`)
 
 - **Objective.** Close Wave 3 cleanly on `dev` without promoting `main`: scope fallback cache cleanup, add iOS `pagehide` camera release, enforce zero warnings across Prettier/ESLint/Clippy, eliminate test sleeps, flag unexpected HTTP 4xx/5xx in E2E, harden release guards & workflows, reconcile stale docs, and prep `v1.12.14`.

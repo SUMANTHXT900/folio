@@ -18,6 +18,14 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    build: 'v1.13.0 theme switcher',
+    date: '2026-12-05',
+    notes: [
+      'New Appearance theme switcher: a Settings gear beside About in the header (plus a matching picker on About) with three one-tap themes — Dark Glass (default), classic OG Paper (light), and classic OG Ink (dark).',
+      'Your theme choice applies instantly and persists across reloads and tabs with zero flash, while the camera scanner viewfinder and review mat stay dark for accurate page contrast.',
+    ],
+  },
+  {
     build: 'v1.12.14 scanner review, speed & reliability',
     date: '2026-12-03',
     notes: [

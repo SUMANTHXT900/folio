@@ -17,6 +17,14 @@ export interface DevNote {
 
 export const DEV_NOTES: DevNote[] = [
   {
+    build: 'v1.13.0 3-theme switcher (D66)',
+    date: '2026-12-05',
+    notes: [
+      'Semantic --folio-* CSS token layer over dark-glass + 1:1 729994b OG Paper/Ink palettes, typography, and grain in a single React codebase (zero duplicated tool screens); 44x44px header Settings gear + About Appearance picker on the shared useTheme store.',
+      'CSP-safe external public/theme-init.js pre-paint boot (zero inline scripts, precached offline), WCAG AA contrast hardening, cross-tab zero-write DOM sync with stale-event guard, and deterministic theme-switch + reload-persistence coverage in smoke.e2e.mjs.',
+    ],
+  },
+  {
     build: 'v1.12.14 Waves 1-3: scanner WYSIWYG, perf & CI hardening',
     date: '2026-12-03',
     notes: [
