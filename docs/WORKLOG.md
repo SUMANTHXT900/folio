@@ -2,12 +2,12 @@
 
 Chronological record of meaningful development events. Each entry records objective, work, findings, decisions, verification, and remaining work - not command-by-command activity. Lesson references in code comments (Lesson 0-14) belong to engine development that predates this log's detail level; they are cited where the code cites them.
 
-## 2026-12-07 - CI format-check fix for v1.13.1 (`dev` working tree, uncommitted)
+## 2026-12-07 - CI format-check fix for v1.13.1 (`dev`, 2593709)
 
 - **Objective.** Fix the precise CI failure on the `dev` push (run `47690958493`): `npm run format:check` failed with only `[warn] src/studio/devNotes.ts`; the run failed before publishing, so the same v1.13.1 release metadata ships with this fix.
 - **Work.** Ran installed Prettier on `app/src/studio/devNotes.ts` only (`npx prettier --write src/studio/devNotes.ts`): the overlong single-line `notes` array in the v1.13.1 entry rewrapped to multiline. No product/theme, tooling, dependency, or release-metadata change; `package.json` stays at `1.13.1`.
 - **Verification.** `npm run format:check` clean (`All matched files use Prettier code style!`); root `node scripts/check-release-guards.mjs` PASS v1.13.1 (6/6); `git diff --check` clean (no whitespace errors). `git diff --stat`: 1 file changed (`app/src/studio/devNotes.ts`), 3 insertions, 1 deletion.
-- **Remaining.** Commit/push on `dev` and GitHub CI verification by parent; v1.13.1 still pending dev deployment — no deploy claimed here. No commit, push, deploy, or delegation in this lane.
+- **Deployment.** Dev CI run 47691556634 passed in 1m40s (826 unit tests, 17 smoke checks) and deployed v1.13.1. The dev alias returned commit 2593709 from deploy.json.
 
 ## 2026-12-06 - Theme fade reduced-motion edge fix & final review (D67 follow-up, `dev` working tree)
 
