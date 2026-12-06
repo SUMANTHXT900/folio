@@ -1,7 +1,7 @@
 import { m } from 'framer-motion';
 import { updateManager, usePwaUpdate } from '../pwa/usePwaUpdate';
 import { formatIso } from '../utils/format';
-import { useTheme, THEMES, THEME_META, type ThemeId } from './theme';
+import { useTheme, THEMES, THEME_META, requestThemeChange, type ThemeId } from './theme';
 import InstallCard from './InstallCard';
 import { DEV_NOTES } from './devNotes';
 import { RELEASE_NOTES } from './releaseNotes';
@@ -680,7 +680,7 @@ function UpdateCard() {
 /** Appearance — the same 3-option theme picker as the header gear,
     for users who look inside About first. Synced via useTheme. */
 function AppearanceCard() {
-  const { theme, setTheme } = useTheme();
+  const { theme } = useTheme();
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
   return (
@@ -716,7 +716,7 @@ function AppearanceCard() {
               key={id}
               type="button"
               aria-pressed={active}
-              onClick={() => setTheme(id)}
+              onClick={() => requestThemeChange(id, { allowMotion: true })}
               className={
                 'flex min-h-[44px] items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors ' +
                 (active

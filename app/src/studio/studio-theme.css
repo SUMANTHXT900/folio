@@ -401,6 +401,28 @@ body::before {
   outline-offset: 2px;
 }
 
+/* Theme backdrop dissolve — decorative destination wash only, never input.
+   The store commits the new base/text/chrome synchronously for contrast; the
+   `HomeBackdrop` destination layer fades in ~180ms opacity-only beneath live
+   UI (`pointer-events-none`, `z-0`, no transform/clip/blur/positioning). No
+   document snapshot, no overlay, no input interception. */
+.folio-backdrop-enter {
+  animation: folio-backdrop-fade-in 180ms ease;
+}
+@keyframes folio-backdrop-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .folio-backdrop-enter {
+    animation: none;
+  }
+}
+
 /* Reduced motion — keep it calm */
 @media (prefers-reduced-motion: reduce) {
   *,

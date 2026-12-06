@@ -18,6 +18,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    build: 'v1.13.1 theme motion',
+    date: '2026-12-07',
+    notes: ['Theme changes on Home and About now gently fade the backdrop.'],
+  },
+  {
     build: 'v1.13.0 theme switcher',
     date: '2026-12-05',
     notes: [

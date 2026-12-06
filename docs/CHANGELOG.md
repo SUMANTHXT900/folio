@@ -2,6 +2,11 @@
 
 Versions and dates below are verified against git history (`git log --format='%h %ad %s'`) and the About-page version tree. Where the About page and git disagree, both are noted honestly. The v1.2.x-v1.6.0 commits share one squash date (2026-08-23); that is how the history is recorded, not an error.
 
+## v1.13.1 — Theme backdrop fade (`dev`, 2026-12-07)
+
+- Added a 180 ms backdrop fade for explicit theme changes on Home and About, with reduced-motion support (D67).
+- Verified with 826 unit tests, 17 Chromium smoke checks, and a production build before release metadata changes.
+
 ## v1.13.0 — 3-theme switcher: Dark Glass, OG Paper & OG Ink (`dev`, 2026-12-05)
 
 - **Theme switcher (commit `4096358`, D66):** `44×44px` Settings gear beside About in the header plus a matching Appearance picker on About; three one-tap themes on one React codebase — Dark Glass (default, pixel-identical v1.12.14), classic OG Paper (light), classic OG Ink (dark) with verbatim `729994b` palette/typography/grain. Semantic `--folio-*` token layer; scanner viewfinder and WYSIWYG review mat stay dark in all themes with brass-only accents.

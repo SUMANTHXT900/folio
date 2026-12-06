@@ -1,4 +1,5 @@
-import { useTheme } from './theme';
+import { useEffect, useRef, useState } from 'react';
+import { getPendingBackdropMotion, prefersReducedMotion, useTheme } from './theme';
 
 /**
  * Home backdrop — theme-aware ambient canvas.
@@ -7,19 +8,117 @@ import { useTheme } from './theme';
  * - `og-paper`: 729994b warm paper wash (`paper-100` + brass/forest radials).
  * - `og-ink`: 729994b dark editorial wash (`ink-950` + brass/forest radials).
  *
- * Purely decorative (`aria-hidden`, `pointer-events-none`, no animation) and
- * flattened to minimal compositor layers for mobile GPU performance.
+ * Purely decorative (`aria-hidden`, `pointer-events-none`, no animation by
+ * default) and flattened to minimal compositor layers for mobile GPU
+ * performance. The destination wash dissolves (~180ms opacity-only,
+ * `folio-backdrop-enter`) only when a different theme was just chosen
+ * through a local picker on an in-scope route with motion enabled: the store
+ * armed motion for that pick (`getPendingBackdropMotion`), the armed theme
+ * matches the live theme, and `allowMotion` (StudioApp's `isHome || isAbout`)
+ * is currently true. Boot/pre-paint mounts, reduced-motion picks, cross-tab
+ * and programmatic applies, same-as-current picks, and route-only navigation
+ * take the static path — a completed or canceled fade never replays because
+ * each armed sequence is consumed once on `animationend`, `animationcancel`,
+ * reduced-motion activation, or scope leave.
  */
-export default function HomeBackdrop({ fixed = false }: { fixed?: boolean }) {
+export default function HomeBackdrop({
+  fixed = false,
+  allowMotion = false,
+}: {
+  fixed?: boolean;
+  allowMotion?: boolean;
+}) {
   const { theme } = useTheme();
   const posClass = `pointer-events-none overflow-hidden ${fixed ? 'fixed inset-0 z-0' : 'absolute inset-0'}`;
+  // Mount baseline: the first paint is always static (pre-paint boot must
+  // never fade), and any pick armed before this instance mounted is already
+  // seen so it cannot replay on mount.
+  const seenSeqRef = useRef<number>(getPendingBackdropMotion()?.seq ?? 0);
+  const [consumedSeq, setConsumedSeq] = useState<number>(seenSeqRef.current);
+  const pending = getPendingBackdropMotion();
+  const pendingSeq = pending?.seq ?? null;
+  const reducedMotion = prefersReducedMotion();
+  // Active fade lifetime: once an armed sequence starts animating, incidental
+  // same-theme in-scope rerenders (parent state, Home<->About route change)
+  // keep the class so the ~180ms dissolve runs to `animationend` instead of
+  // cancelling mid-flight. The sequence is consumed on `animationend`,
+  // `animationcancel`, live reduced-motion activation, or leaving scope
+  // (`allowMotion` false) — returning or restoring motion with no new pick
+  // stays static. A finished/canceled fade never replays; a new local pick
+  // (new seq) supersedes the old without decoupling the wash from the live
+  // theme (`pending.theme === theme`).
+  const activeSeq =
+    allowMotion &&
+    !reducedMotion &&
+    pending !== null &&
+    pending.inScopeAtPick &&
+    pending.theme === theme &&
+    pendingSeq !== null &&
+    pendingSeq > seenSeqRef.current &&
+    pendingSeq > consumedSeq
+      ? pendingSeq
+      : null;
+  const shouldAnimate = activeSeq !== null;
+  // Leaving Home/About (or rendering under reduced motion) cancels the active
+  // fade and consumes the arming so a return/restore with no new pick stays
+  // static (no replay).
+  useEffect(() => {
+    if ((!allowMotion || reducedMotion) && pendingSeq !== null && pendingSeq > seenSeqRef.current) {
+      seenSeqRef.current = pendingSeq;
+      setConsumedSeq((prev) => (prev >= pendingSeq ? prev : pendingSeq));
+    }
+  }, [allowMotion, reducedMotion, pendingSeq]);
+  // Consume the sequence belonging to this active wash element when its
+  // dissolve finishes (`animationend`), cancels (`animationcancel`), or is
+  // interrupted by a live `prefers-reduced-motion: reduce` toggle. Capture
+  // `activeSeq` per element/effect rather than reading global pending state
+  // so an older element's event can never mark a newer pick seen.
+  // Native listeners (not React `onAnimationEnd`): jsdom has no
+  // `AnimationEvent` constructor so synthetic handlers never fire there,
+  // while native events fire in both jsdom and real Chromium.
+  const washRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = washRef.current;
+    if (!el || activeSeq === null) return;
+    const consume = () => {
+      if (activeSeq > seenSeqRef.current) seenSeqRef.current = activeSeq;
+      el.classList.remove('folio-backdrop-enter');
+      setConsumedSeq((prev) => (prev >= activeSeq ? prev : activeSeq));
+    };
+    const mql =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    if (mql?.matches) {
+      consume();
+      return;
+    }
+    const onAnimationDone = (event: Event) => {
+      if (event.target !== el) return;
+      consume();
+    };
+    const onMotionChange = (event: MediaQueryListEvent) => {
+      if (event.matches) consume();
+    };
+    el.addEventListener('animationend', onAnimationDone);
+    el.addEventListener('animationcancel', onAnimationDone);
+    mql?.addEventListener?.('change', onMotionChange);
+    return () => {
+      el.removeEventListener('animationend', onAnimationDone);
+      el.removeEventListener('animationcancel', onAnimationDone);
+      mql?.removeEventListener?.('change', onMotionChange);
+    };
+  }, [activeSeq, theme]);
+  const fadeClass = shouldAnimate ? ' folio-backdrop-enter' : '';
 
   if (theme === 'og-paper') {
     return (
       <div
+        key={theme}
+        ref={washRef}
         aria-hidden
         data-theme-backdrop="og-paper"
-        className={posClass}
+        className={posClass + fadeClass}
         style={{
           backgroundColor: '#f7f3eb',
           backgroundImage:
@@ -42,9 +141,11 @@ export default function HomeBackdrop({ fixed = false }: { fixed?: boolean }) {
   if (theme === 'og-ink') {
     return (
       <div
+        key={theme}
+        ref={washRef}
         aria-hidden
         data-theme-backdrop="og-ink"
-        className={posClass}
+        className={posClass + fadeClass}
         style={{
           backgroundColor: '#17130e',
           backgroundImage:
@@ -65,9 +166,11 @@ export default function HomeBackdrop({ fixed = false }: { fixed?: boolean }) {
 
   return (
     <div
+      key={theme}
+      ref={washRef}
       aria-hidden
       data-theme-backdrop="dark-glass"
-      className={posClass}
+      className={posClass + fadeClass}
       style={{
         background: 'radial-gradient(100% 100% at 0% 0%, rgb(46, 46, 46) 0%, rgb(0, 0, 0) 100%)',
       }}

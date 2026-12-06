@@ -17,6 +17,11 @@ export interface DevNote {
 
 export const DEV_NOTES: DevNote[] = [
   {
+    build: 'v1.13.1 theme motion (D67)',
+    date: '2026-12-07',
+    notes: ['Explicit Home and About theme picks fade the backdrop over 180 ms and respect reduced motion.'],
+  },
+  {
     build: 'v1.13.0 3-theme switcher (D66)',
     date: '2026-12-05',
     notes: [

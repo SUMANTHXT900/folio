@@ -334,13 +334,15 @@ export default function StudioApp() {
         >
           {/* Full-viewport themed backdrop on every route: home and tools share one
               canvas. Fixed + z-0; chrome layers above carry their own z-index, and
-              main + footer below are lifted to z-[1] so content paints above it. */}
-          <HomeBackdrop fixed />
+              main + footer below are lifted to z-[1] so content paints above it.
+              The wash dissolves only after an explicit local pick on Home/About
+              (`allowMotion` reuses this component's route — no second hash read). */}
+          <HomeBackdrop fixed allowMotion={isHome || isAbout} />
           {!isHome && <ScrollProgress />}
 
           {/* Header — transparent over the home backdrop (no scrolled glass
               there; the background must stay visible). Tools keep the glass. */}
-          <Header overlay={isHome} isAbout={isAbout} />
+          <Header overlay={isHome} isAbout={isAbout} allowMotion={isHome || isAbout} />
 
           {/* Global update toast — renders on every route, but only while a
               waiting worker exists, so clean loads and E2E stay untouched. */}
@@ -440,7 +442,15 @@ function UpdateToast({ offsetForMobileNav = false }: { offsetForMobileNav?: bool
   );
 }
 
-function Header({ overlay, isAbout }: { overlay: boolean; isAbout: boolean }) {
+function Header({
+  overlay,
+  isAbout,
+  allowMotion,
+}: {
+  overlay: boolean;
+  isAbout: boolean;
+  allowMotion: boolean;
+}) {
   const { theme } = useTheme();
   const [scrolled, setScrolled] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -564,7 +574,7 @@ function Header({ overlay, isAbout }: { overlay: boolean; isAbout: boolean }) {
             >
               About
             </m.a>
-            <ThemeSettingsButton />
+            <ThemeSettingsButton allowMotion={allowMotion} />
           </nav>
         </div>
       </header>

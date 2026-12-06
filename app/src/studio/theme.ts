@@ -95,6 +95,12 @@ function currentDocumentTheme(): ThemeId | null {
 // then storage, then the default — never blank.
 let current: ThemeId = currentDocumentTheme() ?? readStoredTheme() ?? DEFAULT_THEME;
 
+// Backdrop motion arming: set only by an explicit in-scope local pick that
+// changes the theme; cleared by every static theme-changing path (direct
+// apply, tool-route pick, cross-tab) so a completed fade never replays.
+let backdropMotionSeq = 0;
+let pendingBackdropMotion: { theme: ThemeId; seq: number; inScopeAtPick: boolean } | null = null;
+
 const listeners = new Set<() => void>();
 
 function emit(): void {
@@ -122,6 +128,9 @@ function subscribe(callback: () => void): () => void {
     if (latest !== null && event.newValue !== latest) return;
     const next = parseThemeId(event.newValue ?? latest);
     if (next !== current) {
+      // DOM-only, zero localStorage writes (staleness guard above stays).
+      // Cross-tab changes are always static: disarm any pending local motion.
+      pendingBackdropMotion = null;
       current = next;
       applyThemeToDom(next);
       emit();
@@ -176,10 +185,20 @@ export function applyThemeToDom(theme: ThemeId): void {
 
 /**
  * Apply a theme: DOM sync + persistence + subscriber notification.
- * Safe to call repeatedly; never throws (private-mode storage included).
+ * Instant by design — the base color, text/chrome, and persistence commit
+ * synchronously so readable contrast is never caught mid-fade (no old opaque
+ * background under new text). The only motion is the decorative backdrop
+ * dissolve in `HomeBackdrop` (non-interactive, below live UI). Never throws.
  */
 export function applyTheme(theme: ThemeId): void {
-  const next = parseThemeId(theme);
+  // Direct/programmatic path is always static: disarm any pending motion so a
+  // completed fade (or an earlier test's arming) can never replay.
+  pendingBackdropMotion = null;
+  commitTheme(parseThemeId(theme));
+}
+
+/** Shared commit: DOM sync + persistence + subscriber notification. */
+function commitTheme(next: ThemeId): void {
   current = next;
   applyThemeToDom(next);
   try {
@@ -207,8 +226,82 @@ export function getTheme(): ThemeId {
   return getSnapshot();
 }
 
+/**
+ * Explicit local theme pick (header gear + About Appearance).
+ *
+ * Instant store commit on every route — no `document.startViewTransition`
+ * root capture. The root snapshot API was dropped after headless-Chromium
+ * evidence showed the document-scoped `::view-transition` overlay intercepting
+ * real pointer input (elementFromPoint returned `HTML`, zero clicks reached
+ * the picked button, and the outside-pointerdown handler closed Settings and
+ * dropped the pick) even with `pointer-events: none` on all five overlay
+ * pseudos. Input responsiveness wins over a full-document fade.
+ *
+ * Motion lives in the decorative `HomeBackdrop` layer only: the new theme's
+ * base/text/chrome apply immediately for contrast, and the destination wash
+ * may fade in ~180ms opacity-only beneath live UI (`pointer-events-none`,
+ * `z-0`, no transform/clip/blur) when the pick happened on an in-scope
+ * route (Home/About), reduced motion is not active, and the backdrop is
+ * currently in scope. Boot, cross-tab, direct/programmatic
+ * `applyTheme`/`setTheme`, same-as-current, reduced-motion picks, and
+ * route-only changes never arm motion. Same-as-current clicks write
+ * nothing when storage already agrees.
+ */
+export interface RequestThemeChangeOptions {
+  /** True when the pick happened on an in-scope route (Home/About). */
+  allowMotion?: boolean;
+}
+
+/** True when `prefers-reduced-motion: reduce` is currently active. */
+export function prefersReducedMotion(): boolean {
+  try {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Last explicit in-scope pick arming backdrop motion (null when never armed). */
+export function getPendingBackdropMotion(): {
+  theme: ThemeId;
+  seq: number;
+  inScopeAtPick: boolean;
+} | null {
+  return pendingBackdropMotion;
+}
+
+export function requestThemeChange(next: ThemeId, opts?: RequestThemeChangeOptions): void {
+  const target = parseThemeId(next);
+  if (target === current) {
+    let stored: string | null = null;
+    try {
+      stored = localStorage.getItem(THEME_STORAGE_KEY);
+    } catch {
+      stored = null;
+    }
+    if (stored === target) return;
+    commitTheme(target);
+    return;
+  }
+  if (opts?.allowMotion && !prefersReducedMotion()) {
+    // Arm before commitTheme emits so subscribers see the pending motion
+    // synchronously on the re-render caused by this pick.
+    pendingBackdropMotion = { theme: target, seq: ++backdropMotionSeq, inScopeAtPick: true };
+    commitTheme(target);
+    return;
+  }
+  pendingBackdropMotion = null;
+  commitTheme(target);
+}
+
 /** Cross-component / cross-tab synced theme hook. */
 export function useTheme(): { theme: ThemeId; setTheme: (theme: ThemeId) => void } {
   const theme = useSyncExternalStore(subscribe, getSnapshot, () => DEFAULT_THEME);
-  return { theme, setTheme: applyTheme };
+  // Static by default (no motion): animated entry points call
+  // `requestThemeChange(id, { allowMotion })` directly with StudioApp's route.
+  return { theme, setTheme: (id: ThemeId) => requestThemeChange(id) };
 }

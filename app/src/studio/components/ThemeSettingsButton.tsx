@@ -1,6 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'framer-motion';
-import { DEFAULT_THEME, THEME_META, THEMES, useTheme, type ThemeId } from '../theme';
+import {
+  DEFAULT_THEME,
+  THEME_META,
+  THEMES,
+  requestThemeChange,
+  useTheme,
+  type ThemeId,
+} from '../theme';
 import { FOCUS_RING } from './ui';
 
 /**
@@ -9,10 +16,12 @@ import { FOCUS_RING } from './ui';
  * - Esc closes and restores focus to the gear button.
  * - Clicking outside closes (and restores focus when clicking non-focusable chrome).
  * - Safe at 320px viewports (`fixed inset-x-3` on phones, anchored `sm:right-0 sm:w-80` above 640px).
- * - Selecting a card calls `setTheme` immediately with zero page reload.
+ * - Selecting a card calls `requestThemeChange` immediately with zero page reload.
+ *   Motion is armed only when `allowMotion` (StudioApp's Home/About route) is
+ *   true; tool-route picks commit the same instant store state with no fade.
  */
-export default function ThemeSettingsButton() {
-  const { theme, setTheme } = useTheme();
+export default function ThemeSettingsButton({ allowMotion = false }: { allowMotion?: boolean }) {
+  const { theme } = useTheme();
   const [open, setOpen] = useState(false);
   const dialogId = useId();
 
@@ -196,7 +205,7 @@ export default function ThemeSettingsButton() {
                     }}
                     type="button"
                     aria-pressed={isActive}
-                    onClick={() => setTheme(id)}
+                    onClick={() => requestThemeChange(id, { allowMotion })}
                     className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${cardClass} ${FOCUS_RING}`}
                   >
                     {/* Live mini swatch from THEME_META.swatches */}
