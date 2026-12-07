@@ -1,14 +1,16 @@
 import { useEffect, useState, useMemo, memo, useCallback, useRef, type ReactNode } from 'react';
-import { m } from 'framer-motion';
+import { AnimatePresence, m, useReducedMotion } from 'framer-motion';
 import {
   ToolHeading,
   DropZone,
   FileChip,
   Button,
   Spinner,
+  StageLine,
   Progress,
   ErrorBlock,
   IntakeAlert,
+  continueStaggerDelay,
 } from '../components/ui';
 import { smartOutputName } from '../components/downloadNaming';
 import { usePdfFiles } from '../hooks/usePdfFiles';
@@ -44,10 +46,17 @@ const ICON = (
 
 const PAGE_LIMIT = 24;
 
-/** Critically-damped entrance (320 / 34) — the grid settles, it never bounces. */
-const ENTER_SPRING = { type: 'spring', stiffness: 320, damping: 34 } as const;
-/** Quarter-turn spring: weighty, slightly under critical so a spin reads. */
-const TURN_SPRING = { type: 'spring', stiffness: 260, damping: 24 } as const;
+/** Critically-damped entrance (360 / 36) — the grid settles, it never bounces. */
+const ENTER_SPRING = { type: 'spring', stiffness: 360, damping: 36 } as const;
+/** Quarter-turn spring: crisp and critically damped so document text settles without wobble. */
+const TURN_SPRING = { type: 'spring', stiffness: 360, damping: 34 } as const;
+
+/** Advances cumulative visual quarter-turns via shortest path to `nextModTurns` (0..3). */
+export function stepVisualTurns(prevVisual: number, nextModTurns: number): number {
+  const prevMod = ((prevVisual % 4) + 4) % 4;
+  const delta = ((nextModTurns - prevMod + 6) % 4) - 2;
+  return prevVisual + delta;
+}
 
 function TurnIcon({ dir }: { dir: 'left' | 'right' }) {
   return (
@@ -94,6 +103,7 @@ const ActionChip = memo(function ActionChip({
   className?: string;
 }) {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
 
@@ -115,9 +125,11 @@ const ActionChip = memo(function ActionChip({
       onClick={onClick}
       disabled={disabled}
       title={title}
-      whileHover={disabled ? undefined : { y: -1 }}
-      whileTap={disabled ? undefined : { scale: 0.985 }}
-      transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+      whileHover={disabled || reduceMotion ? undefined : { y: -1 }}
+      whileTap={disabled || reduceMotion ? undefined : { scale: 0.985 }}
+      transition={
+        reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 400, damping: 28 }
+      }
       className={
         'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-2.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-35 sm:px-3.5 ' +
         toneClass +
@@ -133,16 +145,19 @@ const RotateTile = memo(function RotateTile({
   src,
   idx,
   angle,
+  visualAngle,
   disabled,
   onSpin,
 }: {
   src: string;
   idx: number;
   angle: number;
+  visualAngle: number;
   disabled: boolean;
   onSpin: (idx: number, dir: 1 | -1) => void;
 }) {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
 
@@ -187,12 +202,10 @@ const RotateTile = memo(function RotateTile({
   // the generic Rotate buttons below read in context.
   const sideways = (((angle / 90) % 2) + 2) % 2 === 1;
   return (
-    <m.div
+    <div
       role="group"
       aria-label={`Page ${idx + 1}${angle !== 0 ? `, rotated ${angle} degrees clockwise` : ''}`}
-      whileHover={{ y: -4 }}
-      transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-      className={`group flex h-full flex-col justify-between gap-2 rounded-2xl border p-2 transition-colors sm:p-2.5 ${cardClass}`}
+      className={`flex h-full flex-col justify-between gap-2 rounded-2xl border p-2 transition-colors sm:p-2.5 ${cardClass}`}
     >
       <div className="flex flex-1 items-center justify-center">
         <div
@@ -206,8 +219,9 @@ const RotateTile = memo(function RotateTile({
               alt={`Page ${idx + 1}`}
               loading="lazy"
               decoding="async"
-              animate={{ rotate: angle }}
-              transition={TURN_SPRING}
+              initial={false}
+              animate={{ rotate: reduceMotion ? angle : visualAngle }}
+              transition={reduceMotion ? { duration: 0.01 } : TURN_SPRING}
               className="max-h-full max-w-full object-contain"
             />
           ) : (
@@ -217,26 +231,34 @@ const RotateTile = memo(function RotateTile({
               …
             </span>
           )}
-          {angle !== 0 && (
-            <m.span
-              key={angle}
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-              className={`absolute right-1.5 top-1.5 rounded-full border px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${angleBadgeClass}`}
-            >
-              {angle}°
-            </m.span>
-          )}
+          <AnimatePresence>
+            {angle !== 0 && (
+              <m.span
+                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.85 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.85 }}
+                transition={
+                  reduceMotion
+                    ? { duration: 0.01 }
+                    : { type: 'spring', stiffness: 420, damping: 32 }
+                }
+                className={`absolute right-1.5 top-1.5 rounded-full border px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${angleBadgeClass}`}
+              >
+                {angle}°
+              </m.span>
+            )}
+          </AnimatePresence>
         </div>
       </div>
       <div className="flex items-center justify-between gap-1">
         <m.button
           onClick={() => onSpin(idx, -1)}
           disabled={disabled}
-          whileHover={disabled ? undefined : { scale: 1.06, rotate: -8 }}
-          whileTap={disabled ? undefined : { scale: 0.92, rotate: -24 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 24 }}
+          whileHover={disabled || reduceMotion ? undefined : { scale: 1.05, rotate: -8 }}
+          whileTap={disabled || reduceMotion ? undefined : { scale: 0.92, rotate: -20 }}
+          transition={
+            reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 420, damping: 28 }
+          }
           className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border flex items-center justify-center transition-colors disabled:pointer-events-none disabled:opacity-30 ${spinBtnClass}`}
           aria-label={`Rotate left (page ${idx + 1})`}
         >
@@ -248,21 +270,24 @@ const RotateTile = memo(function RotateTile({
         <m.button
           onClick={() => onSpin(idx, 1)}
           disabled={disabled}
-          whileHover={disabled ? undefined : { scale: 1.06, rotate: 8 }}
-          whileTap={disabled ? undefined : { scale: 0.92, rotate: 24 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 24 }}
+          whileHover={disabled || reduceMotion ? undefined : { scale: 1.05, rotate: 8 }}
+          whileTap={disabled || reduceMotion ? undefined : { scale: 0.92, rotate: 20 }}
+          transition={
+            reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 420, damping: 28 }
+          }
           className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border flex items-center justify-center transition-colors disabled:pointer-events-none disabled:opacity-30 ${spinBtnClass}`}
           aria-label={`Rotate right (page ${idx + 1})`}
         >
           <TurnIcon dir="right" />
         </m.button>
       </div>
-    </m.div>
+    </div>
   );
 });
 
 export default function RotateTool() {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
 
@@ -276,6 +301,7 @@ export default function RotateTool() {
     // File-swap discipline (Split/Rearrange/Metadata parity): a new input
     // drops the previous rotation state, completion, and error.
     setRot({});
+    setVisualRot({});
     setAllRot(0);
     setDone(null);
     setError(null);
@@ -304,6 +330,7 @@ export default function RotateTool() {
   }, [file, load]);
 
   const [rot, setRot] = useState<Record<number, number>>({});
+  const [visualRot, setVisualRot] = useState<Record<number, number>>({});
   const [allRot, setAllRot] = useState(0);
   // No-op honesty: a zero-rotation "run" must not celebrate Done — the
   // download stays disabled with the reason inline until something is
@@ -332,6 +359,7 @@ export default function RotateTool() {
 
   const spinOne = useCallback((pageIndex: number, delta: number) => {
     setRot((r) => ({ ...r, [pageIndex]: ((((r[pageIndex] || 0) + delta) % 4) + 4) % 4 }));
+    setVisualRot((v) => ({ ...v, [pageIndex]: (v[pageIndex] ?? 0) + delta }));
   }, []);
 
   const spinAll = useCallback((delta: number) => {
@@ -346,11 +374,27 @@ export default function RotateTool() {
       });
       return next;
     });
+    setVisualRot((v) => {
+      const next = { ...v };
+      thumbs.forEach((_, idx) => {
+        const prev = v[idx] ?? 0;
+        const targetMod = (((prev + allRot) % 4) + 4) % 4;
+        next[idx] = stepVisualTurns(prev, targetMod);
+      });
+      return next;
+    });
     setAllRot(0);
   }, [thumbs, allRot]);
 
   const resetAll = useCallback(() => {
     setRot({});
+    setVisualRot((v) => {
+      const next: Record<number, number> = {};
+      for (const [k, turns] of Object.entries(v)) {
+        next[Number(k)] = stepVisualTurns(turns, 0);
+      }
+      return next;
+    });
     setAllRot(0);
   }, []);
 
@@ -507,7 +551,6 @@ export default function RotateTool() {
       ? 'border-ink-700 bg-ink-800/60 shadow-soft backdrop-blur'
       : 'border-white/10 bg-white/[0.05] backdrop-blur-xl';
   const mutedClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/55';
-  const loadingClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60';
   const queuedPillClass = isPaper
     ? 'border-brass-500/25 bg-brass-400/[0.1] text-brass-600'
     : isInk
@@ -563,6 +606,7 @@ export default function RotateTool() {
               onRemove={() => {
                 if (working) return;
                 setRot({});
+                setVisualRot({});
                 setAllRot(0);
                 setDone(null);
                 setError(null);
@@ -609,9 +653,9 @@ export default function RotateTool() {
 
           {allRot !== 0 && (
             <m.p
-              initial={{ opacity: 0, y: -4 }}
+              initial={reduceMotion ? false : { opacity: 0, y: -4 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={ENTER_SPRING}
+              transition={reduceMotion ? { duration: 0.01 } : ENTER_SPRING}
               className={`mb-3 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs ${queuedPillClass}`}
             >
               <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${queuedDotClass}`} />+
@@ -620,11 +664,7 @@ export default function RotateTool() {
             </m.p>
           )}
 
-          {loading && (
-            <div className={`flex items-center gap-2 text-sm ${loadingClass}`}>
-              <Spinner /> Rendering previews…
-            </div>
-          )}
+          {loading && <Spinner label="Rendering previews…" />}
 
           {!loading && thumbs.length > 0 && (
             <>
@@ -634,7 +674,8 @@ export default function RotateTool() {
               >
                 {visibleIndices.map((idx) => {
                   const angle = (rot[idx] || 0) * 90;
-                  const animateEnter = idx < PAGE_LIMIT;
+                  const visualAngle = (visualRot[idx] ?? 0) * 90;
+                  const animateEnter = !reduceMotion && idx < PAGE_LIMIT;
                   return (
                     <m.div
                       key={idx}
@@ -644,11 +685,11 @@ export default function RotateTool() {
                           ? '[content-visibility:auto] [contain-intrinsic-size:auto_220px]'
                           : undefined
                       }
-                      initial={animateEnter ? { opacity: 0, y: 8 } : false}
+                      initial={animateEnter ? { opacity: 0, y: 6 } : false}
                       animate={{ opacity: 1, y: 0 }}
                       transition={
                         animateEnter
-                          ? { ...ENTER_SPRING, delay: Math.min(idx * 0.03, 0.3) }
+                          ? { ...ENTER_SPRING, delay: continueStaggerDelay(idx) }
                           : { duration: 0 }
                       }
                     >
@@ -656,6 +697,7 @@ export default function RotateTool() {
                         src={thumbs[idx]}
                         idx={idx}
                         angle={angle}
+                        visualAngle={visualAngle}
                         disabled={working}
                         onSpin={spinOne}
                       />
@@ -668,13 +710,8 @@ export default function RotateTool() {
                       setShowAll(true);
                       if (thumbs.length <= 400) void fillAll();
                     }}
-                    className={`group relative flex aspect-[3/4] flex-col items-center justify-center gap-1 overflow-hidden rounded-2xl border border-dashed text-sm transition-colors ${showMoreClass}`}
+                    className={`flex aspect-[3/4] flex-col items-center justify-center gap-1 rounded-2xl border border-dashed text-sm transition-colors ${showMoreClass}`}
                   >
-                    {/* sheen sweep on hover — same language as every drop surface */}
-                    <span
-                      aria-hidden
-                      className="pointer-events-none absolute inset-0 -translate-x-[140%] -skew-x-12 bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 transition-all duration-700 ease-out group-hover:translate-x-[140%] group-hover:opacity-100"
-                    />
                     <span className="font-display text-lg">+{hiddenCount}</span>
                     <span className="text-xs">
                       {thumbs.length > 400
@@ -706,7 +743,7 @@ export default function RotateTool() {
 
           <div className="mt-8 flex items-center gap-3">
             <Button onClick={onDownload} disabled={working || thumbs.length === 0 || !hasRotation}>
-              Download rotated PDF
+              {working ? 'Rotating…' : 'Download rotated PDF'}
             </Button>
             {working ? (
               <Button variant="ghost" onClick={onCancel}>
@@ -727,14 +764,14 @@ export default function RotateTool() {
             </p>
           )}
           {/* Single busy pattern: determinate Progress when a fraction is
-              known, otherwise the staged Spinner — never both. */}
+              known, otherwise the staged StageLine — never both. */}
           {working &&
             (fraction !== null ? (
               <div className="mt-3 w-full max-w-xs">
                 <Progress value={fraction * 100} label={stage ?? 'Rotating…'} />
               </div>
             ) : (
-              <Spinner label={stage ?? 'Rotating…'} />
+              <StageLine stage={stage ?? 'Rotating…'} />
             ))}
           {done && (
             <div className="mt-6">

@@ -2127,6 +2127,210 @@ describe('minimal camera cluster', () => {
   });
 });
 
+describe('scanner chrome motion (shutter/arrival/selection/sheet)', () => {
+  it('shutter carries the dedicated press-feedback class', async () => {
+    mockLiveCamera();
+    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
+    const shutter = (await findQ('[data-scan-capture]')) as HTMLButtonElement;
+    expect(shutter.className).toMatch('folio-shutter');
+    // Real assistive input stays: native button, labelled, 72px target.
+    expect(shutter.tagName).toBe('BUTTON');
+    expect(shutter.getAttribute('aria-label')).toBe('Capture page');
+  });
+
+  it('gallery arrival is keyed by the added capture with no stagger delay', async () => {
+    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
+    injectFiles(photo('a.jpg', [1, 2]));
+    const gallery = await findQ('[data-scan-gallery]');
+    const img = gallery.querySelector('img') as HTMLImageElement | null;
+    expect(img).not.toBeNull();
+    expect(img?.className).toMatch('folio-thumb-arrive');
+    // No stagger: no per-item delay anywhere on the arrival.
+    expect(img?.style.animationDelay).toBe('');
+  });
+
+  it('arrival is camera-only and never replays across a phase trip inside the window', async () => {
+    // Frozen timers: the whole camera→review→camera trip happens inside the
+    // 600ms play window, so only deterministic phase consumption (not the
+    // timeout backstop) can explain a missing replay.
+    vi.useFakeTimers();
+    try {
+      render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
+      injectFiles(photo('a.jpg', [1]), photo('b.jpg', [2]));
+      for (let i = 0; i < 10 && !document.querySelector('[data-scan-gallery]'); i += 1) {
+        await act(async () => {});
+      }
+      const gallery = document.querySelector('[data-scan-gallery]');
+      expect(gallery?.querySelector('img')?.className).toMatch('folio-thumb-arrive');
+      // Enter review inside the frozen window: the filmstrip never carries
+      // the arrival (selection feedback owns that chrome).
+      fireEvent.click(gallery as HTMLElement);
+      for (let i = 0; i < 10 && !document.querySelector('[data-scan-queue]'); i += 1) {
+        await act(async () => {});
+      }
+      const thumbs = () => Array.from(document.querySelectorAll('[data-film-thumb]'));
+      expect(thumbs().length).toBe(2);
+      for (const thumb of thumbs()) {
+        expect((thumb as HTMLElement).className).not.toMatch('folio-thumb-arrive');
+        expect((thumb as HTMLElement).style.animationDelay).toBe('');
+      }
+      // Paging never introduces an arrival (selection rides aria-current).
+      fireEvent.click(thumbs()[1] as HTMLElement);
+      await act(async () => {});
+      for (const thumb of Array.from(document.querySelectorAll('[data-film-thumb]'))) {
+        expect((thumb as HTMLElement).className).not.toMatch('folio-thumb-arrive');
+      }
+      // Back to camera inside the same frozen window: the gallery must not
+      // replay the consumed arrival.
+      fireEvent.click(document.querySelector('[data-scan-add]') as HTMLElement);
+      for (let i = 0; i < 10 && !document.querySelector('[data-scan-gallery]'); i += 1) {
+        await act(async () => {});
+      }
+      const back = document.querySelector('[data-scan-gallery]');
+      expect(back?.querySelector('img')?.className).not.toMatch('folio-thumb-arrive');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('capture under reduced motion never parks arrival, even on restore', async () => {
+    const originalMatchMedia = (window as unknown as { matchMedia?: unknown }).matchMedia;
+    const listeners = new Set<(e: { matches: boolean }) => void>();
+    let matches = true;
+    const query = {
+      get matches() {
+        return matches;
+      },
+      media: '(prefers-reduced-motion: reduce)',
+      addEventListener: vi.fn((_type: string, fn: (e: { matches: boolean }) => void) => {
+        listeners.add(fn);
+      }),
+      removeEventListener: vi.fn((_type: string, fn: (e: { matches: boolean }) => void) => {
+        listeners.delete(fn);
+      }),
+      addListener: vi.fn((fn: (e: { matches: boolean }) => void) => {
+        listeners.add(fn);
+      }),
+      removeListener: vi.fn((fn: (e: { matches: boolean }) => void) => {
+        listeners.delete(fn);
+      }),
+    };
+    Object.defineProperty(window, 'matchMedia', {
+      value: vi.fn(() => query),
+      configurable: true,
+      writable: true,
+    });
+    try {
+      render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
+      injectFiles(photo('a.jpg', [1]));
+      const gallery = await findQ('[data-scan-gallery]');
+      // Under `reduce`: the JS gate keeps the class off (CSS is static too).
+      expect(gallery.querySelector('img')?.className).not.toMatch('folio-thumb-arrive');
+      // Restoring motion live must not play the stale arrival.
+      matches = false;
+      await act(async () => {
+        for (const fn of Array.from(listeners)) fn({ matches: false });
+      });
+      expect(
+        document.querySelector('[data-scan-gallery]')?.querySelector('img')?.className ?? '',
+      ).not.toMatch('folio-thumb-arrive');
+    } finally {
+      if (originalMatchMedia !== undefined) {
+        Object.defineProperty(window, 'matchMedia', {
+          value: originalMatchMedia,
+          configurable: true,
+          writable: true,
+        });
+      } else {
+        try {
+          delete (window as unknown as { matchMedia?: unknown }).matchMedia;
+        } catch {
+          // jsdom without matchMedia — nothing to restore.
+        }
+      }
+    }
+  });
+
+  it('arrival consumes after its play window so later remounts stay static', async () => {
+    vi.useFakeTimers();
+    try {
+      render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
+      injectFiles(photo('a.jpg', [1]));
+      // Flush the async import park (microtasks only — macrotimers stay fake).
+      for (let i = 0; i < 10 && !document.querySelector('[data-scan-gallery]'); i += 1) {
+        await act(async () => {});
+      }
+      const gallery = document.querySelector('[data-scan-gallery]');
+      expect(gallery?.querySelector('img')?.className).toMatch('folio-thumb-arrive');
+      // Past the 600ms play window: the one-shot is consumed.
+      act(() => {
+        vi.advanceTimersByTime(700);
+      });
+      expect(gallery?.querySelector('img')?.className).not.toMatch('folio-thumb-arrive');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('filmstrip selection rides aria-current with a dedicated feedback class', async () => {
+    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
+    await injectAndReview(photo('a.jpg', [1]), photo('b.jpg', [2]));
+    const thumbs = () => Array.from(document.querySelectorAll('[data-film-thumb]'));
+    for (const thumb of thumbs()) {
+      expect(thumb.className).toMatch('folio-film-thumb');
+    }
+    expect(thumbs()[0].getAttribute('aria-current')).toBe('true');
+    fireEvent.click(thumbs()[1] as HTMLElement);
+    await screen.findByText('Page 2 of 2');
+    expect(thumbs()[1].getAttribute('aria-current')).toBe('true');
+    expect(thumbs()[0].getAttribute('aria-current')).toBe('false');
+  });
+
+  it('overflow sheet enters with dedicated panel/backdrop motion classes', async () => {
+    mockLiveCamera();
+    render(<ScanicCapture onCommit={() => undefined} onExit={() => undefined} />);
+    await findQ('[data-scan-capture]');
+    fireEvent.click(q('[data-scan-more]'));
+    const sheet = await findQ('[data-scan-sheet]');
+    expect(sheet.className).toMatch('folio-sheet-panel');
+    const backdrop = sheet.parentElement?.querySelector('.folio-sheet-backdrop');
+    expect(backdrop).not.toBeNull();
+    // Documented state stays visual: focus moves into the sheet, trigger
+    // restores on close, sheet keeps its dialog semantics.
+    expect(sheet.getAttribute('role')).toBe('dialog');
+    expect(sheet.getAttribute('aria-modal')).toBe('true');
+  });
+
+  it('scanner motion CSS stays compositor-honest with static reduced motion', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const css = readFileSync(
+      join(process.cwd(), 'src/studio/tools/scan/scannerMotion.css'),
+      'utf8',
+    );
+    // Keyed arrival + sheet enter keyframes exist.
+    expect(css).toMatch('@keyframes folio-thumb-in');
+    expect(css).toMatch('@keyframes folio-sheet-up');
+    expect(css).toMatch('@keyframes folio-sheet-fade');
+    // Motion is opt-in (static by default), static under reduce.
+    expect(css).toMatch('@media (prefers-reduced-motion: no-preference)');
+    expect(css).toMatch('@media (prefers-reduced-motion: reduce)');
+    // Shutter press animates the transitioned `transform` property (the old
+    // standalone `scale:` property would snap past the `transform` transition).
+    expect(css).toMatch('transform: scale(0.9)');
+    expect(css).not.toMatch(/^\s*scale:\s*0\.9/m);
+    // Honest compositing: arrival/press/sheet are transform/opacity; the
+    // filmstrip selection intentionally transitions border-color too (paint),
+    // so the file must not claim transform/opacity-only. No blur/filter costs.
+    expect(css).toMatch('border-color');
+    expect(css).not.toMatch('Transform + opacity only');
+    expect(css).not.toMatch('backdrop-filter');
+    expect(css).not.toMatch('filter:');
+    // Stale `animationend` consumption is gone (timeout + phase/reduced-motion).
+    expect(css).not.toMatch('cleared on `animationend`');
+  });
+});
+
 describe('shutter inflight guard (D53)', () => {
   function mockCameraForGuard() {
     const stop = vi.fn();

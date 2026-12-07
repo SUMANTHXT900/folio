@@ -33,6 +33,18 @@
  * `ReviewShell` (non-blocking preparing banner; ready pages stay
  * interactive — viewing-is-verdict).
  *
+ * Chrome motion (`./scan/scannerMotion.css`, no JS workflow gating):
+ * shutter press (`folio-shutter` `:active`, transform), one-shot
+ * camera-gallery arrival (`folio-thumb-arrive`, newest only — the review
+ * filmstrip never carries it, so one capture animates once on whichever
+ * chrome is showing and phase trips consume it; a short timeout is the
+ * backstop), filmstrip selection (`folio-film-thumb` on `aria-current`,
+ * transform + intentional border-color), and sheet enter
+ * (`folio-sheet-panel`/`folio-sheet-backdrop`, mount only). Static under
+ * `prefers-reduced-motion` (JS gates the arrival class too, so a capture
+ * under `reduce` never replays on restore); result hero, crop geometry, and
+ * worker/queue timing are untouched.
+ *
  * Live shutter saves the FULL video frame at JPEG q0.95. No screen-shaped
  * crop, upscale, sensor-photo stall, or ML work at shutter time. The queued
  * frame is detection's original; detection readback remains capped at 1600px.
@@ -145,6 +157,7 @@ import {
 } from './imageImport';
 import type { ScanPageSize } from './scan/scanPageLayout';
 import FinderControls from './scan/FinderControls';
+import './scan/scannerMotion.css';
 import {
   applyTrackControl,
   cameraRange,
@@ -903,7 +916,7 @@ function FinderChrome({ onExit, sheetOpen, onToggleSheet, sheet }: FinderChromeP
         <>
           <div
             aria-hidden
-            className="pointer-events-auto fixed inset-0 bg-black/60"
+            className="folio-sheet-backdrop pointer-events-auto fixed inset-0 bg-black/60"
             onClick={onToggleSheet}
           />
           <div
@@ -913,7 +926,7 @@ function FinderChrome({ onExit, sheetOpen, onToggleSheet, sheet }: FinderChromeP
             aria-modal="true"
             aria-label="Camera options"
             style={{ colorScheme: 'dark' }}
-            className={`pointer-events-auto fixed inset-x-0 bottom-0 mx-auto w-full max-w-md rounded-t-2xl border border-white/15 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${
+            className={`folio-sheet-panel pointer-events-auto fixed inset-x-0 bottom-0 mx-auto w-full max-w-md rounded-t-2xl border border-white/15 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${
               isOg ? 'bg-ink-950' : 'bg-neutral-950'
             }`}
           >
@@ -988,6 +1001,44 @@ function SheetRowButton({
       )}
     </button>
   );
+}
+
+/* ------------------------------------------------------------------ */
+/* Reduced-motion preference (live): gates the decorative arrival so a      */
+/* capture under `reduce` never parks a pending animation that replays on   */
+/* restore. CSS already renders static under `reduce`; this JS gate plus    */
+/* the clearing effect below keep the class itself from surviving the       */
+/* preference flip.                                                         */
+/* ------------------------------------------------------------------ */
+
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (event: MediaQueryListEvent) => setReduced(event.matches);
+    if (typeof query.addEventListener === 'function') {
+      query.addEventListener('change', onChange);
+      return () => query.removeEventListener('change', onChange);
+    }
+    try {
+      // Legacy Safari (<14): addListener/removeListener.
+      (
+        query as unknown as { addListener: (fn: (e: MediaQueryListEvent) => void) => void }
+      ).addListener(onChange);
+      return () =>
+        (
+          query as unknown as { removeListener: (fn: (e: MediaQueryListEvent) => void) => void }
+        ).removeListener(onChange);
+    } catch {
+      return;
+    }
+  }, []);
+  return reduced;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1075,6 +1126,49 @@ export default function ScanicCapture({
    */
   const visitedIdsRef = useRef(new Set<number>());
   const [, setVisitedTick] = useState(0);
+  /**
+   * Latest added capture id for the one-shot camera-gallery arrival. Set
+   * synchronously in `enqueueCapture` (bulk parks overwrite — only the newest
+   * animates, never a stagger). Camera-only: the review filmstrip never reads
+   * it (selection feedback owns that chrome), so one capture animates once on
+   * whichever chrome is showing. Consumed by the timeout below (backstop) plus
+   * the phase/reduced-motion effects that follow, so a quick
+   * camera→review→camera trip inside the window cannot replay it. Gating is by
+   * id, not index, so paging never retriggers. The timer only clears this
+   * decorative class — it never gates queue, drain, warp, or build workflow.
+   */
+  const [arrivalId, setArrivalId] = useState<number | null>(null);
+  const prefersReducedMotion = usePrefersReducedMotion();
+  /** Render gate: no arrival class under `reduce` (CSS is static there too). */
+  const showArrival = arrivalId !== null && !prefersReducedMotion;
+  /**
+   * One-shot arrival lifetime: the class plays its 200ms keyframe once, then
+   * the backstop timeout clears it so bulk drain/warp work never replays it.
+   * Timeout-based (never `animationend`: the event never fires when the
+   * animation doesn't run — reduced motion, jsdom — and the arrival must still
+   * consume). Phase trips and `reduce` consume deterministically in the effects
+   * below; this timer is decorative-only.
+   */
+  useEffect(() => {
+    if (arrivalId === null) return;
+    const id = arrivalId;
+    const timer = window.setTimeout(() => {
+      if (mountedRef.current) setArrivalId((prev) => (prev === id ? null : prev));
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [arrivalId]);
+  /**
+   * Arrival consumption (deterministic, no timers): leaving the camera phase
+   * consumes the pending arrival, so returning inside the 600ms window finds
+   * nothing to replay. Likewise a live flip to `reduce` consumes it, so
+   * restoring motion never plays a stale arrival.
+   */
+  useEffect(() => {
+    if (phase !== 'camera') setArrivalId(null);
+  }, [phase]);
+  useEffect(() => {
+    if (prefersReducedMotion && arrivalId !== null) setArrivalId(null);
+  }, [prefersReducedMotion, arrivalId]);
   /**
    * Eager-warp bookkeeping: which corner quad each entry's `warpedUrl` was
    * built for (`lastWarpedQuadRef`), and which quads an eager warp was
@@ -1568,6 +1662,9 @@ export default function ScanicCapture({
       ];
       entriesRef.current = next;
       setEntries(next);
+      // New-capture arrival key (camera gallery only — the filmstrip never
+      // reads it; bulk parks overwrite so only the newest animates).
+      setArrivalId(id);
       // Queue-only shutter: no decode, no worker, no finder busy state — but
       // the pill flashes once (actionable voice) so the tap reads as kept.
       flashCaptured();
@@ -2721,6 +2818,8 @@ export default function ScanicCapture({
       );
       entriesRef.current = next;
       setEntries(next);
+      // A discarded arrival never animates elsewhere.
+      setArrivalId((prev) => (prev === id ? null : prev));
       setTimeout(() => {
         if (!mountedRef.current) return;
         if (next.length === 0) setPhase('camera');
@@ -2754,6 +2853,7 @@ export default function ScanicCapture({
     visitedIdsRef.current.clear();
     entriesRef.current = [];
     setEntries([]);
+    setArrivalId(null);
     setReviewIndex(0);
     setPhase('camera');
   }, [revokeUrl, cancelDrainPool]);
@@ -3308,7 +3408,7 @@ export default function ScanicCapture({
                     aria-label="Capture page"
                     disabled={capturing || checkingFiles || sheetOpen || confirmAction !== null}
                     onClick={manualCapture}
-                    className={`inline-flex size-[72px] items-center justify-center rounded-full border-4 bg-white/10 transition-transform active:scale-90 disabled:opacity-60 ${
+                    className={`folio-shutter inline-flex size-[72px] items-center justify-center rounded-full border-4 bg-white/10 disabled:opacity-60 ${
                       isOg ? 'border-brass-400/75' : 'border-cyan-300/70'
                     }`}
                   >
@@ -3331,10 +3431,13 @@ export default function ScanicCapture({
                   >
                     {lastQueued?.photoUrl ? (
                       <img
+                        key={lastQueued.id}
                         src={lastQueued.photoUrl}
                         alt=""
                         decoding="async"
-                        className="size-7 rounded-sm object-cover"
+                        className={`size-7 rounded-sm object-cover ${
+                          showArrival && lastQueued.id === arrivalId ? 'folio-thumb-arrive' : ''
+                        }`}
                       />
                     ) : null}
                     <span>
@@ -3516,7 +3619,7 @@ export default function ScanicCapture({
                   aria-current={i === safeIndex}
                   disabled={reviewAdjusting}
                   onClick={() => setReviewIndex(i)}
-                  className={`relative h-12 w-11 min-h-[44px] min-w-[44px] shrink-0 overflow-hidden rounded-lg border-2 transition-colors ${
+                  className={`folio-film-thumb relative h-12 w-11 min-h-[44px] min-w-[44px] shrink-0 overflow-hidden rounded-lg border-2 ${
                     i === safeIndex
                       ? isOg
                         ? 'border-brass-400/80'

@@ -2,6 +2,13 @@
 
 Chronological record of meaningful development events. Each entry records objective, work, findings, decisions, verification, and remaining work - not command-by-command activity. Lesson references in code comments (Lesson 0-14) belong to engine development that predates this log's detail level; they are cited where the code cites them.
 
+## 2026-12-07 - App-wide motion refinement (D68, local `dev`)
+
+- **Work.** Five parallel lanes implemented the theme reveal, navigation, shared controls, PDF editing feedback, and scanner chrome. Review follow-ups addressed picker clipping, drag feedback lifetime, and scanner thumbnail replay.
+- **Integration.** The first full Vitest pass exposed a route test that read passive-effect state before it settled. The test now waits for the lifecycle effect while still asserting immediate old-tool cleanup and a single active workspace. Picker intent now clears after external theme changes, and the scanner camera-gallery arrival clears on phase changes and reduced-motion activation.
+- **Verification.** Final formatting, lint, TypeScript, build, and the six release guards passed. Vitest passed 877 tests across 64 files. Chrome smoke passed 17/17 and canonical Studio E2E passed 103/103 against the local production build, including real PDF operations, pointer reorder, and simulated-camera workflows. The build used 7,993,933 bytes of the 9 MiB offline asset budget. A separate Chromium probe observed the picker highlight travel 132 px between nonadjacent choices and a static genuine two-tab sync.
+- **Remaining.** Motion feel and frame timing on physical phones, real-camera behavior, and Safari and Firefox were not measured. The build remains local to the dev checkout.
+
 ## 2026-12-07 - CI format-check fix for v1.13.1 (`dev`, 2593709)
 
 - **Objective.** Fix the precise CI failure on the `dev` push (run `47690958493`): `npm run format:check` failed with only `[warn] src/studio/devNotes.ts`; the run failed before publishing, so the same v1.13.1 release metadata ships with this fix.

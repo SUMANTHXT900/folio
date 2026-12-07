@@ -290,4 +290,41 @@ describe('document-bound metadata draft', () => {
     expect(await screen.findByTestId('continue-card')).not.toBeNull();
     expect(await screen.findByText(/Saved successfully, but/)).not.toBeNull();
   });
+
+  it('shows StageLine during indeterminate metadata save', async () => {
+    let resolveSave!: (value: {
+      summary: MetadataSummary;
+      outputs: Array<{ name: string; bytes: Uint8Array; byteLength: number; pageCount: number }>;
+      durationMs: number;
+    }) => void;
+    runMock.mockImplementation((operation: string, _ids, _opts, hooks) => {
+      if (operation === 'pdf.read_metadata') {
+        return {
+          done: Promise.resolve({ summary: READ_SUMMARY, outputs: [], durationMs: 1 }),
+          cancel: vi.fn(),
+        };
+      }
+      hooks?.onProgress?.({ label: 'Writing metadata…', fraction: null });
+      return {
+        done: new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+        cancel: vi.fn(),
+      };
+    });
+
+    render(<MetadataTool />);
+    await screen.findByText('Orig');
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'New Title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save metadata' }));
+
+    expect(await screen.findByText('Writing metadata…')).toBeTruthy();
+
+    resolveSave({
+      summary: { pageCount: 2, metadata: { ...EMPTY_META, title: 'New Title' } },
+      outputs: [{ name: 'm', bytes: new Uint8Array([9, 9]), byteLength: 2, pageCount: 2 }],
+      durationMs: 3,
+    });
+    expect(await screen.findByTestId('continue-card')).toBeTruthy();
+  });
 });

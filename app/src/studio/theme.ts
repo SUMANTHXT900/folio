@@ -19,6 +19,13 @@ export const THEME_STORAGE_KEY = 'folio.theme';
 
 export const DEFAULT_THEME: ThemeId = 'dark-glass';
 
+/**
+ * Signature motion duration (ms): one traveling accent + coordinated pick
+ * highlight settle in ~300ms (within the 280–320ms material-reveal band).
+ * Kept as a constant so the CSS contract test and both pickers stay in sync.
+ */
+export const THEME_MOTION_DURATION_MS = 300;
+
 export interface ThemeMeta {
   id: ThemeId;
   label: string;
@@ -187,8 +194,10 @@ export function applyThemeToDom(theme: ThemeId): void {
  * Apply a theme: DOM sync + persistence + subscriber notification.
  * Instant by design — the base color, text/chrome, and persistence commit
  * synchronously so readable contrast is never caught mid-fade (no old opaque
- * background under new text). The only motion is the decorative backdrop
- * dissolve in `HomeBackdrop` (non-interactive, below live UI). Never throws.
+ * background under new text). The only motion is decorative: one traveling
+ * `data-theme-sweep` accent beneath live UI plus the coordinated pick
+ * highlight in the header/About pickers (transform/opacity only, ~300ms).
+ * Never throws.
  */
 export function applyTheme(theme: ThemeId): void {
   // Direct/programmatic path is always static: disarm any pending motion so a
@@ -237,12 +246,15 @@ export function getTheme(): ThemeId {
  * dropped the pick) even with `pointer-events: none` on all five overlay
  * pseudos. Input responsiveness wins over a full-document fade.
  *
- * Motion lives in the decorative `HomeBackdrop` layer only: the new theme's
- * base/text/chrome apply immediately for contrast, and the destination wash
- * may fade in ~180ms opacity-only beneath live UI (`pointer-events-none`,
- * `z-0`, no transform/clip/blur) when the pick happened on an in-scope
- * route (Home/About), reduced motion is not active, and the backdrop is
- * currently in scope. Boot, cross-tab, direct/programmatic
+ * Motion lives in two decorative layers only: the `HomeBackdrop` traveling
+ * sweep (one accent, transform/opacity, ~300ms, beneath live UI) and the
+ * coordinated pick highlight shared by the header popover and the About
+ * Appearance card (same 300ms ease; full-card glow on Home/About, light
+ * constrained edge bar on tool routes — never a large wash over PDFs). The
+ * new theme's base/text/chrome apply immediately for contrast, and the sweep
+ * may travel when the pick happened on an in-scope route (Home/About),
+ * reduced motion is not active, and the backdrop is currently in scope. Boot,
+ * cross-tab, direct/programmatic
  * `applyTheme`/`setTheme`, same-as-current, reduced-motion picks, and
  * route-only changes never arm motion. Same-as-current clicks write
  * nothing when storage already agrees.

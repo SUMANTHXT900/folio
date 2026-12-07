@@ -8,9 +8,46 @@
  * pattern from `usePageThumbs.test.ts`); the shared `ContinueCard` is
  * mocked to the frozen props (plus optional display-only `durationMs`).
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const reorderCapture = vi.hoisted(() => ({
+  onReorder: null as null | ((values: number[]) => void),
+  items: new Map<
+    number,
+    {
+      onDragStart?: () => void;
+      onDragEnd?: () => void;
+      opacity?: number;
+    }
+  >(),
+}));
+
+vi.mock('framer-motion', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('framer-motion')>();
+  const Group = ({ onReorder, ...rest }: React.ComponentProps<typeof actual.Reorder.Group>) => {
+    reorderCapture.onReorder = onReorder as (values: number[]) => void;
+    return <actual.Reorder.Group onReorder={onReorder} {...rest} />;
+  };
+  const Item = (props: React.ComponentProps<typeof actual.Reorder.Item>) => {
+    const animate = props.animate as { opacity?: number } | undefined;
+    reorderCapture.items.set(Number(props.value), {
+      onDragStart: props.onDragStart as (() => void) | undefined,
+      onDragEnd: props.onDragEnd as (() => void) | undefined,
+      opacity: animate?.opacity,
+    });
+    return <actual.Reorder.Item {...props} />;
+  };
+  return {
+    ...actual,
+    Reorder: {
+      ...actual.Reorder,
+      Group,
+      Item,
+    },
+  };
+});
 
 vi.mock('../components/ContinueCard', () => {
   const MockCard = (props: {
@@ -98,6 +135,8 @@ function windowImpl(
 }
 
 beforeEach(() => {
+  reorderCapture.onReorder = null;
+  reorderCapture.items.clear();
   consumeMock.mockReturnValue(null);
   bytesMock.mockReturnValue(undefined);
   closeMock.mockResolvedValue(undefined);
@@ -305,5 +344,87 @@ describe('RearrangeTool stale results', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove report-merged.pdf' }));
     expect(screen.queryByTestId('continue-card')).toBeNull();
+  });
+});
+
+describe('RearrangeTool stage feedback', () => {
+  it('shows Saving… on the button and StageLine during indeterminate reorder', async () => {
+    consumeMock.mockReturnValue(transfer());
+    bytesMock.mockImplementation((id) =>
+      id === claimed.id ? new Uint8Array([1, 2, 3]) : undefined,
+    );
+    let resolveDone!: (value: StudioResult) => void;
+    runMock.mockImplementation((_op, _ids, _opts, hooks) => {
+      hooks?.onProgress?.({ label: 'Reordering pages…', fraction: null });
+      return {
+        done: new Promise<StudioResult>((resolve) => {
+          resolveDone = resolve;
+        }),
+        cancel: vi.fn(),
+      };
+    });
+
+    const { unmount } = render(createElement(RearrangeTool));
+    await screen.findByText(/Continued from Merge/);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Move down' })[0]);
+    fireEvent.click(await screen.findByText('Save rearranged PDF'));
+
+    expect(await screen.findByText('Reordering pages…')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Saving…' }).hasAttribute('disabled')).toBe(true);
+
+    const bytes = new Uint8Array([37, 80, 68, 70, 45]);
+    resolveDone({
+      summary: { pageCount: 3 },
+      outputs: [{ name: 'engine.pdf', bytes, byteLength: bytes.length, pageCount: 3 }],
+      durationMs: 9,
+    });
+    expect(await screen.findByTestId('continue-card')).toBeTruthy();
+    unmount();
+    await waitFor(() => expect(closeMock).toHaveBeenCalledWith(claimed.id));
+  });
+});
+
+describe('RearrangeTool drag state across reorder and cancel', () => {
+  it('keeps sibling dim state active through Reorder.Group onReorder until onDragEnd or blur', async () => {
+    consumeMock.mockReturnValue(transfer());
+    bytesMock.mockImplementation((id) =>
+      id === claimed.id ? new Uint8Array([1, 2, 3]) : undefined,
+    );
+
+    const { unmount } = render(createElement(RearrangeTool));
+    await screen.findByText('Save rearranged PDF');
+
+    expect(reorderCapture.items.get(0)?.opacity).toBe(1);
+    expect(reorderCapture.items.get(1)?.opacity).toBe(1);
+
+    act(() => {
+      reorderCapture.items.get(0)?.onDragStart?.();
+    });
+    expect(reorderCapture.items.get(0)?.opacity).toBe(1);
+    expect(reorderCapture.items.get(1)?.opacity).toBe(0.52);
+
+    act(() => {
+      reorderCapture.onReorder?.([1, 0, 2]);
+    });
+    expect(reorderCapture.items.get(0)?.opacity).toBe(1);
+    expect(reorderCapture.items.get(1)?.opacity).toBe(0.52);
+
+    act(() => {
+      reorderCapture.items.get(0)?.onDragEnd?.();
+    });
+    expect(reorderCapture.items.get(0)?.opacity).toBe(1);
+    expect(reorderCapture.items.get(1)?.opacity).toBe(1);
+
+    act(() => {
+      reorderCapture.items.get(1)?.onDragStart?.();
+    });
+    expect(reorderCapture.items.get(0)?.opacity).toBe(0.52);
+    act(() => {
+      fireEvent.blur(window);
+    });
+    expect(reorderCapture.items.get(0)?.opacity).toBe(1);
+
+    unmount();
+    await waitFor(() => expect(closeMock).toHaveBeenCalledWith(claimed.id));
   });
 });

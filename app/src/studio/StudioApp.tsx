@@ -1,11 +1,12 @@
 import { useEffect, useState, useRef, type ReactNode, lazy, Suspense, useMemo } from 'react';
 import React from 'react';
-import { AnimatePresence, LazyMotion, MotionConfig, m } from 'framer-motion';
+import { LazyMotion, MotionConfig, m } from 'framer-motion';
 import Home from './Home';
 import HomeBackdrop from './HomeBackdrop';
 import ThemeSettingsButton from './components/ThemeSettingsButton';
 import { FOCUS_RING } from './components/ui';
 import { applyThemeToDom, readStoredTheme, useTheme, type ThemeId } from './theme';
+import { useNavigationReducedMotion } from './useNavigationReducedMotion';
 import { updateManager, usePwaUpdate } from '../pwa/usePwaUpdate';
 
 // lazy tools — keep hash routing snappy by code-splitting per tool
@@ -209,7 +210,21 @@ function useHashRoute(): string {
  * always current, and writing `transform` on the node keeps the paint
  * compositor-only (no React re-render per frame, #21).
  */
-function ScrollProgress() {
+const ROUTE_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+export const ROUTE_ENTER_DURATION = 0.18;
+export const ROUTE_ENTER_Y = 6;
+
+export function routeEntranceTransition(reducedMotion: boolean): {
+  duration: number;
+  ease: [number, number, number, number];
+} {
+  return {
+    duration: reducedMotion ? 0 : ROUTE_ENTER_DURATION,
+    ease: ROUTE_EASE,
+  };
+}
+
+function ScrollProgress({ route }: { route: string }) {
   const { theme } = useTheme();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -232,7 +247,7 @@ function ScrollProgress() {
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
     };
-  }, []);
+  }, [route]);
 
   const barGradient =
     theme === 'dark-glass'
@@ -253,6 +268,7 @@ const loadMotionFeatures = () => import('./motionFeatures').then((mod) => mod.de
 
 export default function StudioApp() {
   const route = useHashRoute();
+  const reduceMotion = useNavigationReducedMotion();
   const id = route as ToolId;
   const isAbout = route === 'about';
   const isHome = !route;
@@ -338,7 +354,7 @@ export default function StudioApp() {
               The wash dissolves only after an explicit local pick on Home/About
               (`allowMotion` reuses this component's route — no second hash read). */}
           <HomeBackdrop fixed allowMotion={isHome || isAbout} />
-          {!isHome && <ScrollProgress />}
+          {!isHome && <ScrollProgress route={route} />}
 
           {/* Header — transparent over the home backdrop (no scrolled glass
               there; the background must stay visible). Tools keep the glass. */}
@@ -348,18 +364,20 @@ export default function StudioApp() {
               waiting worker exists, so clean loads and E2E stay untouched. */}
           <UpdateToast offsetForMobileNav={showMobileNav} />
 
-          <AnimatePresence mode="wait">
-            <m.main
-              key={route || 'home'}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-              className="flex-1 relative z-[1]"
-            >
-              <Page>{pageNode}</Page>
-            </m.main>
-          </AnimatePresence>
+          {/* Immediate destination mount with zero exit-wait: leaving tools
+              unmount and cancel/cleanup synchronously while exactly one tool
+              workspace stays mounted. */}
+          <m.main
+            key={route || 'home'}
+            initial={reduceMotion ? false : { opacity: 0, y: ROUTE_ENTER_Y }}
+            animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+            transition={routeEntranceTransition(reduceMotion)}
+            transformTemplate={reduceMotion ? () => '' : undefined}
+            style={reduceMotion ? { opacity: 1, transform: 'none' } : undefined}
+            className="flex-1 relative z-[1]"
+          >
+            <Page>{pageNode}</Page>
+          </m.main>
 
           <Footer />
           {showMobileNav && <MobileNav route={route} />}
@@ -452,6 +470,7 @@ function Header({
   allowMotion: boolean;
 }) {
   const { theme } = useTheme();
+  const reduceMotion = useNavigationReducedMotion();
   const [scrolled, setScrolled] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -500,8 +519,8 @@ function Header({
         ? 'text-paper-100 font-medium bg-ink-800/70'
         : 'text-ink-300 hover:text-paper-100 hover:bg-ink-800/70'
       : isAbout
-        ? 'text-white'
-        : 'text-white/60 hover:text-white';
+        ? 'text-white font-medium bg-white/10'
+        : 'text-white/60 hover:text-white hover:bg-white/[0.06]';
 
   return (
     <>
@@ -519,7 +538,7 @@ function Header({
             className={`inline-flex min-h-[44px] min-w-[44px] items-center gap-2.5 group rounded-xl ${FOCUS_RING}`}
           >
             <span
-              className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-sm transition-transform duration-200 group-hover:rotate-6 group-hover:scale-105 group-active:scale-95 ${logoTileClass}`}
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-sm transition-transform duration-100 group-hover:rotate-3 group-hover:scale-105 group-active:scale-95 motion-reduce:transition-none motion-reduce:group-hover:scale-100 motion-reduce:group-hover:rotate-0 motion-reduce:group-active:scale-100 ${logoTileClass}`}
             >
               <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden>
                 <rect
@@ -567,10 +586,11 @@ function Header({
           <nav className="flex items-center gap-1.5" aria-label="Primary">
             <m.a
               href="#/about"
-              whileHover={{ y: -1 }}
-              whileTap={{ scale: 0.97 }}
+              whileHover={reduceMotion ? undefined : { y: -1 }}
+              whileTap={reduceMotion ? undefined : { scale: 0.97 }}
+              transition={{ duration: 0.1, ease: ROUTE_EASE }}
               aria-current={isAbout ? 'page' : undefined}
-              className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-sm transition-colors px-3 py-2 ${aboutLinkClass} ${FOCUS_RING}`}
+              className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-sm transition-colors duration-150 px-3 py-2 ${aboutLinkClass} ${FOCUS_RING}`}
             >
               About
             </m.a>
@@ -681,6 +701,7 @@ export const TOOL_LIST: { id: ToolId; name: string; tagline: string }[] = [
    focus ring under the mask. */
 export function MobileNav({ route }: { route: string }) {
   const { theme } = useTheme();
+  const reduceMotion = useNavigationReducedMotion();
   const active = route as ToolId;
 
   const isPaper = theme === 'og-paper';
@@ -722,7 +743,7 @@ export function MobileNav({ route }: { route: string }) {
       >
         <a
           href="#/"
-          className="relative flex shrink-0 snap-start flex-col items-center justify-center gap-0.5 rounded-xl px-3.5 py-1.5 min-h-[56px] min-w-[62px]"
+          className="relative flex shrink-0 snap-start flex-col items-center justify-center gap-0.5 rounded-xl px-3.5 py-1.5 min-h-[56px] min-w-[62px] transition-transform duration-100 active:scale-[0.96] motion-reduce:transition-none motion-reduce:active:scale-100"
           aria-label="All tools"
         >
           <span className={`w-8 h-8 rounded-lg flex items-center justify-center ${idleTextClass}`}>
@@ -769,19 +790,21 @@ export function MobileNav({ route }: { route: string }) {
             <a
               key={t.id}
               href={`#/${t.id}`}
-              className="relative flex shrink-0 snap-start flex-col items-center justify-center gap-0.5 rounded-xl px-3.5 py-1.5 min-h-[56px] min-w-[62px]"
+              className="relative flex shrink-0 snap-start flex-col items-center justify-center gap-0.5 rounded-xl px-3.5 py-1.5 min-h-[56px] min-w-[62px] transition-transform duration-100 active:scale-[0.96] motion-reduce:transition-none motion-reduce:active:scale-100"
               aria-current={isActive ? 'page' : undefined}
             >
               {isActive && (
                 <m.span
-                  layoutId="mobile-active"
+                  layoutId={reduceMotion ? undefined : 'mobile-active'}
                   className={`absolute inset-x-0.5 inset-y-0 rounded-xl ${activePillClass}`}
-                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                  transition={
+                    reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 500, damping: 40 }
+                  }
                 />
               )}
               <span
                 className={
-                  'relative w-8 h-8 rounded-lg flex items-center justify-center transition-colors ' +
+                  'relative w-8 h-8 rounded-lg flex items-center justify-center transition-colors duration-150 ' +
                   (isActive ? activeTextClass : idleTextClass)
                 }
               >
@@ -789,7 +812,7 @@ export function MobileNav({ route }: { route: string }) {
               </span>
               <span
                 className={
-                  'relative text-[10px] leading-none ' +
+                  'relative text-[10px] leading-none transition-colors duration-150 ' +
                   (isActive ? activeTextClass : idleTextClass)
                 }
               >

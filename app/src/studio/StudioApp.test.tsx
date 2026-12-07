@@ -3,16 +3,71 @@
  * nav-mask focus handling, ToolFallback stall path, and chunk-regex parity
  * with `studio/components/ui.tsx`.
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StudioApp, {
   MobileNav,
   ROUTE_CHUNK_RE,
+  ROUTE_ENTER_DURATION,
+  ROUTE_ENTER_Y,
   TOOL_FALLBACK_STALL_MS,
   ToolFallback,
   isRouteChunkError,
+  routeEntranceTransition,
 } from './StudioApp';
 import { isStaleChunkError } from './components/ui';
+
+const toolLifecycle = vi.hoisted(() => ({
+  mounted: new Set<string>(),
+  events: [] as string[],
+}));
+
+vi.mock('./tools/MergeTool', () => ({
+  default: function MockMergeTool() {
+    useEffect(() => {
+      toolLifecycle.mounted.add('merge');
+      toolLifecycle.events.push(`mount:merge:${toolLifecycle.mounted.size}`);
+      return () => {
+        toolLifecycle.mounted.delete('merge');
+        toolLifecycle.events.push(`unmount:merge:${toolLifecycle.mounted.size}`);
+      };
+    }, []);
+    return (
+      <div>
+        <h1>Merge workspace</h1>
+      </div>
+    );
+  },
+}));
+
+vi.mock('./tools/SplitTool', () => ({
+  default: function MockSplitTool() {
+    useEffect(() => {
+      toolLifecycle.mounted.add('split');
+      toolLifecycle.events.push(`mount:split:${toolLifecycle.mounted.size}`);
+      return () => {
+        toolLifecycle.mounted.delete('split');
+        toolLifecycle.events.push(`unmount:split:${toolLifecycle.mounted.size}`);
+      };
+    }, []);
+    return (
+      <div>
+        <h1>Split workspace</h1>
+      </div>
+    );
+  },
+}));
+
+vi.mock('./About', () => ({
+  default: function MockAbout() {
+    return (
+      <div>
+        <h1>About Folio</h1>
+      </div>
+    );
+  },
+}));
 
 const toastMocks = vi.hoisted(() => ({
   snapshot: {
@@ -40,21 +95,43 @@ vi.mock('../pwa/usePwaUpdate', () => ({
 const hadMatchMedia = typeof window.matchMedia === 'function';
 const realMatchMedia = (window as unknown as Record<string, unknown>).matchMedia;
 
-function mockMatchMedia() {
-  const impl = () =>
+function mockMatchMedia(reduced = false) {
+  let current = reduced;
+  const listeners = new Set<(event: MediaQueryListEvent) => void>();
+  const impl = (query = '') =>
     ({
-      matches: false,
-      media: '',
-      addEventListener: () => {},
-      removeEventListener: () => {},
+      get matches() {
+        return current && query === '(prefers-reduced-motion: reduce)';
+      },
+      media: query,
+      addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
+        if (query === '(prefers-reduced-motion: reduce)') listeners.add(listener);
+      },
+      removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
+        if (query === '(prefers-reduced-motion: reduce)') listeners.delete(listener);
+      },
     }) as unknown as MediaQueryList;
   window.matchMedia = impl as unknown as typeof window.matchMedia;
+  return {
+    setReduced(next: boolean) {
+      current = next;
+      const event = {
+        matches: next,
+        media: '(prefers-reduced-motion: reduce)',
+      } as MediaQueryListEvent;
+      act(() => {
+        for (const listener of listeners) listener(event);
+      });
+    },
+  };
 }
 
 beforeEach(() => {
   localStorage.setItem('folio-theme', 'light');
   window.location.hash = '#/';
   mockMatchMedia();
+  toolLifecycle.mounted.clear();
+  toolLifecycle.events.length = 0;
   toastMocks.snapshot.phase = 'local';
   toastMocks.init.mockClear();
   toastMocks.checkForUpdates.mockClear();
@@ -189,5 +266,112 @@ describe('route chunk-error parity', () => {
   it('does not mistake ordinary errors for stale chunks', () => {
     expect(isRouteChunkError(new Error('TypeError: x is undefined'))).toBe(false);
     expect(isStaleChunkError(new Error('TypeError: x is undefined'))).toBe(false);
+  });
+});
+
+describe('navigation motion and route lifecycle', () => {
+  function navigateHash(hash: string) {
+    window.location.hash = hash;
+    fireEvent(window, new HashChangeEvent('hashchange'));
+  }
+
+  it('uses a short 160–220ms route entrance with subtle offset and zero-duration reduced fallback', () => {
+    expect(ROUTE_ENTER_DURATION).toBeGreaterThanOrEqual(0.16);
+    expect(ROUTE_ENTER_DURATION).toBeLessThanOrEqual(0.22);
+    expect(ROUTE_ENTER_Y).toBeGreaterThan(0);
+    expect(ROUTE_ENTER_Y).toBeLessThanOrEqual(8);
+    expect(routeEntranceTransition(false)).toEqual({
+      duration: ROUTE_ENTER_DURATION,
+      ease: [0.22, 1, 0.36, 1],
+    });
+    expect(routeEntranceTransition(true).duration).toBe(0);
+  });
+
+  it('mounts destination immediately while keeping at most one tool workspace and running unmount cleanup', async () => {
+    render(<StudioApp />);
+    expect(document.querySelectorAll('main')).toHaveLength(1);
+    expect(
+      screen.getByRole('heading', { name: /PDF tools that stay on your device/i }),
+    ).not.toBeNull();
+
+    navigateHash('#/merge');
+    // Lazy route DOM commits before React flushes passive useEffect cleanups/mounts;
+    // wait for both the heading and the effect lifecycle set.
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Merge workspace' })).not.toBeNull();
+      expect([...toolLifecycle.mounted]).toEqual(['merge']);
+    });
+    expect(document.querySelectorAll('main')).toHaveLength(1);
+
+    // Switch directly to Split: Merge unmounts immediately before Split mounts (never 2 workspaces).
+    navigateHash('#/split');
+    expect(toolLifecycle.events).toContain('unmount:merge:0');
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Split workspace' })).not.toBeNull();
+      expect([...toolLifecycle.mounted]).toEqual(['split']);
+    });
+    expect(screen.queryByRole('heading', { name: 'Merge workspace' })).toBeNull();
+    expect(document.querySelectorAll('main')).toHaveLength(1);
+    expect(toolLifecycle.events).toContain('mount:split:1');
+    expect(toolLifecycle.events.some((event) => event.endsWith(':2'))).toBe(false);
+
+    // Browser Back to Home unmounts Split synchronously.
+    navigateHash('#/');
+    expect(
+      screen.getByRole('heading', { name: /PDF tools that stay on your device/i }),
+    ).not.toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Split workspace' })).toBeNull();
+    expect([...toolLifecycle.mounted]).toEqual([]);
+    expect(toolLifecycle.events).toContain('unmount:split:0');
+  });
+
+  it('supports deep-link routes, active nav state, and overlay placement', async () => {
+    window.location.hash = '#/split';
+    render(<StudioApp />);
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Split workspace' })).not.toBeNull(),
+    );
+
+    const activeMobileLink = document.querySelector('nav[aria-label="Tools"] a[href="#/split"]');
+    expect(activeMobileLink?.getAttribute('aria-current')).toBe('page');
+    expect(document.querySelector('[data-theme-backdrop]')).not.toBeNull();
+
+    navigateHash('#/about');
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'About Folio' })).not.toBeNull(),
+    );
+    const aboutLink = document.querySelector('header nav a[href="#/about"]');
+    expect(aboutLink?.getAttribute('aria-current')).toBe('page');
+    expect(aboutLink?.className).toMatch(/bg-white\/10/);
+  });
+
+  it('keeps content visible, disables entrance transform, and preserves Back nav under prefers-reduced-motion', async () => {
+    const controller = mockMatchMedia(true);
+    window.location.hash = '#/merge';
+    render(<StudioApp />);
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Merge workspace' })).not.toBeNull();
+      expect([...toolLifecycle.mounted]).toEqual(['merge']);
+    });
+
+    const main = document.querySelector('main') as HTMLElement;
+    expect(getComputedStyle(main).opacity).not.toBe('0');
+    expect(main.style.transform).toMatch(/^(|none)$/);
+    const activeLink = document.querySelector('nav[aria-label="Tools"] a[href="#/merge"]');
+    expect(activeLink?.getAttribute('aria-current')).toBe('page');
+
+    // MobileNav Home link preserves Back-to-Home navigation even after live motion changes.
+    controller.setReduced(false);
+    controller.setReduced(true);
+    const homeBackLink = document.querySelector(
+      'nav[aria-label="Tools"] a[href="#/"]',
+    ) as HTMLAnchorElement;
+    expect(homeBackLink.getAttribute('aria-label')).toBe('All tools');
+    navigateHash('#/');
+    expect(
+      screen.getByRole('heading', { name: /PDF tools that stay on your device/i }),
+    ).not.toBeNull();
+    expect([...toolLifecycle.mounted]).toEqual([]);
+    expect(toolLifecycle.events).toContain('unmount:merge:0');
   });
 });

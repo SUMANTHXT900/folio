@@ -1,7 +1,16 @@
+import { useEffect, useState } from 'react';
 import { m } from 'framer-motion';
 import { updateManager, usePwaUpdate } from '../pwa/usePwaUpdate';
 import { formatIso } from '../utils/format';
-import { useTheme, THEMES, THEME_META, requestThemeChange, type ThemeId } from './theme';
+import {
+  useTheme,
+  THEMES,
+  THEME_META,
+  THEME_MOTION_DURATION_MS,
+  prefersReducedMotion,
+  requestThemeChange,
+  type ThemeId,
+} from './theme';
 import InstallCard from './InstallCard';
 import { DEV_NOTES } from './devNotes';
 import { RELEASE_NOTES } from './releaseNotes';
@@ -683,6 +692,46 @@ function AppearanceCard() {
   const { theme } = useTheme();
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
+  // Explicit-only cue: animate solely for picks initiated in this About picker;
+  // cross-tab/programmatic/boot stay statically synced (duration 0). layoutId
+  // is retained so a first local pick after static sync still travels; motion
+  // itself is gated + live reduced motion. Wrappers stay unclipped for visible
+  // travel; rings/layering preserved. Latest local pick wins.
+  // One-shot intent: a stale local id must never re-arm travel. Any live
+  // theme divergence (local Ink then external Paper) invalidates it, as does
+  // live reduced motion (prevents replay when the preference flips back).
+  const [lastLocalPick, setLastLocalPick] = useState<ThemeId | null>(null);
+  const [reduceMotion, setReduceMotion] = useState<boolean>(() => {
+    try {
+      return prefersReducedMotion();
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    let mql: MediaQueryList | null = null;
+    const onChange = (event: MediaQueryListEvent) => setReduceMotion(event.matches);
+    try {
+      mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      setReduceMotion(mql.matches);
+      mql.addEventListener?.('change', onChange);
+    } catch {
+      // Non-browser test env — stays at initial value.
+    }
+    return () => {
+      try {
+        mql?.removeEventListener?.('change', onChange);
+      } catch {
+        // Ignore teardown failures.
+      }
+    };
+  }, []);
+  useEffect(() => {
+    if (lastLocalPick !== null && theme !== lastLocalPick) setLastLocalPick(null);
+  }, [theme, lastLocalPick]);
+  useEffect(() => {
+    if (reduceMotion && lastLocalPick !== null) setLastLocalPick(null);
+  }, [reduceMotion, lastLocalPick]);
   return (
     <m.section
       initial={ENTRANCE.initial}
@@ -711,14 +760,25 @@ function AppearanceCard() {
         {THEMES.map((id) => {
           const meta = THEME_META[id];
           const active = id === theme;
+          const highlightClass = isPaper
+            ? 'folio-pick-highlight rounded-xl border border-brass-500/50 bg-brass-400/[0.12]'
+            : isInk
+              ? 'folio-pick-highlight rounded-xl border border-brass-400/50 bg-brass-400/[0.12]'
+              : 'folio-pick-highlight rounded-xl border border-cyan-300/60 bg-cyan-400/[0.12]';
+          const shouldAnimatePick =
+            lastLocalPick !== null && lastLocalPick === theme && !reduceMotion;
           return (
             <button
               key={id}
               type="button"
               aria-pressed={active}
-              onClick={() => requestThemeChange(id, { allowMotion: true })}
+              onClick={() => {
+                if (id !== theme) setLastLocalPick(id);
+                else setLastLocalPick(null);
+                requestThemeChange(id, { allowMotion: true });
+              }}
               className={
-                'flex min-h-[44px] items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors ' +
+                'relative flex min-h-[44px] items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors ' +
                 (active
                   ? isPaper
                     ? 'border-brass-500/50 bg-brass-400/[0.12] ring-2 ring-brass-400/50'
@@ -732,7 +792,21 @@ function AppearanceCard() {
                       : 'border-white/10 bg-white/[0.04] hover:border-white/25')
               }
             >
-              <span aria-hidden className="flex shrink-0 -space-x-1">
+              {active && (
+                <m.span
+                  aria-hidden
+                  data-pick-highlight="about"
+                  data-pick-variant="full"
+                  data-pick-animated={shouldAnimatePick ? 'true' : 'false'}
+                  layoutId="folio-about-pick"
+                  transition={{
+                    duration: shouldAnimatePick ? THEME_MOTION_DURATION_MS / 1000 : 0,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  className={highlightClass}
+                />
+              )}
+              <span aria-hidden className="relative flex shrink-0 -space-x-1">
                 {meta.swatches.map((hex) => (
                   <span
                     key={hex}
@@ -741,7 +815,7 @@ function AppearanceCard() {
                   />
                 ))}
               </span>
-              <span className="min-w-0">
+              <span className="relative min-w-0">
                 <span
                   className={
                     'block text-sm font-semibold ' +

@@ -1,0 +1,116 @@
+/**
+ * Scanner chrome motion (ScanicCapture camera + review chrome only).
+ *
+ * Decorative press/arrival/selection/sheet motion for the scanner takeover.
+ * Arrival/press/sheet animate transform + opacity only (compositor thread);
+ * filmstrip selection additionally transitions border-color for its accent
+ * border (paint, intentional — the border already switches via `aria-current`).
+ * No layout, blur, or per-frame JS costs while the live preview runs. Dark
+ * viewfinder surfaces are untouched — this file never sets backgrounds, only motion.
+ *
+ * Reduced motion is static by construction: every animation/transition is
+ * opted into inside `@media (prefers-reduced-motion: no-preference)` and the
+ * base state is the final resting state, so `reduce` (or an unsupported
+ * query) renders everything settled. The one-shot arrival is consumed in JS
+ * (timeout + phase/reduced-motion clearing), never via `animationend`.
+ */
+
+/* Immediate shutter press feedback (pointer-down `:active`, not release). */
+@media (prefers-reduced-motion: no-preference) {
+  .folio-shutter {
+    transition:
+      transform 100ms ease-out,
+      opacity 100ms ease-out;
+  }
+  .folio-shutter:active:not(:disabled) {
+    transform: scale(0.9);
+    opacity: 0.85;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .folio-shutter {
+    transition: none;
+  }
+}
+
+/* Short new-thumbnail arrival, camera gallery only (the review filmstrip
+   uses selection feedback instead, so one capture can never replay across
+   two mounted nodes). Newest-only, no per-item stagger delay. The class is
+   consumed in JS by a short timeout plus phase/reduced-motion clearing —
+   never `animationend` (which never fires when the animation doesn't run). */
+@keyframes folio-thumb-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .folio-thumb-arrive {
+    animation: folio-thumb-in 200ms ease-out both;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .folio-thumb-arrive {
+    animation: none;
+  }
+}
+
+/* Filmstrip selection feedback: the selected thumb settles slightly larger
+   with its accent border (border color already switches via `aria-current`). */
+.folio-film-thumb {
+  transition:
+    border-color 150ms ease-out,
+    transform 150ms ease-out,
+    opacity 150ms ease-out;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .folio-film-thumb[aria-current='true'] {
+    transform: scale(1.06);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .folio-film-thumb {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* Overflow sheet enter only (mount animation; close unmounts instantly —
+   no exit lifecycle, no focus change). Anchored to the bottom trigger edge. */
+@keyframes folio-sheet-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes folio-sheet-up {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .folio-sheet-backdrop {
+    animation: folio-sheet-fade 150ms ease-out both;
+  }
+  .folio-sheet-panel {
+    animation: folio-sheet-up 200ms ease-out both;
+    transform-origin: bottom center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .folio-sheet-backdrop,
+  .folio-sheet-panel {
+    animation: none;
+  }
+}

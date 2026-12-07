@@ -16,6 +16,8 @@ This roadmap records actual project direction. Items are separated by commitment
 
 ## Current
 
+- **App-wide motion refinement (D68, local `dev`).** Theme reveal, route and step motion, shared controls, document actions, and scanner chrome. The combined build and Chromium suites passed. Physical-phone motion and frame timing remain field checks.
+
 - **v1.12.14 Waves 1–3 on `dev` (2026-12-03, pre-`main` promotion).** Dark-glass UI (`v1.12.13` already on `main`), streamlined scanner viewfinder + WYSIWYG Fit/A4 review (`9d485e0`, Wave 1), immutable asset caching + Latin WOFF2 subsetting + `LazyMotion` + lazy scanner + WASM `[profile.release]` + dark-glass GPU/a11y cleanup (`cc4c1ea`, Wave 2), and scoped PWA cache cleanup, iOS `pagehide` camera release, zero-warning lint/Prettier/Clippy, and hardened CI/release guards (Wave 3). All local Rust/Vitest/build/E2E gates pass on `dev` prior to promotion.
 
 - **Scanic document scanning (D34–D63).** Rebuilt on `scanic@1.6.0` (classical corner editor/warp; MIT © marquaye) with self-hosted `scanic-ml@0.2.0` (`app/public/assets/scanic-ml/`, precached offline per D46), ML default detection in workers during review, single-canvas Fit/A4 WYSIWYG output mat, hardware zoom/torch controls, and native phone-camera import fallback, wrapped in Folio's dark-glass UI with cyan accents. Historical D33 removal of the old `folio-scan` crate and P0–P5 performance passes (P0.2 shelved; P3 sharding) are preserved in `docs/DECISIONS.md` and `docs/PERFORMANCE.md`.

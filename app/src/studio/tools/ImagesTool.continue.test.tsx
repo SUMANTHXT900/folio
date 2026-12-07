@@ -176,4 +176,31 @@ describe('Images source handoff', () => {
     expect(card.getAttribute('data-sourcename')).toBe('scan-001-plus1-pages.pdf');
     expect(buildImagesPdfMock).toHaveBeenCalledTimes(2);
   });
+
+  it('shows StageLine during indeterminate engine build phase', async () => {
+    seedCollection();
+    let resolveBuildPromise!: (value: StudioResult) => void;
+    buildImagesPdfMock.mockImplementation((opts) => {
+      opts.onProgress?.({ label: 'Encoding PDF…', fraction: null });
+      return {
+        done: new Promise<StudioResult>((resolve) => {
+          resolveBuildPromise = resolve;
+        }),
+        cancel: vi.fn(),
+      };
+    });
+
+    render(<ImagesTool />);
+    fireEvent.click(screen.getByRole('button', { name: /Build PDF/ }));
+
+    expect(await screen.findByText('Encoding PDF…')).toBeTruthy();
+
+    const bytes = new Uint8Array([37, 80, 68, 70]);
+    resolveBuildPromise({
+      summary: { pageCount: 2, imageCount: 2 },
+      outputs: [{ name: 'engine-output.pdf', bytes, byteLength: bytes.length, pageCount: 2 }],
+      durationMs: 12,
+    });
+    expect(await screen.findByTestId('continue-card')).toBeTruthy();
+  });
 });

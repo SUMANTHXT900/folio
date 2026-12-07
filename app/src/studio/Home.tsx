@@ -4,6 +4,7 @@ import InstallBanner from './InstallBanner';
 import { TOOL_LIST, type ToolId } from './StudioApp';
 import { useTheme } from './theme';
 import { getMostUsedId, recordToolOpen } from './toolUsage';
+import { useNavigationReducedMotion } from './useNavigationReducedMotion';
 
 const ICONS: Record<string, React.ReactNode> = {
   merge: (
@@ -127,32 +128,35 @@ const DESCRIPTIONS: Record<string, string> = {
   images: 'Turn JPEG and PNG images into a PDF.',
 };
 
+const HOME_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+export const HOME_CARD_DURATION = 0.18;
+export const HOME_PRESS_DURATION = 0.09;
+
 const container = {
   hidden: {},
-  show: { transition: { staggerChildren: 0.06, delayChildren: 0.1 } },
+  show: { transition: { staggerChildren: 0.02, delayChildren: 0 } },
 };
 const iconV = {
-  hidden: { opacity: 0, scale: 0.7 },
+  hidden: { opacity: 0, scale: 0.95 },
   show: {
     opacity: 1,
     scale: 1,
-    transition: { type: 'spring', stiffness: 380, damping: 24 } as const,
+    transition: { duration: 0.16, ease: HOME_EASE },
   },
 };
 const cardV = {
-  // Critically damped entrance: the grid fades in, nothing carries momentum,
-  // so overshoot would feel wrong. Springs stay (not fixed eases) so a tap
-  // mid-entrance retargets from the live value instead of jumping.
-  hidden: { opacity: 0, y: 18, scale: 0.98 },
+  // Subtle, fast entrance without overshoot or initial delay; tap feedback
+  // stays crisp (90ms) and immediate navigation never gates on animation.
+  hidden: { opacity: 0, y: 8 },
   show: {
     opacity: 1,
     y: 0,
-    scale: 1,
-    transition: { type: 'spring', stiffness: 320, damping: 34 } as const,
+    transition: { duration: HOME_CARD_DURATION, ease: HOME_EASE },
   },
-  // The keyboard-open flash is a momentum-style pulse (answers a keypress),
-  // so a snappy, slightly under-damped spring is honest here.
-  flash: { scale: 0.97, transition: { type: 'spring', stiffness: 500, damping: 24 } as const },
+  flash: {
+    scale: 0.98,
+    transition: { duration: HOME_PRESS_DURATION, ease: HOME_EASE },
+  },
 };
 
 /* Compress is an engine Phase-2 placeholder (see CompressTool): its card
@@ -161,32 +165,37 @@ const cardV = {
    only. */
 const DISABLED_IDS: ReadonlySet<string> = new Set(['compress']);
 
-/* Interactive card: tilt follows the pointer (springs, so leaving mid-tilt
-   settles from the live value instead of snapping), a sheen band sweeps on
-   hover, and lift / press / flash all compose through one transform
-   template. Disabled cards stay static — they never invite interaction. */
+/* Interactive card: subtle pointer tilt (springs only on leave so tilt settles
+   from the live value) plus crisp hover/press feedback. Disabled cards stay
+   static — they never invite interaction. */
 function ToolCard({
   tool,
   cardClass,
   flashActive,
+  reduceMotion,
   shortcut,
   body,
 }: {
   tool: { id: ToolId; name: string; tagline: string };
   cardClass: string;
   flashActive: boolean;
+  reduceMotion: boolean;
   shortcut: number | null;
   body: React.ReactNode;
 }) {
   const ref = useRef<HTMLAnchorElement>(null);
   const rx = useMotionValue(0);
   const ry = useMotionValue(0);
-  const srx = useSpring(rx, { stiffness: 300, damping: 25 });
-  const sry = useSpring(ry, { stiffness: 300, damping: 25 });
-  const { theme } = useTheme();
-  const sheen =
-    'pointer-events-none absolute inset-0 -translate-x-[150%] -skew-x-[18deg] bg-gradient-to-r from-transparent to-transparent opacity-0 group-hover:opacity-100 group-hover:translate-x-[150%] transition-all duration-700 ease-out ' +
-    (theme === 'dark-glass' ? 'via-white/10' : 'via-brass-400/10');
+  const srx = useSpring(rx, { stiffness: 360, damping: 36 });
+  const sry = useSpring(ry, { stiffness: 360, damping: 36 });
+  useEffect(() => {
+    if (!reduceMotion) return;
+    rx.jump(0);
+    ry.jump(0);
+    srx.jump(0);
+    sry.jump(0);
+    if (ref.current) ref.current.style.transform = '';
+  }, [reduceMotion, rx, ry, srx, sry]);
   return (
     <m.a
       ref={ref}
@@ -195,28 +204,44 @@ function ToolCard({
       // v1 limitation: only taps on these cards record usage —
       // direct-URL and bookmark visits to a tool never count.
       onClick={() => recordToolOpen(tool.id)}
-      variants={cardV}
-      // Hover lift is a spring, not a fixed ease: leaving mid-lift
-      // settles from the live position instead of snapping back.
-      whileHover={{ y: -4, transition: { type: 'spring', stiffness: 400, damping: 28 } }}
-      whileTap={{ scale: 0.985 }}
-      animate={flashActive ? 'flash' : 'show'}
-      transition={{ type: 'spring', stiffness: 500, damping: 22 }}
-      onMouseMove={(e) => {
-        const r = ref.current?.getBoundingClientRect();
-        if (!r) return;
-        ry.set(((e.clientX - r.left) / r.width - 0.5) * 7);
-        rx.set(-((e.clientY - r.top) / r.height - 0.5) * 7);
-      }}
-      onMouseLeave={() => {
-        rx.set(0);
-        ry.set(0);
-      }}
-      style={{ rotateX: srx, rotateY: sry, transformPerspective: 900 }}
+      variants={reduceMotion ? undefined : cardV}
+      initial={reduceMotion ? false : undefined}
+      whileHover={
+        reduceMotion ? undefined : { y: -2, transition: { duration: 0.12, ease: HOME_EASE } }
+      }
+      whileTap={
+        reduceMotion
+          ? undefined
+          : { scale: 0.98, transition: { duration: HOME_PRESS_DURATION, ease: HOME_EASE } }
+      }
+      animate={reduceMotion ? { opacity: 1 } : flashActive ? 'flash' : 'show'}
+      transition={reduceMotion ? { duration: 0 } : undefined}
+      onMouseMove={
+        reduceMotion
+          ? undefined
+          : (e) => {
+              const r = ref.current?.getBoundingClientRect();
+              if (!r) return;
+              ry.set(((e.clientX - r.left) / r.width - 0.5) * 4);
+              rx.set(-((e.clientY - r.top) / r.height - 0.5) * 4);
+            }
+      }
+      onMouseLeave={
+        reduceMotion
+          ? undefined
+          : () => {
+              rx.set(0);
+              ry.set(0);
+            }
+      }
+      transformTemplate={reduceMotion ? () => '' : undefined}
+      style={
+        reduceMotion
+          ? { opacity: 1, transform: 'none' }
+          : { rotateX: srx, rotateY: sry, transformPerspective: 900 }
+      }
       className={cardClass}
     >
-      {/* sheen sweep — transform-only, fades with the hover */}
-      <span aria-hidden className={sheen} />
       {body}
     </m.a>
   );
@@ -224,6 +249,7 @@ function ToolCard({
 
 export default function Home() {
   const { theme } = useTheme();
+  const reduceMotion = useNavigationReducedMotion();
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
   // Usage-based ordering with one editorial rule: the most-opened tool
@@ -276,7 +302,7 @@ export default function Home() {
       recordToolOpen(id);
       setFlashId(id);
       if (flashTimer.current) clearTimeout(flashTimer.current);
-      flashTimer.current = setTimeout(() => setFlashId(null), 240);
+      flashTimer.current = setTimeout(() => setFlashId(null), 120);
       window.location.hash = `#/${id}`;
     };
     window.addEventListener('keydown', onKey);
@@ -297,11 +323,7 @@ export default function Home() {
           overflow clipping on this root: it would break sticky
           positioning of the app header above. */}
       <section className="max-w-2xl mb-8 sm:mb-10 px-0.5">
-        <m.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ type: 'spring', stiffness: 320, damping: 34 }}
-        >
+        <div>
           <h1
             className={
               'font-display text-3xl sm:text-4xl font-semibold tracking-tight leading-[1.05] text-balance ' +
@@ -319,7 +341,7 @@ export default function Home() {
             Your documents never leave your device; only the app shell, update check, and cookieless
             visit counting use the network.
           </p>
-        </m.div>
+        </div>
       </section>
 
       {/* install banner — renders only when installable, undismissed, not installed */}
@@ -329,7 +351,7 @@ export default function Home() {
       <m.ul
         aria-label="Tools"
         variants={container}
-        initial="hidden"
+        initial={reduceMotion ? false : 'hidden'}
         animate="show"
         className="grid grid-cols-2 lg:grid-cols-3 auto-rows-[minmax(150px,auto)] gap-3 sm:gap-4"
       >
@@ -339,7 +361,7 @@ export default function Home() {
           const disabled = DISABLED_IDS.has(tool.id);
           const shortcut = shortcutFor(tool.id);
           const cardClass =
-            'group relative overflow-hidden rounded-3xl border transition-colors flex flex-col justify-between h-full w-full min-h-[150px] p-4 sm:p-6 ' +
+            'group relative overflow-hidden rounded-3xl border transition-colors duration-150 flex flex-col justify-between h-full w-full min-h-[150px] p-4 sm:p-6 ' +
             (isPaper
               ? 'border-paper-300 bg-paper-50 shadow-soft'
               : isInk
@@ -357,8 +379,11 @@ export default function Home() {
               ? 'hover:border-brass-400/40 hover:shadow-[0_8px_40px_rgba(0,0,0,0.45)]'
               : 'hover:border-cyan-300/40 hover:shadow-[0_8px_40px_rgba(0,207,255,0.15)]';
           const fullCardClass = cardClass + ' ' + hoverClass;
+          const iconHoverMotionClass = reduceMotion
+            ? ''
+            : ' group-hover:scale-105 group-hover:-rotate-3';
           const iconBoxClass =
-            'rounded-2xl flex items-center justify-center border w-11 h-11 transition-transform duration-300 ' +
+            'rounded-2xl flex items-center justify-center border w-11 h-11 transition-transform duration-150 motion-reduce:transition-none motion-reduce:group-hover:scale-100 motion-reduce:group-hover:rotate-0 motion-reduce:group-hover:transform-none ' +
             (disabled
               ? isPaper
                 ? 'text-ink-400 bg-paper-100 border-paper-300'
@@ -366,10 +391,11 @@ export default function Home() {
                   ? 'text-ink-300 bg-ink-900 border-ink-700'
                   : 'text-white/60 bg-white/[0.04] border-white/10 backdrop-blur-md'
               : isPaper
-                ? 'text-ink-900 bg-ink-900/[0.04] border-paper-300 group-hover:scale-110 group-hover:-rotate-6'
+                ? 'text-ink-900 bg-ink-900/[0.04] border-paper-300' + iconHoverMotionClass
                 : isInk
-                  ? 'text-paper-100 bg-paper-100/[0.06] border-ink-600 group-hover:scale-110 group-hover:-rotate-6'
-                  : 'text-white bg-white/[0.08] border-white/15 backdrop-blur-md group-hover:scale-110 group-hover:-rotate-6');
+                  ? 'text-paper-100 bg-paper-100/[0.06] border-ink-600' + iconHoverMotionClass
+                  : 'text-white bg-white/[0.08] border-white/15 backdrop-blur-md' +
+                    iconHoverMotionClass);
           const badgeClass =
             'hidden sm:inline-flex rounded-md border px-1.5 py-0.5 font-mono text-[11px] ' +
             (isPaper
@@ -410,7 +436,15 @@ export default function Home() {
           const cardBody = (
             <>
               <div className="relative flex items-start justify-between gap-3">
-                <m.div variants={iconV} className={iconBoxClass}>
+                <m.div
+                  variants={reduceMotion ? undefined : iconV}
+                  initial={reduceMotion ? false : undefined}
+                  animate={reduceMotion ? { opacity: 1 } : undefined}
+                  transition={reduceMotion ? { duration: 0 } : undefined}
+                  transformTemplate={reduceMotion ? () => '' : undefined}
+                  style={reduceMotion ? { opacity: 1, transform: 'none' } : undefined}
+                  className={iconBoxClass}
+                >
                   {Comp}
                 </m.div>
                 <div className="flex items-center gap-1.5">
@@ -453,7 +487,12 @@ export default function Home() {
             return (
               <li key={tool.id} className={isHero ? 'col-span-2' : ''}>
                 <m.div
-                  variants={cardV}
+                  variants={reduceMotion ? undefined : cardV}
+                  initial={reduceMotion ? false : undefined}
+                  animate={reduceMotion ? { opacity: 1 } : undefined}
+                  transition={reduceMotion ? { duration: 0 } : undefined}
+                  transformTemplate={reduceMotion ? () => '' : undefined}
+                  style={reduceMotion ? { opacity: 1, transform: 'none' } : undefined}
                   aria-disabled="true"
                   aria-describedby={`tool-desc-${tool.id}`}
                   title="Reserved for a future update"
@@ -470,6 +509,7 @@ export default function Home() {
                 tool={tool}
                 cardClass={fullCardClass}
                 flashActive={flashId === tool.id}
+                reduceMotion={reduceMotion}
                 shortcut={shortcut}
                 body={cardBody}
               />

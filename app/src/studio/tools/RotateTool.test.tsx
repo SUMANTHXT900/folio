@@ -70,7 +70,7 @@ vi.mock('../services/folio', async (importOriginal) => {
   };
 });
 
-import RotateTool from './RotateTool';
+import RotateTool, { stepVisualTurns } from './RotateTool';
 import {
   closeStudioDoc,
   consumePendingTransfer,
@@ -203,5 +203,41 @@ describe('RotateTool pending-transfer intake', () => {
       ((prev: StudioDoc[]) => StudioDoc[]) | undefined;
     if (updater === undefined) throw new Error('expected a setFiles call');
     expect(updater([])).toEqual([claimed]);
+  });
+});
+
+describe('RotateTool direct-action motion & stage feedback', () => {
+  it('computes shortest-path visual quarter-turns without 270° backward rewind', () => {
+    expect(stepVisualTurns(3, 0)).toBe(4); // 270° → 360° (+90°)
+    expect(stepVisualTurns(0, 3)).toBe(-1); // 0° → -90°
+    expect(stepVisualTurns(4, 0)).toBe(4); // already upright → no spurious spin on Reset
+    expect(stepVisualTurns(1, 0)).toBe(0); // 90° → 0° (-90°)
+  });
+
+  it('shows inline StageLine while rotating before a fraction arrives', async () => {
+    let resolveDone!: (value: StudioResult) => void;
+    runMock.mockImplementation((_op, _ids, _opts, hooks) => {
+      hooks?.onProgress?.({ label: 'Rotating pages…', fraction: null });
+      return {
+        done: new Promise<StudioResult>((resolve) => {
+          resolveDone = resolve;
+        }),
+        cancel: vi.fn(),
+      };
+    });
+
+    render(<RotateTool />);
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate right (page 1)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Download rotated PDF' }));
+
+    expect(await screen.findByText('Rotating pages…')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Rotating…' }).hasAttribute('disabled')).toBe(true);
+
+    resolveDone({
+      summary: { pageCount: 3 },
+      outputs: [{ name: 'o', bytes: new Uint8Array([1]), byteLength: 1, pageCount: 3 }],
+      durationMs: 2,
+    });
+    expect(await screen.findByTestId('continue-card')).toBeTruthy();
   });
 });

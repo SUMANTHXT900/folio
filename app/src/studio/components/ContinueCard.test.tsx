@@ -11,8 +11,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StudioOutput } from '../services/folio';
 import ContinueCard, {
+  CONTINUE_CARD_ROW_DURATION,
+  CONTINUE_CARD_STEP_DURATION,
+  CONTINUE_CARD_STEP_X,
   ContinueCard as NamedContinueCard,
   continueRowDelay,
+  continueStepInitial,
   continueStepTransition,
 } from './ContinueCard';
 import { continueStaggerDelay } from './ui';
@@ -396,13 +400,23 @@ describe('ContinueCard contract (polish lane)', () => {
     expect(NamedContinueCard).toBe(ContinueCard);
   });
 
-  it('uses motion tokens with reduced-motion fallbacks', () => {
+  it('uses motion tokens with directional offsets and reduced-motion fallbacks', () => {
+    expect(CONTINUE_CARD_STEP_DURATION).toBeGreaterThanOrEqual(0.16);
+    expect(CONTINUE_CARD_STEP_DURATION).toBeLessThanOrEqual(0.22);
+    expect(CONTINUE_CARD_ROW_DURATION).toBeGreaterThanOrEqual(0.16);
+    expect(CONTINUE_CARD_ROW_DURATION).toBeLessThanOrEqual(0.22);
+    expect(CONTINUE_CARD_STEP_X).toBe(12);
     expect(continueStepTransition(false)).toEqual({
-      duration: 0.26,
+      duration: 0.19,
       ease: [0.22, 1, 0.36, 1],
     });
     expect(continueStepTransition(true).duration).toBe(0.01);
+    expect(continueStepInitial(1, false)).toEqual({ opacity: 0, x: 12 });
+    expect(continueStepInitial(-1, false)).toEqual({ opacity: 0, x: -12 });
+    expect(continueStepInitial(1, true)).toBe(false);
     expect(continueStaggerDelay(4)).toBeCloseTo(0.16, 5);
+    expect(continueRowDelay(2, false)).toBeCloseTo(0.05, 5);
+    expect(continueRowDelay(10, false)).toBeCloseTo(0.1, 5);
     expect(continueRowDelay(10, true)).toBe(0);
   });
 
@@ -512,6 +526,62 @@ describe('ContinueCard step UX (polish lane)', () => {
     fireEvent.click(screen.getByRole('button', { name: /use in another tool/i }));
     fireEvent.keyDown(document, { key: 'Enter' });
     expect(screen.getByRole('button', { name: 'Continue in Rotate' })).toBeTruthy();
+  });
+
+  it('switches branches immediately with only one branch mounted at a time', () => {
+    render(
+      <ContinueCard
+        outputs={[makeOutput()]}
+        sourceName="a.pdf"
+        producedBy="merge"
+        onBackToEdit={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /use in another tool/i }));
+    expect(screen.getByRole('group', { name: 'Use in another tool' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Download' })).toBeNull();
+
+    // Switching to Download mounts it immediately without waiting for exit.
+    fireEvent.click(screen.getByRole('button', { name: /^download$/i }));
+    expect(screen.getByRole('group', { name: 'Download' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Use in another tool' })).toBeNull();
+
+    // Switching back to Use mounts Use immediately.
+    fireEvent.click(screen.getByRole('button', { name: /use in another tool/i }));
+    expect(screen.getByRole('group', { name: 'Use in another tool' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Download' })).toBeNull();
+  });
+
+  it('keeps branch content visible and unblocked under prefers-reduced-motion', () => {
+    const hadMatchMedia = typeof window.matchMedia === 'function';
+    const realMatchMedia = (window as unknown as Record<string, unknown>).matchMedia;
+    window.matchMedia = ((query = '') =>
+      ({
+        matches: query === '(prefers-reduced-motion: reduce)',
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList) as unknown as typeof window.matchMedia;
+
+    try {
+      render(
+        <ContinueCard
+          outputs={[makeOutput()]}
+          sourceName="a.pdf"
+          producedBy="merge"
+          onBackToEdit={() => {}}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /use in another tool/i }));
+      const group = screen.getByRole('group', { name: 'Use in another tool' });
+      expect(getComputedStyle(group).opacity).not.toBe('0');
+      expect(group.style.transform).toMatch(/^(|none)$/);
+      const rotateBtn = screen.getByRole('button', { name: 'Continue in Rotate' });
+      expect(getComputedStyle(rotateBtn).opacity).not.toBe('0');
+    } finally {
+      if (hadMatchMedia) window.matchMedia = realMatchMedia as typeof window.matchMedia;
+      else delete (window as unknown as Record<string, unknown>).matchMedia;
+    }
   });
 });
 

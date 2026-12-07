@@ -11,10 +11,29 @@
  * per-card move buttons stay the E2E-asserted guaranteed path.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Reorder, useDragControls, type DragControls } from 'framer-motion';
-import { PreviewDialog, formatBytes } from '../components/ui';
+import {
+  AnimatePresence,
+  Reorder,
+  m,
+  useDragControls,
+  useReducedMotion,
+  type DragControls,
+} from 'framer-motion';
+import { PreviewDialog, continueStaggerDelay, formatBytes } from '../components/ui';
 import { useTheme } from '../theme';
-import type { ImagePage } from './imagePages';
+import type { ImagePage, ImageRotation } from './imagePages';
+
+const PAGE_LIMIT = 24;
+const ENTER_SPRING = { type: 'spring', stiffness: 360, damping: 36 } as const;
+const TURN_SPRING = { type: 'spring', stiffness: 360, damping: 34 } as const;
+const LAYOUT_SPRING = { type: 'spring', stiffness: 460, damping: 40 } as const;
+
+/** Advances visual angle clockwise so 270° → 0° turns +90° instead of rewinding. */
+export function nextClockwiseAngle(prevVisual: number, nextModDeg: ImageRotation): number {
+  const prevMod = ((prevVisual % 360) + 360) % 360;
+  const delta = (((nextModDeg - prevMod) % 360) + 360) % 360;
+  return prevVisual + delta;
+}
 
 interface PageGridProps {
   pages: ImagePage[];
@@ -27,11 +46,12 @@ interface PageGridProps {
 /* Always 44px minimum touch targets across mobile and desktop (WCAG 2.5.5). */
 function useControlBtn(): string {
   const { theme } = useTheme();
+  const press = 'motion-safe:active:scale-[0.95] motion-reduce:transition-none';
   if (theme === 'og-paper')
-    return 'flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-ink-500 transition-colors hover:bg-paper-200 hover:text-brass-600 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-ink-500';
+    return `flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-ink-500 transition-[color,background-color,opacity,scale] duration-150 ${press} hover:bg-paper-200 hover:text-brass-600 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-ink-500 disabled:active:scale-100`;
   if (theme === 'og-ink')
-    return 'flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-ink-300 transition-colors hover:bg-ink-800 hover:text-brass-300 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-ink-300';
-  return 'flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-white/60 transition-colors hover:bg-white/10 hover:text-cyan-200 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-white/60';
+    return `flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-ink-300 transition-[color,background-color,opacity,scale] duration-150 ${press} hover:bg-ink-800 hover:text-brass-300 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-ink-300 disabled:active:scale-100`;
+  return `flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-white/60 transition-[color,background-color,opacity,scale] duration-150 ${press} hover:bg-white/10 hover:text-cyan-200 disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-white/60 disabled:active:scale-100`;
 }
 
 const GripIcon = (
@@ -133,7 +153,18 @@ function usePreviewSrc(
 
 function PageThumb({ page, position }: { page: ImagePage; position: number }) {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const { src, failed, onError } = usePreviewSrc(page, 'thumb');
+  const [rotState, setRotState] = useState<{ mod: ImageRotation; visual: number }>({
+    mod: page.rotationDeg,
+    visual: page.rotationDeg,
+  });
+  if (rotState.mod !== page.rotationDeg) {
+    setRotState({
+      mod: page.rotationDeg,
+      visual: nextClockwiseAngle(rotState.visual, page.rotationDeg),
+    });
+  }
 
   if (failed) {
     return (
@@ -170,7 +201,7 @@ function PageThumb({ page, position }: { page: ImagePage; position: number }) {
   return (
     <span
       className={
-        'relative block h-14 w-11 shrink-0 overflow-hidden rounded-lg border transition-transform duration-300 group-hover:scale-[1.04] ' +
+        'relative block h-14 w-11 shrink-0 overflow-hidden rounded-lg border transition-transform duration-150 ease-out motion-safe:group-hover/preview:scale-[1.03] motion-reduce:transition-none ' +
         (theme === 'og-paper'
           ? 'border-paper-300 bg-paper-200'
           : theme === 'og-ink'
@@ -178,13 +209,15 @@ function PageThumb({ page, position }: { page: ImagePage; position: number }) {
             : 'border-white/15 bg-black/40')
       }
     >
-      <img
+      <m.img
         src={src}
         alt={`Page ${position + 1} preview: ${page.name}`}
         decoding="async"
         draggable={false}
         onError={onError}
-        style={{ transform: `rotate(${page.rotationDeg}deg)` }}
+        initial={false}
+        animate={{ rotate: reduceMotion ? page.rotationDeg : rotState.visual }}
+        transition={reduceMotion ? { duration: 0.01 } : TURN_SPRING}
         className="h-full w-full object-cover"
       />
     </span>
@@ -213,13 +246,14 @@ const PageRow = memo(function PageRow({
   dragControls: DragControls;
 }) {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const controlBtn = useControlBtn();
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
   return (
     <div
       className={
-        'group flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border px-2 py-2 transition-colors sm:flex-nowrap sm:gap-x-2.5 sm:px-2.5 ' +
+        'flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border px-2 py-2 transition-colors sm:flex-nowrap sm:gap-x-2.5 sm:px-2.5 ' +
         (isPaper
           ? 'border-paper-300 bg-paper-50 hover:border-paper-400 hover:bg-paper-100'
           : isInk
@@ -254,7 +288,7 @@ const PageRow = memo(function PageRow({
       <button
         onClick={() => onPreview(page.id)}
         aria-label={`Preview ${page.name}`}
-        className="flex min-w-0 flex-1 items-center gap-2.5 text-left sm:gap-3"
+        className="group/preview flex min-w-0 flex-1 items-center gap-2.5 text-left sm:gap-3"
       >
         <PageThumb page={page} position={position} />
         <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
@@ -278,20 +312,30 @@ const PageRow = memo(function PageRow({
                 {formatBytes(page.size)}
                 {page.source === 'camera' ? ' · camera' : ' · file'}
               </span>
-              {page.rotationDeg !== 0 && (
-                <span
-                  className={
-                    'shrink-0 rounded-full border px-1.5 py-px text-[10px] font-medium ' +
-                    (isPaper
-                      ? 'border-brass-500/30 bg-brass-400/[0.12] text-ink-900'
-                      : isInk
-                        ? 'border-brass-400/30 bg-brass-400/10 text-brass-300'
-                        : 'border-cyan-300/30 bg-cyan-400/10 text-cyan-200')
-                  }
-                >
-                  {page.rotationDeg}°
-                </span>
-              )}
+              <AnimatePresence>
+                {page.rotationDeg !== 0 && (
+                  <m.span
+                    initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.85 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.85 }}
+                    transition={
+                      reduceMotion
+                        ? { duration: 0.01 }
+                        : { type: 'spring', stiffness: 420, damping: 32 }
+                    }
+                    className={
+                      'shrink-0 rounded-full border px-1.5 py-px text-[10px] font-medium ' +
+                      (isPaper
+                        ? 'border-brass-500/30 bg-brass-400/[0.12] text-ink-900'
+                        : isInk
+                          ? 'border-brass-400/30 bg-brass-400/10 text-brass-300'
+                          : 'border-cyan-300/30 bg-cyan-400/10 text-cyan-200')
+                    }
+                  >
+                    {page.rotationDeg}°
+                  </m.span>
+                )}
+              </AnimatePresence>
             </span>
           </span>
           {page.width > 0 && page.height > 0 && (
@@ -411,42 +455,103 @@ const DragRow = memo(function DragRow({
   position,
   isFirst,
   isLast,
+  dimmed,
+  largeBatch,
   onMove,
   onRemove,
   onRotate,
   onPreview,
+  onDragStart,
+  onDragEnd,
 }: {
   page: ImagePage;
   position: number;
   isFirst: boolean;
   isLast: boolean;
+  dimmed: boolean;
+  largeBatch: boolean;
   onMove: (id: string, dir: -1 | 1) => void;
   onRemove: (id: string) => void;
   onRotate: (id: string) => void;
   onPreview: (id: string) => void;
+  onDragStart: (id: string) => void;
+  onDragEnd: (id: string) => void;
 }) {
+  const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const controls = useDragControls();
+  const draggingRef = useRef(false);
+  const animateEnter = !reduceMotion && position < PAGE_LIMIT;
+  const dragShadow =
+    theme === 'og-paper'
+      ? '0 16px 32px -12px rgba(23,19,14,0.2)'
+      : '0 20px 40px -16px rgba(0,0,0,0.85)';
+
+  useEffect(() => {
+    return () => {
+      if (draggingRef.current) {
+        draggingRef.current = false;
+        onDragEnd(page.id);
+      }
+    };
+  }, [page.id, onDragEnd]);
+
   return (
     <Reorder.Item
       value={page.id}
       dragListener={false}
       dragControls={controls}
-      className="list-none"
+      dragElastic={reduceMotion ? 0 : 0.05}
+      dragTransition={{ bounceStiffness: 520, bounceDamping: 42 }}
+      className={
+        'list-none rounded-xl' +
+        (largeBatch ? ' [content-visibility:auto] [contain-intrinsic-size:auto_76px]' : '')
+      }
       style={{ touchAction: 'pan-y' }}
-      whileDrag={{ scale: 1.01, opacity: 0.92 }}
+      animate={{ opacity: dimmed ? 0.55 : 1 }}
+      transition={{
+        layout: reduceMotion ? { duration: 0.01 } : LAYOUT_SPRING,
+        opacity: { duration: reduceMotion ? 0.01 : 0.15 },
+      }}
+      whileDrag={reduceMotion ? undefined : { scale: 1.015, boxShadow: dragShadow }}
+      onDragStart={() => {
+        draggingRef.current = true;
+        onDragStart(page.id);
+      }}
+      onDragEnd={() => {
+        draggingRef.current = false;
+        onDragEnd(page.id);
+      }}
+      onPointerCancel={() => {
+        if (draggingRef.current) {
+          draggingRef.current = false;
+          onDragEnd(page.id);
+        }
+      }}
       aria-label={`Page ${position + 1}: ${page.name}`}
     >
-      <PageRow
-        page={page}
-        position={position}
-        isFirst={isFirst}
-        isLast={isLast}
-        onMove={onMove}
-        onRemove={onRemove}
-        onRotate={onRotate}
-        onPreview={onPreview}
-        dragControls={controls}
-      />
+      {/* Entrance runs on an inner wrapper so it never fights Reorder's layout transform. */}
+      <m.div
+        initial={animateEnter ? { opacity: 0, y: 6 } : false}
+        animate={{ opacity: 1, y: 0 }}
+        transition={
+          animateEnter
+            ? { ...ENTER_SPRING, delay: continueStaggerDelay(position) }
+            : { duration: 0 }
+        }
+      >
+        <PageRow
+          page={page}
+          position={position}
+          isFirst={isFirst}
+          isLast={isLast}
+          onMove={onMove}
+          onRemove={onRemove}
+          onRotate={onRotate}
+          onPreview={onPreview}
+          dragControls={controls}
+        />
+      </m.div>
     </Reorder.Item>
   );
 });
@@ -457,6 +562,7 @@ export function PageGrid({ pages, onMove, onReorder, onRemove, onRotate }: PageG
   // Viewer keyed by page id, not index: reorder/remove while the modal
   // is open keeps showing the same page instead of sliding to a neighbor.
   const [viewerId, setViewerId] = useState<string | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
   const viewerIndex = viewerId === null ? -1 : pages.findIndex((p) => p.id === viewerId);
   const viewing = viewerIndex < 0 ? null : pages[viewerIndex];
 
@@ -465,6 +571,28 @@ export function PageGrid({ pages, onMove, onReorder, onRemove, onRotate }: PageG
   const handlePreview = useCallback((id: string) => {
     setViewerId(id);
   }, []);
+
+  const handleDragStart = useCallback((id: string) => {
+    setDraggingId(id);
+  }, []);
+
+  const handleDragEnd = useCallback((id: string) => {
+    setDraggingId((curr) => (curr === id ? null : curr));
+  }, []);
+
+  useEffect(() => {
+    setDraggingId((curr) => (curr !== null && pages.some((p) => p.id === curr) ? curr : null));
+  }, [pages]);
+
+  useEffect(() => {
+    if (draggingId === null) return;
+    const cancel = () => setDraggingId(null);
+    window.addEventListener('blur', cancel);
+    return () => window.removeEventListener('blur', cancel);
+  }, [draggingId]);
+
+  const activeDraggingId =
+    draggingId !== null && pages.some((p) => p.id === draggingId) ? draggingId : null;
 
   return (
     <>
@@ -482,10 +610,14 @@ export function PageGrid({ pages, onMove, onReorder, onRemove, onRotate }: PageG
             position={i}
             isFirst={i === 0}
             isLast={i === pages.length - 1}
+            dimmed={activeDraggingId !== null && activeDraggingId !== page.id}
+            largeBatch={pages.length > 30}
             onMove={onMove}
             onRemove={onRemove}
             onRotate={onRotate}
             onPreview={handlePreview}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
           />
         ))}
       </Reorder.Group>

@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo, memo, useCallback, useRef } from 'react';
-import { m } from 'framer-motion';
+import { AnimatePresence, m, useReducedMotion } from 'framer-motion';
 import {
   Button,
   Card,
@@ -9,7 +9,10 @@ import {
   IntakeAlert,
   PreviewDialog,
   Progress,
+  Spinner,
+  StageLine,
   ToolHeading,
+  continueStaggerDelay,
 } from '../components/ui';
 import ContinueCard from '../components/ContinueCard';
 import { smartSplitPartName } from '../components/downloadNaming';
@@ -27,6 +30,7 @@ import { cancelledError, useCancelOnUnmount } from './studioJob';
 import { useTheme } from '../theme';
 
 const PAGE_LIMIT = 24;
+const ENTER_SPRING = { type: 'spring', stiffness: 360, damping: 36 } as const;
 
 function SplitIcon() {
   return (
@@ -121,6 +125,7 @@ const ThumbTile = memo(function ThumbTile({
   onPreview: (i: number) => void;
 }) {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
 
@@ -154,18 +159,21 @@ const ThumbTile = memo(function ThumbTile({
   // Gesture split (RearrangeTool parity): the thumbnail opens the large
   // page preview; only the explicit keep/remove pill toggles selection.
   // This keeps preview clicks from ever disturbing the kept count.
+  const shouldEnter = animateEnter && !reduceMotion;
   return (
     <m.div
-      initial={animateEnter ? { opacity: 0, y: 6 } : false}
+      initial={shouldEnter ? { opacity: 0, y: 6 } : false}
       animate={{ opacity: 1, y: 0 }}
-      transition={animateEnter ? { type: 'spring', stiffness: 320, damping: 34 } : { duration: 0 }}
-      className={`group relative overflow-hidden rounded-xl border transition-[border-color,opacity] ${tileClass}`}
+      transition={
+        shouldEnter ? { ...ENTER_SPRING, delay: continueStaggerDelay(index) } : { duration: 0 }
+      }
+      className={`relative overflow-hidden rounded-xl border transition-[border-color,opacity] ${tileClass}`}
     >
       <button
         type="button"
         onClick={() => onPreview(index)}
         aria-label={`Preview Page ${index + 1}`}
-        className={`block w-full cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset ${previewFocusClass}`}
+        className={`group/preview block w-full cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset ${previewFocusClass}`}
       >
         {src ? (
           <img
@@ -173,36 +181,44 @@ const ThumbTile = memo(function ThumbTile({
             alt={`Page ${index + 1}`}
             loading="eager"
             decoding="async"
-            className="aspect-[3/4] w-full bg-white object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+            className="aspect-[3/4] w-full bg-white object-cover transition-transform duration-150 ease-out motion-safe:group-hover/preview:scale-[1.02] motion-reduce:transition-none"
           />
         ) : (
           <div className={`aspect-[3/4] w-full animate-pulse ${pulseClass}`} />
         )}
       </button>
-      {kept && (
-        <span
-          aria-hidden
-          className={`pointer-events-none absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-md shadow-sm ${checkBadgeClass}`}
-        >
-          <svg
-            width="12"
-            height="12"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+      <AnimatePresence>
+        {kept && (
+          <m.span
+            aria-hidden
+            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.75 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.75 }}
+            transition={
+              reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 420, damping: 32 }
+            }
+            className={`pointer-events-none absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-md shadow-sm ${checkBadgeClass}`}
           >
-            <path d="M20 6 9 17l-5-5" />
-          </svg>
-        </span>
-      )}
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+          </m.span>
+        )}
+      </AnimatePresence>
       <button
         type="button"
         onClick={() => onToggle(index)}
         aria-label={`${kept ? 'Remove' : 'Keep'} Page ${index + 1}`}
-        className={`absolute inset-x-0 bottom-0 flex min-h-[44px] items-center justify-center text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset ${toggleBarFocusClass} ${toggleBarToneClass}`}
+        className={`absolute inset-x-0 bottom-0 flex min-h-[44px] items-center justify-center text-[11px] transition-[color,background-color,border-color,scale] duration-150 motion-safe:active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset ${toggleBarFocusClass} ${toggleBarToneClass}`}
       >
         {kept ? `Page ${index + 1}` : 'removed'}
       </button>
@@ -214,6 +230,7 @@ const ThumbTile = memo(function ThumbTile({
    title + input label the tests and E2E rely on. */
 function SplitDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const [over, setOver] = useState(false);
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
@@ -248,9 +265,9 @@ function SplitDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
 
   return (
     <m.div
-      initial={{ opacity: 0, y: 12 }}
+      initial={reduceMotion ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ type: 'spring', stiffness: 320, damping: 34 }}
+      transition={reduceMotion ? { duration: 0.01 } : ENTER_SPRING}
       onDragOver={(e) => {
         e.preventDefault();
         setOver(true);
@@ -262,7 +279,7 @@ function SplitDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
         const dropped = Array.from(e.dataTransfer.files);
         if (dropped.length) onFiles(dropped);
       }}
-      className={`group relative flex min-h-[300px] w-full flex-col items-center justify-center gap-4 overflow-hidden rounded-3xl border-2 border-dashed p-8 text-center transition-colors sm:min-h-[380px] sm:p-12 ${surfaceClass}`}
+      className={`relative flex min-h-[300px] w-full flex-col items-center justify-center gap-4 overflow-hidden rounded-3xl border-2 border-dashed p-8 text-center transition-colors sm:min-h-[380px] sm:p-12 ${surfaceClass}`}
     >
       <span
         aria-hidden
@@ -274,13 +291,11 @@ function SplitDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
           backgroundSize: '20px 20px',
         }}
       />
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-0 -translate-x-[140%] -skew-x-12 bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 transition-all duration-700 ease-out group-hover:translate-x-[140%] group-hover:opacity-100"
-      />
       <m.span
-        animate={over ? { y: -4, scale: 1.06 } : { y: 0, scale: 1 }}
-        transition={{ type: 'spring', stiffness: 400, damping: 24 }}
+        animate={over && !reduceMotion ? { y: -3, scale: 1.05 } : { y: 0, scale: 1 }}
+        transition={
+          reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 400, damping: 28 }
+        }
         className={`relative flex h-14 w-14 items-center justify-center rounded-2xl border ${iconBoxClass}`}
       >
         <UploadIcon />
@@ -334,6 +349,7 @@ const FACTS: { title: string; body: string }[] = [
 
 function SplitFacts() {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
   const asideClass = isPaper
@@ -353,9 +369,9 @@ function SplitFacts() {
 
   return (
     <m.aside
-      initial={{ opacity: 0, y: 12 }}
+      initial={reduceMotion ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.08 }}
+      transition={reduceMotion ? { duration: 0.01 } : { ...ENTER_SPRING, delay: 0.06 }}
       className={`flex flex-col rounded-3xl border p-5 ${asideClass}`}
     >
       <h2 className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${headingClass}`}>
@@ -449,6 +465,7 @@ function ModeSwitch({
   onChange: (mode: 'pick' | 'ranges') => void;
 }) {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
   const groupClass = isPaper
@@ -492,7 +509,11 @@ function ModeSwitch({
               <m.span
                 layoutId="split-mode-pill"
                 className={`absolute inset-0 rounded-xl ${pillClass}`}
-                transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                transition={
+                  reduceMotion
+                    ? { duration: 0.01 }
+                    : { type: 'spring', stiffness: 420, damping: 36 }
+                }
               />
             )}
             <span className="relative">{value === 'pick' ? 'Pick pages' : 'By ranges'}</span>
@@ -521,6 +542,7 @@ function parseRanges(text: string): [number, number][] {
 
 export default function SplitTool() {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
 
@@ -755,12 +777,6 @@ export default function SplitTool() {
       ? 'border-brass-400/25 bg-brass-400/[0.07] text-brass-300'
       : 'border-cyan-300/25 bg-cyan-400/[0.07] text-cyan-100/80';
   const infoDotClass = isPaper ? 'bg-brass-500' : isInk ? 'bg-brass-300' : 'bg-cyan-300';
-  const spinnerTrackClass = isPaper
-    ? 'border-paper-200'
-    : isInk
-      ? 'border-ink-700'
-      : 'border-white/10';
-  const spinnerArcClass = theme === 'dark-glass' ? 'border-t-cyan-300' : 'border-t-brass-500';
   const mutedTextClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/55';
   const mutedAltClass = isPaper ? 'text-ink-500' : isInk ? 'text-ink-300' : 'text-white/60';
   const promptTextClass = isPaper ? 'text-ink-700' : isInk ? 'text-paper-100' : 'text-white/70';
@@ -856,17 +872,7 @@ export default function SplitTool() {
               <>
                 {loading && (
                   <Card className="flex flex-col items-center gap-3 text-center">
-                    <span aria-hidden className="relative h-10 w-10">
-                      <span
-                        className={`absolute inset-0 rounded-full border-[3px] ${spinnerTrackClass}`}
-                      />
-                      <m.span
-                        animate={{ rotate: 360 }}
-                        transition={{ duration: 0.9, repeat: Infinity, ease: 'linear' }}
-                        className={`absolute inset-0 rounded-full border-[3px] border-transparent ${spinnerArcClass}`}
-                      />
-                    </span>
-                    <p className={`text-sm ${mutedTextClass}`}>Rendering pages…</p>
+                    <Spinner label="Rendering pages…" />
                     {progress && progress.total > 0 && progress.done < progress.total && (
                       <div className="w-full max-w-xs">
                         <Progress
@@ -979,9 +985,9 @@ export default function SplitTool() {
 
           {/* Selection rail: what commits, and the one button that does it. */}
           <m.aside
-            initial={{ opacity: 0, y: 12 }}
+            initial={reduceMotion ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.05 }}
+            transition={reduceMotion ? { duration: 0.01 } : { ...ENTER_SPRING, delay: 0.04 }}
             className="space-y-3 lg:sticky lg:top-24"
           >
             <div className={`rounded-2xl border p-4 ${railCardClass}`}>
@@ -1023,6 +1029,7 @@ export default function SplitTool() {
               {busy && fraction !== null && (
                 <Progress value={fraction * 100} label={stage ?? 'Working…'} />
               )}
+              {busy && fraction === null && stage !== null && <StageLine stage={stage} />}
             </div>
 
             <p className={`px-1 text-xs leading-relaxed ${mutedAltClass}`}>

@@ -1,13 +1,17 @@
 /**
- * Theme motion lane: instant store + decorative backdrop dissolve.
+ * Theme motion lane: instant store + signature material reveal.
  *
- * Architecture (D67 revision): no root View Transition. The store commits
- * instantly on every route; motion is the decorative `HomeBackdrop`
- * destination wash only, armed solely by an explicit local pick on an
- * in-scope route (`requestThemeChange(id, { allowMotion: true })` from the
- * header gear on Home/About or the About Appearance picker). Boot/pre-paint
- * mounts, cross-tab and programmatic applies, same-as-current picks, and
- * route-only navigation take the static path.
+ * Architecture (signature revision): no root View Transition. The store
+ * commits instantly on every route; motion is decorative only — one
+ * traveling `data-theme-sweep` accent beneath live UI (~300ms
+ * transform/opacity) plus a coordinated pick highlight shared by the header
+ * popover and the About Appearance card (same 300ms ease; full-card glow on
+ * Home/About, light constrained edge bar on tool routes). Armed solely by an
+ * explicit local pick on an in-scope route
+ * (`requestThemeChange(id, { allowMotion: true })` from the header gear on
+ * Home/About or the About Appearance picker). Boot/pre-paint mounts,
+ * cross-tab and programmatic applies, same-as-current picks, and route-only
+ * navigation take the static path — the settled wash itself never animates.
  *
  * Focus models the user: real browsers focus on mousedown, jsdom
  * `fireEvent.click` does not — so these tests explicitly `focus()` the
@@ -54,6 +58,18 @@ function themeColorMeta(): HTMLMetaElement {
 
 function backdropEl(): HTMLElement | null {
   return document.querySelector<HTMLElement>('[data-theme-backdrop]');
+}
+
+function sweepEl(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-theme-sweep]');
+}
+
+function headerHighlight(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-pick-highlight="header"]');
+}
+
+function aboutHighlight(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-pick-highlight="about"]');
 }
 
 function readCss(): string {
@@ -137,7 +153,7 @@ describe('instant store contract', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(themeColorMeta().getAttribute('content')).toBe(THEME_META['og-paper'].themeColor);
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('og-paper');
-    // The pick armed motion for the backdrop to consume.
+    // The pick armed motion for the sweep to consume.
     expect(getPendingBackdropMotion()?.theme).toBe('og-paper');
   });
 
@@ -209,7 +225,9 @@ describe('boot is always static', () => {
     render(<HomeBackdrop fixed allowMotion />);
     const first = backdropEl();
     expect(first?.dataset.themeBackdrop).toBe('dark-glass');
-    expect(first?.className).not.toContain('folio-backdrop-enter');
+    // The settled wash never carries motion; the sweep is absent on boot.
+    expect(first?.className).not.toContain('folio-theme-sweep-enter');
+    expect(sweepEl()).toBeNull();
   });
 
   it('does not animate a reload already painted with the stored theme', () => {
@@ -218,19 +236,20 @@ describe('boot is always static', () => {
     render(<HomeBackdrop fixed allowMotion />);
     const first = backdropEl();
     expect(first?.dataset.themeBackdrop).toBe('og-paper');
-    expect(first?.className).not.toContain('folio-backdrop-enter');
+    expect(first?.className).not.toContain('folio-theme-sweep-enter');
+    expect(sweepEl()).toBeNull();
   });
 });
 
-describe('explicit local picks (outcome: shared decorative layer)', () => {
-  it('animates the Home header pick beneath live UI', async () => {
+describe('explicit local picks (outcome: shared traveling accent + pick highlight)', () => {
+  it('travels one accent on the Home header pick with content live', async () => {
     render(
       <>
         <HomeBackdrop fixed allowMotion />
         <ThemeSettingsButton allowMotion />
       </>,
     );
-    expect(backdropEl()?.className).not.toContain('folio-backdrop-enter');
+    expect(sweepEl()).toBeNull();
 
     const gear = screen.getByRole('button', { name: 'Appearance settings' });
     fireEvent.click(gear);
@@ -258,18 +277,28 @@ describe('explicit local picks (outcome: shared decorative layer)', () => {
     expect(document.activeElement).toBe(option);
     expect(getTheme()).toBe('og-paper');
 
-    // Shared decorative layer: destination wash dissolves beneath live UI.
+    // Settled wash switches instantly beneath live UI (no wash animation).
     const next = backdropEl();
     expect(next?.dataset.themeBackdrop).toBe('og-paper');
     expect(next?.getAttribute('aria-hidden')).toBe('true');
     expect(next?.className).toContain('pointer-events-none');
     expect(next?.className).toContain('z-0');
-    expect(next?.className).toContain('folio-backdrop-enter');
-    // Exactly one wash — no snapshot overlay, no duplicate layer.
+    expect(next?.className).not.toContain('folio-theme-sweep-enter');
+    // Exactly one wash + one traveling accent — no snapshot overlay.
     expect(document.querySelectorAll('[data-theme-backdrop]')).toHaveLength(1);
+    const sweep = sweepEl();
+    expect(sweep?.dataset.themeSweep).toBe('og-paper');
+    expect(sweep?.getAttribute('aria-hidden')).toBe('true');
+    expect(sweep?.className).toContain('folio-theme-sweep');
+    expect(sweep?.className).toContain('folio-theme-sweep-enter');
+    expect(document.querySelectorAll('[data-theme-sweep]')).toHaveLength(1);
+    // Coordinated full-card highlight anchors the header picker.
+    const highlight = headerHighlight();
+    expect(highlight?.getAttribute('data-pick-variant')).toBe('full');
+    expect(option.contains(highlight)).toBe(true);
   });
 
-  it('animates the About picker on the shared layer with content live', async () => {
+  it('travels the accent for the About picker on the shared layer with content live', async () => {
     const { default: About } = await import('./About');
     render(
       <>
@@ -292,14 +321,21 @@ describe('explicit local picks (outcome: shared decorative layer)', () => {
 
     const next = backdropEl();
     expect(next?.dataset.themeBackdrop).toBe('og-ink');
-    expect(next?.className).toContain('folio-backdrop-enter');
-    expect(next?.className).toContain('pointer-events-none');
+    expect(next?.className).not.toContain('folio-theme-sweep-enter');
+    const sweep = sweepEl();
+    expect(sweep?.dataset.themeSweep).toBe('og-ink');
+    expect(sweep?.className).toContain('folio-theme-sweep-enter');
     // About content stays live above the decorative layer.
     expect(screen.getByRole('group', { name: 'Theme' })).not.toBeNull();
     expect(document.querySelectorAll('[data-theme-backdrop]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-theme-sweep]')).toHaveLength(1);
+    // Coordinated highlight anchors the About picker with the same cue.
+    const highlight = aboutHighlight();
+    expect(highlight?.getAttribute('data-pick-variant')).toBe('full');
+    expect(target.contains(highlight)).toBe(true);
   });
 
-  it('renders the new wash instantly for tool-route picks (no mid-task motion)', () => {
+  it('renders the new wash instantly for tool-route picks with only an edge accent (no large wash motion)', () => {
     render(
       <>
         <HomeBackdrop fixed allowMotion={false} />
@@ -317,8 +353,13 @@ describe('explicit local picks (outcome: shared decorative layer)', () => {
     expect(getTheme()).toBe('og-paper');
     const next = backdropEl();
     expect(next?.dataset.themeBackdrop).toBe('og-paper');
-    expect(next?.className).not.toContain('folio-backdrop-enter');
+    expect(next?.className).not.toContain('folio-theme-sweep-enter');
     expect(next?.className).toContain('pointer-events-none');
+    // No traveling wash over PDFs — only the constrained edge accent moves.
+    expect(sweepEl()).toBeNull();
+    const highlight = headerHighlight();
+    expect(highlight?.getAttribute('data-pick-variant')).toBe('edge');
+    expect(option.contains(highlight)).toBe(true);
   });
 
   it('keeps direct programmatic applies static even in scope', () => {
@@ -328,7 +369,8 @@ describe('explicit local picks (outcome: shared decorative layer)', () => {
     });
     const next = backdropEl();
     expect(next?.dataset.themeBackdrop).toBe('og-paper');
-    expect(next?.className).not.toContain('folio-backdrop-enter');
+    expect(next?.className).not.toContain('folio-theme-sweep-enter');
+    expect(sweepEl()).toBeNull();
   });
 
   it('keeps same-as-current picks static', () => {
@@ -337,137 +379,155 @@ describe('explicit local picks (outcome: shared decorative layer)', () => {
       requestThemeChange('dark-glass', { allowMotion: true });
     });
     expect(backdropEl()?.dataset.themeBackdrop).toBe('dark-glass');
-    expect(backdropEl()?.className).not.toContain('folio-backdrop-enter');
+    expect(sweepEl()).toBeNull();
   });
 
-  it('stays responsive across repeats and quick reversals', () => {
-    render(<HomeBackdrop fixed allowMotion />);
+  it('stays responsive across repeats and quick reversals', async () => {
+    render(
+      <>
+        <HomeBackdrop fixed allowMotion />
+        <ThemeSettingsButton allowMotion />
+      </>,
+    );
+    const gear = screen.getByRole('button', { name: 'Appearance settings' });
+    fireEvent.click(gear);
+    await screen.findByRole('dialog');
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-pressed')).toBe('true'));
+
     act(() => {
       requestThemeChange('og-paper', { allowMotion: true });
     });
     expect(backdropEl()?.dataset.themeBackdrop).toBe('og-paper');
-    expect(backdropEl()?.className).toContain('folio-backdrop-enter');
+    expect(sweepEl()?.dataset.themeSweep).toBe('og-paper');
+    expect(sweepEl()?.className).toContain('folio-theme-sweep-enter');
 
     act(() => {
       requestThemeChange('og-ink', { allowMotion: true });
     });
     expect(backdropEl()?.dataset.themeBackdrop).toBe('og-ink');
-    expect(backdropEl()?.className).toContain('folio-backdrop-enter');
+    expect(sweepEl()?.dataset.themeSweep).toBe('og-ink');
+    expect(sweepEl()?.className).toContain('folio-theme-sweep-enter');
 
     act(() => {
       requestThemeChange('og-paper', { allowMotion: true });
     });
     expect(backdropEl()?.dataset.themeBackdrop).toBe('og-paper');
-    expect(backdropEl()?.className).toContain('folio-backdrop-enter');
+    expect(sweepEl()?.dataset.themeSweep).toBe('og-paper');
+    // Latest pick owns the highlight too.
+    const option = screen.queryByRole('button', {
+      name: new RegExp(`^${THEME_META['og-paper'].label}`, 'i'),
+    });
+    expect(option?.getAttribute('aria-pressed')).toBe('true');
+    expect(option?.contains(headerHighlight())).toBe(true);
   });
 });
 
 describe('route-only navigation never replays', () => {
-  it('does not fade when returning Home with the same theme', () => {
+  it('does not travel when returning Home with the same theme', () => {
     const { rerender } = render(<HomeBackdrop fixed allowMotion />);
     act(() => {
       requestThemeChange('og-paper', { allowMotion: true });
     });
-    expect(backdropEl()?.className).toContain('folio-backdrop-enter');
+    expect(sweepEl()?.dataset.themeSweep).toBe('og-paper');
 
     // Leave to a tool route with the same theme: instant.
     rerender(<HomeBackdrop fixed allowMotion={false} />);
     expect(backdropEl()?.dataset.themeBackdrop).toBe('og-paper');
-    expect(backdropEl()?.className).not.toContain('folio-backdrop-enter');
+    expect(sweepEl()).toBeNull();
 
     // Return Home without a new pick: still instant, no replay.
     rerender(<HomeBackdrop fixed allowMotion />);
     expect(backdropEl()?.dataset.themeBackdrop).toBe('og-paper');
-    expect(backdropEl()?.className).not.toContain('folio-backdrop-enter');
+    expect(sweepEl()).toBeNull();
   });
 
-  it('does not fade when a tool pick lands and Home is revisited', () => {
+  it('does not travel when a tool pick lands and Home is revisited', () => {
     const { rerender } = render(<HomeBackdrop fixed allowMotion={false} />);
     act(() => {
       requestThemeChange('og-paper');
     });
     expect(backdropEl()?.dataset.themeBackdrop).toBe('og-paper');
-    expect(backdropEl()?.className).not.toContain('folio-backdrop-enter');
+    expect(sweepEl()).toBeNull();
 
     rerender(<HomeBackdrop fixed allowMotion />);
     expect(backdropEl()?.dataset.themeBackdrop).toBe('og-paper');
-    expect(backdropEl()?.className).not.toContain('folio-backdrop-enter');
+    expect(sweepEl()).toBeNull();
   });
 });
 
-describe('active fade lifetime (mid-flight survival, no replay)', () => {
+describe('active sweep lifetime (mid-flight survival, no replay)', () => {
   it('survives incidental same-theme in-scope rerenders mid-flight', () => {
     const { rerender } = render(<HomeBackdrop fixed allowMotion />);
     act(() => {
       requestThemeChange('og-paper', { allowMotion: true });
     });
     expect(backdropEl()?.dataset.themeBackdrop).toBe('og-paper');
-    expect(backdropEl()?.className).toContain('folio-backdrop-enter');
+    expect(sweepEl()?.dataset.themeSweep).toBe('og-paper');
 
     // Incidental parent rerender: same theme, same allowMotion, no new pick.
     rerender(<HomeBackdrop fixed allowMotion />);
     expect(backdropEl()?.dataset.themeBackdrop).toBe('og-paper');
-    expect(backdropEl()?.className).toContain('folio-backdrop-enter');
+    expect(sweepEl()?.dataset.themeSweep).toBe('og-paper');
 
     // In-scope route change (Home <-> About) keeps allowMotion true: still live.
     rerender(<HomeBackdrop fixed allowMotion />);
-    expect(backdropEl()?.className).toContain('folio-backdrop-enter');
+    expect(sweepEl()?.className).toContain('folio-theme-sweep-enter');
   });
 
-  it('cancels on leaving scope and stays static on return; finished fade never replays', () => {
+  it('cancels on leaving scope and stays static on return; finished sweep never replays', () => {
     const { rerender } = render(<HomeBackdrop fixed allowMotion />);
     act(() => {
       requestThemeChange('og-paper', { allowMotion: true });
     });
-    expect(backdropEl()?.className).toContain('folio-backdrop-enter');
+    expect(sweepEl()?.className).toContain('folio-theme-sweep-enter');
 
     // Leave Home/About mid-flight (tool route): cancel.
     rerender(<HomeBackdrop fixed allowMotion={false} />);
     expect(backdropEl()?.dataset.themeBackdrop).toBe('og-paper');
-    expect(backdropEl()?.className).not.toContain('folio-backdrop-enter');
+    expect(sweepEl()).toBeNull();
 
     // Return with no new pick: static, no replay.
     rerender(<HomeBackdrop fixed allowMotion />);
     expect(backdropEl()?.dataset.themeBackdrop).toBe('og-paper');
-    expect(backdropEl()?.className).not.toContain('folio-backdrop-enter');
+    expect(sweepEl()).toBeNull();
 
     // New local choice supersedes the cancelled one on the live theme.
     act(() => {
       requestThemeChange('og-ink', { allowMotion: true });
     });
     expect(backdropEl()?.dataset.themeBackdrop).toBe('og-ink');
-    expect(backdropEl()?.className).toContain('folio-backdrop-enter');
+    expect(sweepEl()?.dataset.themeSweep).toBe('og-ink');
 
-    // Finished fade never replays on later rerenders.
-    const wash = backdropEl();
-    expect(wash).not.toBeNull();
-    if (wash) {
+    // Finished sweep never replays on later rerenders.
+    const sweep = sweepEl();
+    expect(sweep).not.toBeNull();
+    if (sweep) {
       act(() => {
-        wash.dispatchEvent(new Event('animationend', { bubbles: true }));
+        sweep.dispatchEvent(new Event('animationend', { bubbles: true }));
       });
     }
     rerender(<HomeBackdrop fixed allowMotion />);
     expect(backdropEl()?.dataset.themeBackdrop).toBe('og-ink');
-    expect(backdropEl()?.className).not.toContain('folio-backdrop-enter');
+    expect(sweepEl()).toBeNull();
   });
 
-  it('captures sequence per element so an outgoing wash cancel cannot consume a newer pick', () => {
+  it('captures sequence per element so an outgoing sweep cancel cannot consume a newer pick', () => {
     render(<HomeBackdrop fixed allowMotion />);
     act(() => {
       requestThemeChange('og-paper', { allowMotion: true });
     });
-    const firstWash = backdropEl();
-    expect(firstWash?.dataset.themeBackdrop).toBe('og-paper');
-    expect(firstWash?.className).toContain('folio-backdrop-enter');
+    const firstSweep = sweepEl();
+    expect(firstSweep?.dataset.themeSweep).toBe('og-paper');
+    expect(firstSweep?.className).toContain('folio-theme-sweep-enter');
 
     // Newer pick lands while outgoing element still holds its own effect listener
-    // (before React commits the new wash); outgoing cancel must only consume seq 1.
+    // (before React commits the new sweep); outgoing cancel must only consume seq 1.
     act(() => {
       requestThemeChange('og-ink', { allowMotion: true });
-      firstWash?.dispatchEvent(new Event('animationcancel', { bubbles: true }));
+      firstSweep?.dispatchEvent(new Event('animationcancel', { bubbles: true }));
     });
     expect(backdropEl()?.dataset.themeBackdrop).toBe('og-ink');
-    expect(backdropEl()?.className).toContain('folio-backdrop-enter');
+    expect(sweepEl()?.dataset.themeSweep).toBe('og-ink');
   });
 });
 
@@ -483,7 +543,7 @@ describe('reduced motion state edges', () => {
       expect(document.documentElement.dataset.theme).toBe('og-paper');
       expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('og-paper');
       expect(getPendingBackdropMotion()).toBeNull();
-      expect(backdropEl()?.className).not.toContain('folio-backdrop-enter');
+      expect(sweepEl()).toBeNull();
 
       // Enabling motion later with no new action must stay static.
       act(() => {
@@ -491,37 +551,37 @@ describe('reduced motion state edges', () => {
       });
       rerender(<HomeBackdrop fixed allowMotion />);
       expect(backdropEl()?.dataset.themeBackdrop).toBe('og-paper');
-      expect(backdropEl()?.className).not.toContain('folio-backdrop-enter');
+      expect(sweepEl()).toBeNull();
 
-      // A fresh pick while motion is enabled fades normally.
+      // A fresh pick while motion is enabled travels normally.
       act(() => {
         requestThemeChange('og-ink', { allowMotion: true });
       });
       expect(getPendingBackdropMotion()?.theme).toBe('og-ink');
       expect(backdropEl()?.dataset.themeBackdrop).toBe('og-ink');
-      expect(backdropEl()?.className).toContain('folio-backdrop-enter');
+      expect(sweepEl()?.dataset.themeSweep).toBe('og-ink');
     } finally {
       media.restore();
     }
   });
 
-  it('consumes a mid-flight fade canceled by reduced motion so restoring motion cannot replay it', () => {
+  it('consumes a mid-flight sweep canceled by reduced motion so restoring motion cannot replay it', () => {
     const media = mockReducedMotion(false);
     try {
       const { rerender } = render(<HomeBackdrop fixed allowMotion />);
       act(() => {
         requestThemeChange('og-paper', { allowMotion: true });
       });
-      const wash = backdropEl();
-      expect(wash?.dataset.themeBackdrop).toBe('og-paper');
-      expect(wash?.className).toContain('folio-backdrop-enter');
+      const sweep = sweepEl();
+      expect(sweep?.dataset.themeSweep).toBe('og-paper');
+      expect(sweep?.className).toContain('folio-theme-sweep-enter');
 
       // Preference flips to reduced mid-flight + browser cancels the animation.
       act(() => {
         media.setReduced(true);
-        wash?.dispatchEvent(new Event('animationcancel', { bubbles: true }));
+        sweep?.dispatchEvent(new Event('animationcancel', { bubbles: true }));
       });
-      expect(backdropEl()?.className).not.toContain('folio-backdrop-enter');
+      expect(sweepEl()).toBeNull();
 
       // Restoring normal motion later must not replay the canceled pick.
       act(() => {
@@ -529,14 +589,14 @@ describe('reduced motion state edges', () => {
       });
       rerender(<HomeBackdrop fixed allowMotion />);
       expect(backdropEl()?.dataset.themeBackdrop).toBe('og-paper');
-      expect(backdropEl()?.className).not.toContain('folio-backdrop-enter');
+      expect(sweepEl()).toBeNull();
 
-      // Subsequent pick while normal motion is active fades normally.
+      // Subsequent pick while normal motion is active travels normally.
       act(() => {
         requestThemeChange('og-ink', { allowMotion: true });
       });
       expect(backdropEl()?.dataset.themeBackdrop).toBe('og-ink');
-      expect(backdropEl()?.className).toContain('folio-backdrop-enter');
+      expect(sweepEl()?.dataset.themeSweep).toBe('og-ink');
     } finally {
       media.restore();
     }
@@ -544,7 +604,7 @@ describe('reduced motion state edges', () => {
 });
 
 describe('storage sync stays intact and static', () => {
-  it('applies a valid cross-tab event with strict zero localStorage writes and no fade', async () => {
+  it('applies a valid cross-tab event with strict zero localStorage writes and no sweep', async () => {
     const { renderHook } = await import('@testing-library/react');
     const { useTheme } = await import('./theme');
     const otherTabSetItem = Storage.prototype.setItem;
@@ -578,7 +638,7 @@ describe('storage sync stays intact and static', () => {
       expect(setItem).not.toHaveBeenCalled();
       const next = backdropEl();
       expect(next?.dataset.themeBackdrop).toBe('og-ink');
-      expect(next?.className).not.toContain('folio-backdrop-enter');
+      expect(sweepEl()).toBeNull();
       setItem.mockRestore();
     } finally {
       hook.unmount();
@@ -609,34 +669,111 @@ describe('storage sync stays intact and static', () => {
   });
 });
 
-describe('backdrop CSS contract', () => {
-  it('dissolves the destination wash ~180ms opacity-only', () => {
+describe('pick highlight coordination', () => {
+  it('moves the header highlight to the latest pick and keeps focus + open picker', async () => {
+    render(
+      <>
+        <HomeBackdrop fixed allowMotion />
+        <ThemeSettingsButton allowMotion />
+      </>,
+    );
+    const gear = screen.getByRole('button', { name: 'Appearance settings' });
+    fireEvent.click(gear);
+    await screen.findByRole('dialog');
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-pressed')).toBe('true'));
+
+    const paper = screen.getByRole('button', {
+      name: new RegExp(`^${THEME_META['og-paper'].label}`, 'i'),
+    });
+    paper.focus();
+    fireEvent.click(paper);
+    expect(paper.getAttribute('aria-pressed')).toBe('true');
+    expect(paper.contains(headerHighlight())).toBe(true);
+    expect(document.activeElement).toBe(paper);
+
+    const ink = screen.getByRole('button', {
+      name: new RegExp(`^${THEME_META['og-ink'].label}`, 'i'),
+    });
+    ink.focus();
+    fireEvent.click(ink);
+    // Rapid latest pick wins for the highlight too — no duplicate markers.
+    expect(ink.getAttribute('aria-pressed')).toBe('true');
+    expect(paper.getAttribute('aria-pressed')).toBe('false');
+    expect(ink.contains(headerHighlight())).toBe(true);
+    expect(document.querySelectorAll('[data-pick-highlight="header"]')).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    expect(document.activeElement).toBe(ink);
+  });
+
+  it('keeps the tool-route highlight constrained to the edge with no sweep', async () => {
+    render(
+      <>
+        <HomeBackdrop fixed allowMotion={false} />
+        <ThemeSettingsButton allowMotion={false} />
+      </>,
+    );
+    const gear = screen.getByRole('button', { name: 'Appearance settings' });
+    fireEvent.click(gear);
+    await screen.findByRole('dialog');
+
+    for (const id of THEMES) {
+      const option = screen.getByRole('button', {
+        name: new RegExp(`^${THEME_META[id].label}`, 'i'),
+      });
+      option.focus();
+      fireEvent.click(option);
+      expect(option.getAttribute('aria-pressed')).toBe('true');
+      const highlight = headerHighlight();
+      expect(highlight?.getAttribute('data-pick-variant')).toBe('edge');
+      expect(option.contains(highlight)).toBe(true);
+      expect(sweepEl()).toBeNull();
+    }
+    expect(document.querySelectorAll('[data-theme-sweep]')).toHaveLength(0);
+  });
+});
+
+describe('sweep CSS contract', () => {
+  it('travels the accent ~300ms transform/opacity-only', () => {
     const css = readCss();
-    expect(css).toContain('.folio-backdrop-enter');
-    expect(css).toContain('folio-backdrop-fade-in');
-    expect(css).toContain('180ms');
-    const block = css.slice(css.indexOf('.folio-backdrop-enter'), css.indexOf('/* Reduced motion'));
+    expect(css).toContain('.folio-theme-sweep-enter');
+    expect(css).toContain('folio-theme-sweep-in');
+    expect(css).toContain('300ms');
+    const block = css.slice(
+      css.indexOf('.folio-theme-sweep-enter'),
+      css.indexOf('@media (prefers-reduced-motion: reduce)'),
+    );
     expect(block).toContain('opacity');
-    expect(block).not.toContain('transform');
-    expect(block).not.toContain('translate');
-    expect(block).not.toContain('clip-path');
+    expect(block).toContain('translate3d');
+    expect(block).toContain('cubic-bezier');
     expect(block).not.toContain('blur');
+    expect(block).not.toContain('clip-path');
+    expect(block).not.toContain('backdrop-filter');
     expect(block).not.toContain('position: fixed');
   });
 
-  it('disables the dissolve under reduced motion', () => {
+  it('animates the sweep with a traveling transform', () => {
+    const css = readCss();
+    const keyframes = css.slice(css.indexOf('@keyframes folio-theme-sweep-in'));
+    expect(keyframes).toContain('opacity: 0');
+    expect(keyframes).toContain('opacity: 1');
+    expect(keyframes).toContain('translate3d');
+    expect(keyframes).not.toContain('blur(');
+    expect(keyframes).not.toContain('filter:');
+  });
+
+  it('disables the sweep under reduced motion', () => {
     const css = readCss();
     const reducedIndex = css.indexOf('@media (prefers-reduced-motion: reduce)');
     expect(reducedIndex).toBeGreaterThan(-1);
     const tail = css.slice(reducedIndex);
-    expect(tail).toContain('.folio-backdrop-enter');
+    expect(tail).toContain('.folio-theme-sweep-enter');
     expect(tail).toContain('animation: none');
   });
 
-  it('fades the destination wash in (never an opaque old wash over new text)', () => {
+  it('scopes pick highlights without global transitions', () => {
     const css = readCss();
-    const keyframes = css.slice(css.indexOf('@keyframes folio-backdrop-fade-in'));
-    expect(keyframes).toContain('opacity: 0');
-    expect(keyframes).toContain('opacity: 1');
+    expect(css).toContain('.folio-pick-highlight');
+    expect(css).toContain('.folio-pick-highlight-edge');
+    expect(css).not.toContain('* {');
   });
 });

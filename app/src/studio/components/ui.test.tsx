@@ -6,10 +6,21 @@
  * via role="status" without claiming a verified save, filenames are
  * sanitized at the last mile, spinners never render an empty status, and
  * long engine secondary values truncate instead of blowing the card.
+ *
+ * PreviewDialog lifecycle: body scroll locks while open (restored on close),
+ * and only a true backdrop click or Escape closes — panel clicks stay inside.
  */
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DoneBanner, DropZone, ErrorBlock, Progress, Spinner, isStaleChunkError } from './ui';
+import {
+  DoneBanner,
+  DropZone,
+  ErrorBlock,
+  PreviewDialog,
+  Progress,
+  Spinner,
+  isStaleChunkError,
+} from './ui';
 
 beforeEach(() => {
   let counter = 0;
@@ -132,6 +143,38 @@ describe('Spinner status announcement', () => {
     const status = screen.getByRole('status');
     expect(status.textContent).toBe('Loading');
     expect(container.querySelector('.sr-only')).toBeTruthy();
+  });
+});
+
+describe('PreviewDialog lifecycle', () => {
+  it('locks body scroll while open and restores it on close', () => {
+    document.body.style.overflow = '';
+    const { unmount } = render(
+      <PreviewDialog title="Page 1" ariaLabel="Preview Page 1" onClose={() => {}}>
+        <div>content</div>
+      </PreviewDialog>,
+    );
+    expect(document.body.style.overflow).toBe('hidden');
+    unmount();
+    expect(document.body.style.overflow).toBe('');
+  });
+
+  it('closes on backdrop click or Escape, but never on panel clicks', () => {
+    const onClose = vi.fn();
+    render(
+      <PreviewDialog title="Page 1" ariaLabel="Preview Page 1" onClose={onClose}>
+        <div>content</div>
+      </PreviewDialog>,
+    );
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(dialog);
+    expect(onClose).not.toHaveBeenCalled();
+    const scrim = dialog.parentElement;
+    expect(scrim).toBeTruthy();
+    fireEvent.click(scrim!);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });
 

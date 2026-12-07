@@ -1,15 +1,17 @@
 import { useEffect, useState, useMemo, memo, useCallback, useRef } from 'react';
-import { Reorder, m, useDragControls, type DragControls } from 'framer-motion';
+import { Reorder, m, useDragControls, useReducedMotion, type DragControls } from 'framer-motion';
 import {
   ToolHeading,
   DropZone,
   FileChip,
   Button,
   Spinner,
+  StageLine,
   Progress,
   ErrorBlock,
   IntakeAlert,
   PreviewDialog,
+  continueStaggerDelay,
 } from '../components/ui';
 import ContinueCard from '../components/ContinueCard';
 import { smartOutputName } from '../components/downloadNaming';
@@ -23,8 +25,9 @@ import { useTheme } from '../theme';
 
 const PAGE_LIMIT = 24;
 
-/** Critically-damped entrance: settles exactly, never bounces (320 / 34). */
-const ENTER_SPRING = { type: 'spring', stiffness: 320, damping: 34 } as const;
+/** Critically-damped entrance: settles exactly, never bounces (360 / 36). */
+const ENTER_SPRING = { type: 'spring', stiffness: 360, damping: 36 } as const;
+const LAYOUT_SPRING = { type: 'spring', stiffness: 460, damping: 40 } as const;
 
 function Chevron({ up }: { up: boolean }) {
   return (
@@ -64,6 +67,7 @@ const RearrangeRow = memo(function RearrangeRow({
   dragControls: DragControls;
 }) {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
 
@@ -84,10 +88,10 @@ const RearrangeRow = memo(function RearrangeRow({
       ? 'border-ink-600 bg-ink-700'
       : 'border-white/10 bg-white/[0.07]';
   const pageTextClass = isPaper
-    ? 'text-ink-900 group-hover:text-ink-950'
+    ? 'text-ink-900 group-hover/preview:text-ink-950'
     : isInk
-      ? 'text-paper-100 group-hover:text-paper-50'
-      : 'text-white/80 group-hover:text-white';
+      ? 'text-paper-100 group-hover/preview:text-paper-50'
+      : 'text-white/80 group-hover/preview:text-white';
   const nudgeBtnClass = isPaper
     ? 'text-ink-500 hover:bg-paper-200 hover:text-brass-600 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-ink-500'
     : isInk
@@ -117,9 +121,11 @@ const RearrangeRow = memo(function RearrangeRow({
             onMove(pos, 1);
           }
         }}
-        whileHover={{ scale: 1.06 }}
-        whileTap={{ scale: 0.94 }}
-        transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+        whileHover={reduceMotion ? undefined : { scale: 1.05 }}
+        whileTap={reduceMotion ? undefined : { scale: 0.94 }}
+        transition={
+          reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 420, damping: 28 }
+        }
         className={`flex w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 cursor-grab touch-none items-center justify-center rounded-xl transition-colors active:cursor-grabbing ${handleClass}`}
         aria-label={`Reorder Page ${pageIdx + 1}: arrow keys move, Enter moves later`}
       >
@@ -137,7 +143,7 @@ const RearrangeRow = memo(function RearrangeRow({
       </span>
       <button
         onClick={() => onPreview(pos)}
-        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left sm:gap-3"
+        className="group/preview flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left sm:gap-3"
       >
         {thumb ? (
           <img
@@ -145,7 +151,7 @@ const RearrangeRow = memo(function RearrangeRow({
             alt={`Page ${pageIdx + 1}`}
             loading="lazy"
             decoding="async"
-            className={`h-12 w-9 shrink-0 rounded-md border object-cover sm:h-16 sm:w-11 ${thumbImgClass}`}
+            className={`h-12 w-9 shrink-0 rounded-md border object-cover transition-transform duration-150 ease-out motion-safe:group-hover/preview:scale-[1.03] motion-reduce:transition-none sm:h-16 sm:w-11 ${thumbImgClass}`}
           />
         ) : (
           <div
@@ -160,9 +166,11 @@ const RearrangeRow = memo(function RearrangeRow({
         <m.button
           onClick={() => onMove(pos, -1)}
           disabled={isFirst}
-          whileHover={isFirst ? undefined : { y: -1 }}
-          whileTap={isFirst ? undefined : { scale: 0.985 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+          whileHover={reduceMotion || isFirst ? undefined : { y: -1 }}
+          whileTap={reduceMotion || isFirst ? undefined : { scale: 0.96 }}
+          transition={
+            reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 400, damping: 28 }
+          }
           className={`px-3 py-1 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl transition-colors ${nudgeBtnClass}`}
           aria-label="Move up"
           title={`Move Page ${pageIdx + 1} earlier`}
@@ -172,9 +180,11 @@ const RearrangeRow = memo(function RearrangeRow({
         <m.button
           onClick={() => onMove(pos, 1)}
           disabled={isLast}
-          whileHover={isLast ? undefined : { y: 1 }}
-          whileTap={isLast ? undefined : { scale: 0.985 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+          whileHover={reduceMotion || isLast ? undefined : { y: 1 }}
+          whileTap={reduceMotion || isLast ? undefined : { scale: 0.96 }}
+          transition={
+            reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 400, damping: 28 }
+          }
           className={`px-3 py-1 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl transition-colors ${nudgeBtnClass}`}
           aria-label="Move down"
           title={`Move Page ${pageIdx + 1} later`}
@@ -200,7 +210,8 @@ const DragRow = memo(function DragRow({
   isLast,
   dimmed,
   largeDoc,
-  onDragState,
+  onDragStart,
+  onDragEnd,
 }: {
   pageIdx: number;
   pos: number;
@@ -212,40 +223,52 @@ const DragRow = memo(function DragRow({
   /** True while a *different* row is being dragged — the list recedes. */
   dimmed: boolean;
   largeDoc: boolean;
-  onDragState: (pageIdx: number | null) => void;
+  onDragStart: (pageIdx: number) => void;
+  onDragEnd: (pageIdx: number) => void;
 }) {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const controls = useDragControls();
-  const animateEnter = pos < PAGE_LIMIT;
+  const draggingRef = useRef(false);
+  const animateEnter = !reduceMotion && pos < PAGE_LIMIT;
+
+  useEffect(() => {
+    return () => {
+      if (draggingRef.current) {
+        draggingRef.current = false;
+        onDragEnd(pageIdx);
+      }
+    };
+  }, [pageIdx, onDragEnd]);
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
   const rowSurfaceClass = isPaper
-    ? 'group list-none rounded-2xl border border-paper-300 bg-paper-50 hover:border-brass-400/50 hover:bg-paper-50 focus-within:border-brass-400/50 shadow-sm'
+    ? 'list-none rounded-2xl border border-paper-300 bg-paper-50 hover:border-brass-400/50 hover:bg-paper-50 focus-within:border-brass-400/50 shadow-sm'
     : isInk
-      ? 'group list-none rounded-2xl border border-ink-700 bg-ink-800/70 hover:border-brass-400/50 hover:bg-ink-800 focus-within:border-brass-400/50'
-      : 'group list-none rounded-2xl border border-white/10 bg-white/[0.045] hover:border-cyan-300/40 hover:bg-white/[0.07] focus-within:border-cyan-300/40';
+      ? 'list-none rounded-2xl border border-ink-700 bg-ink-800/70 hover:border-brass-400/50 hover:bg-ink-800 focus-within:border-brass-400/50'
+      : 'list-none rounded-2xl border border-white/10 bg-white/[0.045] hover:border-cyan-300/40 hover:bg-white/[0.07] focus-within:border-cyan-300/40';
   const dragStyle = isPaper
     ? {
         y: 0,
-        scale: 1.02,
+        scale: 1.015,
         borderColor: 'rgba(217, 144, 45, 0.6)',
         backgroundColor: '#fdfbf7',
-        boxShadow: '0 18px 36px -14px rgba(23, 19, 14, 0.22)',
+        boxShadow: '0 16px 32px -12px rgba(23, 19, 14, 0.2)',
       }
     : isInk
       ? {
           y: 0,
-          scale: 1.02,
+          scale: 1.015,
           borderColor: 'rgba(238, 193, 118, 0.55)',
           backgroundColor: '#2a2319',
-          boxShadow: '0 22px 44px -18px rgba(0, 0, 0, 0.75)',
+          boxShadow: '0 20px 40px -16px rgba(0, 0, 0, 0.75)',
         }
       : {
           y: 0,
-          scale: 1.02,
+          scale: 1.015,
           borderColor: 'rgba(103, 232, 249, 0.55)',
           backgroundColor: 'rgba(255, 255, 255, 0.1)',
-          boxShadow: '0 22px 44px -18px rgba(0, 0, 0, 0.85)',
+          boxShadow: '0 20px 40px -16px rgba(0, 0, 0, 0.85)',
         };
 
   return (
@@ -254,27 +277,46 @@ const DragRow = memo(function DragRow({
       data-thumb-page={pageIdx + 1}
       dragListener={false}
       dragControls={controls}
-      dragElastic={0.06}
+      dragElastic={reduceMotion ? 0 : 0.05}
       className={
         rowSurfaceClass +
         (largeDoc ? ' [content-visibility:auto] [contain-intrinsic-size:auto_76px]' : '')
       }
       style={{ touchAction: 'pan-y' }}
-      initial={animateEnter ? { opacity: 0, y: 8 } : false}
-      animate={{ opacity: dimmed ? 0.5 : 1, y: 0 }}
+      initial={animateEnter ? { opacity: 0, y: 6 } : false}
+      animate={{ opacity: dimmed ? 0.52 : 1, y: 0 }}
       transition={
         animateEnter
-          ? { ...ENTER_SPRING, opacity: { duration: 0.16 } }
-          : { opacity: { duration: 0.16 }, default: { duration: 0 } }
+          ? {
+              ...ENTER_SPRING,
+              delay: continueStaggerDelay(pos),
+              opacity: { duration: 0.15 },
+              layout: LAYOUT_SPRING,
+            }
+          : {
+              opacity: { duration: reduceMotion ? 0.01 : 0.15 },
+              layout: reduceMotion ? { duration: 0.01 } : LAYOUT_SPRING,
+            }
       }
       // Snap-back after a drop keeps a little weight without oscillating.
-      dragTransition={{ bounceStiffness: 520, bounceDamping: 40 }}
-      whileHover={{ y: -2 }}
+      dragTransition={{ bounceStiffness: 520, bounceDamping: 42 }}
       // Lifted tile: springy scale, deep shadow, accent edge — the drag reads as
       // picking the page up, not as a cursor-follow rectangle.
-      whileDrag={dragStyle}
-      onDragStart={() => onDragState(pageIdx)}
-      onDragEnd={() => onDragState(null)}
+      whileDrag={reduceMotion ? undefined : dragStyle}
+      onDragStart={() => {
+        draggingRef.current = true;
+        onDragStart(pageIdx);
+      }}
+      onDragEnd={() => {
+        draggingRef.current = false;
+        onDragEnd(pageIdx);
+      }}
+      onPointerCancel={() => {
+        if (draggingRef.current) {
+          draggingRef.current = false;
+          onDragEnd(pageIdx);
+        }
+      }}
     >
       <RearrangeRow
         pageIdx={pageIdx}
@@ -360,8 +402,11 @@ export default function RearrangeTool() {
   // Which page is currently lifted. Only the dragged row and the list's
   // shared dim state change; memoized rows keep their props stable.
   const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
-  const handleDragState = useCallback((pageIdx: number | null) => {
+  const handleDragStart = useCallback((pageIdx: number) => {
     setDraggingIdx(pageIdx);
+  }, []);
+  const handleDragEnd = useCallback((pageIdx: number) => {
+    setDraggingIdx((curr) => (curr === pageIdx ? null : curr));
   }, []);
 
   useEffect(() => {
@@ -399,6 +444,30 @@ export default function RearrangeTool() {
     if (order.length <= 30 || showAll) return order;
     return order.slice(0, PAGE_LIMIT);
   }, [order, showAll]);
+
+  useEffect(() => {
+    if (busy || !file || result !== null) {
+      setDraggingIdx(null);
+      return;
+    }
+    setDraggingIdx((curr) => (curr !== null && visibleOrder.includes(curr) ? curr : null));
+  }, [busy, file, result, visibleOrder]);
+
+  useEffect(() => {
+    if (draggingIdx === null) return;
+    const cancel = () => setDraggingIdx(null);
+    window.addEventListener('blur', cancel);
+    return () => window.removeEventListener('blur', cancel);
+  }, [draggingIdx]);
+
+  const activeDraggingIdx =
+    !busy &&
+    file !== null &&
+    result === null &&
+    draggingIdx !== null &&
+    visibleOrder.includes(draggingIdx)
+      ? draggingIdx
+      : null;
   const hiddenCount = order.length - visibleOrder.length;
   const visibleThumbsRef = useVisibleThumbs(thumbs, loading, requestPages, visibleOrder);
   // No-op honesty: an identity order would "succeed" without changing a
@@ -570,11 +639,9 @@ export default function RearrangeTool() {
 
           {loading && (
             <div className={`rounded-2xl border px-4 py-3 ${loadingBoxClass}`}>
-              <div className={`flex items-center gap-2 text-sm ${mutedClass}`}>
-                <Spinner /> Rendering page previews…
-              </div>
+              <Spinner label="Rendering page previews…" />
               {progress && progress.total > 0 && progress.done < progress.total && (
-                <div className="w-full max-w-xs">
+                <div className="mx-auto w-full max-w-xs pb-3">
                   <Progress
                     value={(progress.done / progress.total) * 100}
                     label={`${progress.done} of ${progress.total} pages`}
@@ -600,9 +667,6 @@ export default function RearrangeTool() {
                   values={order}
                   onReorder={(next) => {
                     setOrder(next);
-                    // A drop always clears the lift state, even if a pointer
-                    // cancel skipped onDragEnd.
-                    setDraggingIdx(null);
                   }}
                   className="space-y-2"
                 >
@@ -616,9 +680,10 @@ export default function RearrangeTool() {
                       onPreview={handlePreview}
                       isFirst={i === 0}
                       isLast={i === order.length - 1}
-                      dimmed={draggingIdx !== null && draggingIdx !== pageIdx}
+                      dimmed={activeDraggingIdx !== null && activeDraggingIdx !== pageIdx}
                       largeDoc={order.length > 30}
-                      onDragState={handleDragState}
+                      onDragStart={handleDragStart}
+                      onDragEnd={handleDragEnd}
                     />
                   ))}
                 </Reorder.Group>
@@ -652,7 +717,7 @@ export default function RearrangeTool() {
           {!result && order.length > 0 && (
             <div className="flex items-center gap-3">
               <Button onClick={handleRearrange} disabled={busy || isIdentity} className="w-full">
-                {busy ? <Spinner /> : 'Save rearranged PDF'}
+                {busy ? 'Saving…' : 'Save rearranged PDF'}
               </Button>
               {busy && (
                 <Button variant="ghost" onClick={onCancel}>
@@ -672,6 +737,7 @@ export default function RearrangeTool() {
               <Progress value={fraction * 100} label={stage ?? 'Working…'} />
             </div>
           )}
+          {busy && fraction === null && stage !== null && <StageLine stage={stage} />}
 
           {result && (
             <ContinueCard

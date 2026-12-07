@@ -326,3 +326,40 @@ describe('SplitTool thumbnail sharpness (F-23)', () => {
     expect(box).toBeGreaterThan(128);
   });
 });
+
+describe('SplitTool selection marker & stage feedback', () => {
+  beforeEach(() => {
+    pdfFilesMock.files = [{ ...DOC }];
+    pageThumbsMock.thumbs = ['t1', 't2', 't3', 't4'];
+  });
+
+  it('shows StageLine during indeterminate split work and keeps toggle counts accurate', async () => {
+    pdfFilesMock.setBusy.mockImplementation((next: boolean) => {
+      pdfFilesMock.busy = next;
+    });
+    let resolveDone!: (value: StudioResult) => void;
+    runMock.mockImplementation((_op, _ids, _opts, hooks) => {
+      hooks?.onProgress?.({ label: 'Extracting pages…', fraction: null });
+      return {
+        done: new Promise<StudioResult>((resolve) => {
+          resolveDone = resolve;
+        }),
+        cancel: vi.fn(),
+      };
+    });
+
+    render(<SplitTool />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Page 1' }));
+    expect(screen.getByText('3/4 kept')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Create PDF · 3 pages' }));
+
+    expect(await screen.findByText('Extracting pages…')).toBeTruthy();
+
+    resolveDone({
+      summary: { pageCount: 3 },
+      outputs: [{ name: 'out', bytes: new Uint8Array([1]), byteLength: 1, pageCount: 3 }],
+      durationMs: 4,
+    });
+    expect(await screen.findByTestId('continue-card')).toBeTruthy();
+  });
+});

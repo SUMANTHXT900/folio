@@ -16,7 +16,7 @@
   <a href="https://folio-pdf.pages.dev/" target="_blank" rel="noopener">
     <img src="https://img.shields.io/badge/Open-folio--pdf.pages.dev-0891b2?style=for-the-badge&logo=cloudflare&logoColor=white" alt="Open Folio" />
   </a>
-  <img src="https://img.shields.io/badge/version-1.13.1-0891b2?style=for-the-badge" alt="Version" />
+  <img src="https://img.shields.io/badge/version-1.13.2-0891b2?style=for-the-badge" alt="Version" />
   <img src="https://img.shields.io/badge/engine-Rust%20WASM-b7410e?style=for-the-badge" alt="Engine" />
   <img src="https://img.shields.io/badge/privacy-no%20uploads-16a34a?style=for-the-badge" alt="Privacy" />
 </p>

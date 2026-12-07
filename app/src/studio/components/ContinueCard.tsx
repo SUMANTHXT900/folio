@@ -33,33 +33,24 @@
  * failures surface honestly in an `ErrorBlock` (friendly message + code,
  * never "something went wrong" alone).
  *
- * Motion (G-UX-RESEARCH, exact): the open branch renders as a keyed
- * `motion.div` under `AnimatePresence mode="wait"` — step transitions run
- * initial {opacity: 0, x: 16} → animate {1, 0} → exit {0, -16} at duration
- * 0.26 / ease [0.22, 1, 0.36, 1] (shared tokens in `./ui`, also unit-tested
- * here). Picker rows tween in (duration 0.22, stagger capped at 0.16s) —
- * never springs; springs live only on `Button` hover/tap. `useReducedMotion`
- * collapses everything to a duration-0.01 opacity crossfade with no stagger
- * and static (unanimated) labels. No portals anywhere in this card (a
- * portal must never sit inside `AnimatePresence`), and `Progress` scaleX is
- * untouched. The adopting-status line keeps a reserved min-h slot sized to
- * the tallest status state (two wrapped lines at 360px) so the async
- * announcement never shifts layout.
+ * Motion: the open branch renders as a keyed `m.div` that mounts and
+ * unmounts immediately (no exit-wait gate), sliding directionally by
+ * subtle x-offset (`+12px` forward / Use → Download, `-12px` Download →
+ * Use) at 190ms (`CONTINUE_EASE`). Picker rows enter over 180ms with a
+ * capped 100ms stagger. `useReducedMotion` sets `initial={false}` so
+ * content renders visible and unblocked with zero offset/stagger and
+ * static labels. No portals anywhere in this card.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, m, useReducedMotion } from 'framer-motion';
+import { m } from 'framer-motion';
 import {
   Button,
   Card,
   CONTINUE_EASE,
   CONTINUE_REDUCED_DURATION,
-  CONTINUE_ROW_DURATION,
-  CONTINUE_STEP_DURATION,
-  CONTINUE_STEP_X,
   ErrorBlock,
   FOCUS_RING,
   ResultMeta,
-  continueStaggerDelay,
   formatBytes,
 } from './ui';
 import { DownloadCard, MultiDownloadCard, type DownloadPart } from './DownloadCard';
@@ -78,6 +69,7 @@ import {
 } from '../services/folio';
 import type { StudioOutput } from '../services/folio';
 import { useTheme } from '../theme';
+import { useNavigationReducedMotion } from '../useNavigationReducedMotion';
 
 export interface ContinueCardProps {
   /** Completed engine outputs (page counts + sizes displayed, never computed). */
@@ -144,21 +136,34 @@ const KIND_OWN_SUFFIX: Record<SmartNameKind, string | null> = {
 };
 
 const EASE: [number, number, number, number] = CONTINUE_EASE;
+export const CONTINUE_CARD_STEP_DURATION = 0.19;
+export const CONTINUE_CARD_STEP_X = 12;
+export const CONTINUE_CARD_ROW_DURATION = 0.18;
+const ROW_STAGGER_STEP = 0.025;
+const ROW_STAGGER_CAP = 0.1;
 
-/** Step-transition builder (pure, unit-tested): G tokens exact, reduced-motion collapses to a 0.01 crossfade. */
+/** Step-transition builder (pure, unit-tested): 190ms crisp ease, reduced-motion collapses to 0.01s. */
 export function continueStepTransition(reducedMotion: boolean): {
   duration: number;
   ease: [number, number, number, number];
 } {
   return {
-    duration: reducedMotion ? CONTINUE_REDUCED_DURATION : CONTINUE_STEP_DURATION,
+    duration: reducedMotion ? CONTINUE_REDUCED_DURATION : CONTINUE_CARD_STEP_DURATION,
     ease: CONTINUE_EASE,
   };
 }
 
+/** Directional step initial state (pure, unit-tested): false under reduced motion so content stays visible. */
+export function continueStepInitial(
+  direction: 1 | -1,
+  reducedMotion: boolean,
+): false | { opacity: number; x: number } {
+  return reducedMotion ? false : { opacity: 0, x: direction * CONTINUE_CARD_STEP_X };
+}
+
 /** Picker-row delay builder (pure, unit-tested): capped stagger, zero under reduced motion. */
 export function continueRowDelay(index: number, reducedMotion: boolean): number {
-  return reducedMotion ? 0 : continueStaggerDelay(index);
+  return reducedMotion ? 0 : Math.min(index * ROW_STAGGER_STEP, ROW_STAGGER_CAP);
 }
 
 /* ---------- summary + naming (display only, never computed) ---------- */
@@ -217,6 +222,7 @@ export function ContinueCard({
 }: ContinueCardProps) {
   const { theme } = useTheme();
   const [branch, setBranch] = useState<'choose' | 'use' | 'download'>('choose');
+  const [stepDir, setStepDir] = useState<1 | -1>(1);
   // Multi-output subset: null = all parts; otherwise the picked indices.
   const [picked, setPicked] = useState<number[] | null>(null);
   const [adopting, setAdopting] = useState<ContinueTarget | null>(null);
@@ -229,7 +235,7 @@ export function ContinueCard({
       return false;
     }
   });
-  const reduceMotion = useReducedMotion() ?? false;
+  const reduceMotion = useNavigationReducedMotion();
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const useTriggerRef = useRef<HTMLButtonElement>(null);
@@ -357,7 +363,14 @@ export function ContinueCard({
     chosen.length > 1 ? ` with ${chosen.length} files` : isMulti ? ` with ${subsetLabel}` : '';
 
   const toggleBranch = (next: 'use' | 'download') => {
-    setBranch((prev) => (prev === next ? 'choose' : next));
+    if (branch === next) {
+      setBranch('choose');
+      return;
+    }
+    // Download -> Use moves left across the toggle pair (-1);
+    // choose -> branch and Use -> Download move right (+1).
+    setStepDir(branch === 'download' && next === 'use' ? -1 : 1);
+    setBranch(next);
   };
 
   const handlePick = async (target: ContinueTarget) => {
@@ -388,22 +401,20 @@ export function ContinueCard({
     if (subset.length === 1) return `Continue Part ${(subset[0] ?? 0) + 1} in ${targetName}`;
     return `Continue ${subset.length} files in ${targetName}`;
   };
-  // G step motion (exact): keyed motion.div, x-slide + fade, 0.26s. Reduced
-  // motion collapses to an opacity-only 0.01 crossfade (no slide, labels
-  // stay static — busy/status text is never animated).
+  // Directional step entrance (190ms, immediate mount with no exit-wait).
+  // Reduced motion keeps content visible immediately (initial={false}).
   const stepTransition = continueStepTransition(reduceMotion);
-  const stepInitial = reduceMotion ? { opacity: 0 } : { opacity: 0, x: CONTINUE_STEP_X };
-  const stepExit = reduceMotion ? { opacity: 0 } : { opacity: 0, x: -CONTINUE_STEP_X };
+  const stepInitial = continueStepInitial(stepDir, reduceMotion);
   const rowTransition = (
     index: number,
   ): { duration: number; ease: typeof EASE; delay: number } => ({
-    duration: reduceMotion ? CONTINUE_REDUCED_DURATION : CONTINUE_ROW_DURATION,
+    duration: reduceMotion ? CONTINUE_REDUCED_DURATION : CONTINUE_CARD_ROW_DURATION,
     ease: EASE,
     delay: continueRowDelay(index, reduceMotion),
   });
-  const rowInitial = reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 };
+  const rowInitial = reduceMotion ? false : { opacity: 0, y: 4 };
 
-  const toggleBase = `inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-medium transition-[transform,background-color,border-color,color] duration-150 min-h-[44px] active:scale-[0.98] ${FOCUS_RING}`;
+  const toggleBase = `inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-medium transition-[transform,background-color,border-color,color] duration-100 min-h-[44px] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 ${FOCUS_RING}`;
   const toggleActive = isPaper
     ? 'border border-brass-400/50 bg-brass-400/15 text-ink-900'
     : isInk
@@ -518,144 +529,144 @@ export function ContinueCard({
         </button>
       </div>
 
-      <AnimatePresence mode="wait">
-        {branch === 'use' && (
-          <m.div
-            key="continue-use"
-            role="group"
-            aria-label="Use in another tool"
-            initial={stepInitial}
-            animate={{ opacity: 1, x: 0 }}
-            exit={stepExit}
-            transition={stepTransition}
-          >
-            {isMulti && (
-              <div className="mt-4">
-                <h3 className={`text-sm font-semibold ${subHeadingClass}`}>
-                  Which files continue?
-                </h3>
-                <button
-                  type="button"
-                  aria-pressed={subset.length === outputs.length}
-                  disabled={adopting !== null}
-                  onClick={() => setPicked(null)}
-                  className={`mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-40 ${allMergeBtnClass} ${FOCUS_RING}`}
-                >
-                  Continue with all {outputs.length} as merge inputs
-                </button>
-                <ul className="mt-2 space-y-2">
-                  {outputs.map((out, i) => {
-                    const selected = subset.length === 1 && subset[0] === i;
-                    return (
-                      <m.li
-                        key={`part-${i}`}
-                        initial={rowInitial}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={rowTransition(i)}
-                        className={`flex min-w-0 flex-col items-stretch gap-2 rounded-xl border px-3 py-2.5 transition-colors sm:flex-row sm:flex-wrap sm:items-center ${partRowClass}`}
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span
-                            className={`block truncate text-sm font-medium ${headingTextClass}`}
-                          >
-                            {partLabel(out, i)}
-                          </span>
-                          <span className={`block text-xs tabular-nums ${mutedTextClass}`}>
-                            {out.pageCount !== null && out.pageCount !== undefined
-                              ? `${out.pageCount} pages · `
-                              : ''}
-                            {formatBytes(out.byteLength)}
-                          </span>
-                        </span>
-                        <button
-                          type="button"
-                          aria-pressed={selected}
-                          aria-label={`Continue with this part (${partLabel(out, i)})`}
-                          disabled={adopting !== null}
-                          onClick={() => setPicked([i])}
-                          className={`inline-flex min-h-[44px] w-full shrink-0 items-center justify-center rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors disabled:opacity-40 sm:w-auto ${FOCUS_RING} ${
-                            selected ? partSelectedBtnClass : partIdleBtnClass
-                          }`}
-                        >
-                          Continue with this part
-                        </button>
-                      </m.li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-
-            <h3 className={`mt-4 text-sm font-semibold ${subHeadingClass}`}>
-              Pick a tool{isMulti ? ` for ${subsetLabel}` : ''}
-            </h3>
-            {mergeOnly && (
-              <p className={`mt-1 text-xs leading-relaxed ${mutedTextClass}`}>
-                Multiple files can continue into Merge only — pick a single part above for the other
-                tools.
-              </p>
-            )}
-            <ul className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {CONTINUE_TARGETS.map((target, i) => {
-                const disabled = (mergeOnly && target.id !== 'merge') || adopting !== null;
-                const busy = adopting === target.id;
-                return (
-                  <m.li
-                    key={target.id}
-                    initial={rowInitial}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={rowTransition(i)}
-                  >
-                    <button
-                      type="button"
-                      disabled={disabled}
-                      aria-label={targetAriaLabel(target.name)}
-                      onClick={() => void handlePick(target.id)}
-                      className={`flex min-h-[44px] w-full flex-col items-start gap-0.5 rounded-xl border px-4 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${targetBtnClass} ${FOCUS_RING}`}
+      {branch === 'use' && (
+        <m.div
+          key="continue-use"
+          role="group"
+          aria-label="Use in another tool"
+          initial={stepInitial}
+          animate={reduceMotion ? { opacity: 1 } : { opacity: 1, x: 0 }}
+          transition={stepTransition}
+          transformTemplate={reduceMotion ? () => '' : undefined}
+          style={reduceMotion ? { opacity: 1, transform: 'none' } : undefined}
+        >
+          {isMulti && (
+            <div className="mt-4">
+              <h3 className={`text-sm font-semibold ${subHeadingClass}`}>Which files continue?</h3>
+              <button
+                type="button"
+                aria-pressed={subset.length === outputs.length}
+                disabled={adopting !== null}
+                onClick={() => setPicked(null)}
+                className={`mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-[transform,background-color,border-color,color] duration-100 active:scale-[0.985] disabled:opacity-40 disabled:active:scale-100 motion-reduce:transition-none motion-reduce:active:scale-100 ${allMergeBtnClass} ${FOCUS_RING}`}
+              >
+                Continue with all {outputs.length} as merge inputs
+              </button>
+              <ul className="mt-2 space-y-2">
+                {outputs.map((out, i) => {
+                  const selected = subset.length === 1 && subset[0] === i;
+                  return (
+                    <m.li
+                      key={`part-${i}`}
+                      initial={rowInitial}
+                      animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+                      transition={rowTransition(i)}
+                      transformTemplate={reduceMotion ? () => '' : undefined}
+                      style={reduceMotion ? { opacity: 1, transform: 'none' } : undefined}
+                      className={`flex min-w-0 flex-col items-stretch gap-2 rounded-xl border px-3 py-2.5 transition-colors sm:flex-row sm:flex-wrap sm:items-center ${partRowClass}`}
                     >
-                      <span className={`text-sm font-semibold ${headingTextClass}`}>
-                        {target.name}
-                        {busy ? '…' : ''}
+                      <span className="min-w-0 flex-1">
+                        <span className={`block truncate text-sm font-medium ${headingTextClass}`}>
+                          {partLabel(out, i)}
+                        </span>
+                        <span className={`block text-xs tabular-nums ${mutedTextClass}`}>
+                          {out.pageCount !== null && out.pageCount !== undefined
+                            ? `${out.pageCount} pages · `
+                            : ''}
+                          {formatBytes(out.byteLength)}
+                        </span>
                       </span>
-                      <span className={`text-xs ${mutedTextClass}`}>
-                        {busy ? `Preparing${subsetDetail}…` : target.tagline}
-                      </span>
-                    </button>
-                  </m.li>
-                );
-              })}
-            </ul>
+                      <button
+                        type="button"
+                        aria-pressed={selected}
+                        aria-label={`Continue with this part (${partLabel(out, i)})`}
+                        disabled={adopting !== null}
+                        onClick={() => setPicked([i])}
+                        className={`inline-flex min-h-[44px] w-full shrink-0 items-center justify-center rounded-lg px-3 py-2 text-[13px] font-semibold transition-[transform,background-color,border-color,color] duration-100 active:scale-[0.985] disabled:opacity-40 disabled:active:scale-100 motion-reduce:transition-none motion-reduce:active:scale-100 sm:w-auto ${FOCUS_RING} ${
+                          selected ? partSelectedBtnClass : partIdleBtnClass
+                        }`}
+                      >
+                        Continue with this part
+                      </button>
+                    </m.li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
-            {/* Reserved status slot: sized to the tallest status state (the
-                longest "Preparing <Tool> with <detail>…" wraps to two
-                text-xs lines at 360px), so the async adopting announcement
-                never shifts layout. Single live region (polite); adopt
-                failures use ErrorBlock's alert role. */}
-            <p aria-live="polite" className={`mt-2 min-h-[32px] text-xs ${mutedTextClass}`}>
-              {status}
+          <h3 className={`mt-4 text-sm font-semibold ${subHeadingClass}`}>
+            Pick a tool{isMulti ? ` for ${subsetLabel}` : ''}
+          </h3>
+          {mergeOnly && (
+            <p className={`mt-1 text-xs leading-relaxed ${mutedTextClass}`}>
+              Multiple files can continue into Merge only — pick a single part above for the other
+              tools.
             </p>
-            {adoptError !== null && <ErrorBlock error={adoptError} />}
-          </m.div>
-        )}
+          )}
+          <ul className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {CONTINUE_TARGETS.map((target, i) => {
+              const disabled = (mergeOnly && target.id !== 'merge') || adopting !== null;
+              const busy = adopting === target.id;
+              return (
+                <m.li
+                  key={target.id}
+                  initial={rowInitial}
+                  animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+                  transition={rowTransition(i)}
+                  transformTemplate={reduceMotion ? () => '' : undefined}
+                  style={reduceMotion ? { opacity: 1, transform: 'none' } : undefined}
+                >
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    aria-label={targetAriaLabel(target.name)}
+                    onClick={() => void handlePick(target.id)}
+                    className={`flex min-h-[44px] w-full flex-col items-start gap-0.5 rounded-xl border px-4 py-2.5 text-left transition-[transform,background-color,border-color,color] duration-100 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 motion-reduce:transition-none motion-reduce:active:scale-100 ${targetBtnClass} ${FOCUS_RING}`}
+                  >
+                    <span className={`text-sm font-semibold ${headingTextClass}`}>
+                      {target.name}
+                      {busy ? '…' : ''}
+                    </span>
+                    <span className={`text-xs ${mutedTextClass}`}>
+                      {busy ? `Preparing${subsetDetail}…` : target.tagline}
+                    </span>
+                  </button>
+                </m.li>
+              );
+            })}
+          </ul>
 
-        {branch === 'download' && (
-          <m.div
-            key="continue-download"
-            role="group"
-            aria-label="Download"
-            initial={stepInitial}
-            animate={{ opacity: 1, x: 0 }}
-            exit={stepExit}
-            transition={stepTransition}
-          >
-            {isMulti ? (
-              <MultiDownloadCard parts={parts} shareable={shareable} />
-            ) : (
-              <DownloadCard blob={blobs[0]} suggestedName={singleName} shareable={shareable} />
-            )}
-          </m.div>
-        )}
-      </AnimatePresence>
+          {/* Reserved status slot: sized to the tallest status state (the
+              longest "Preparing <Tool> with <detail>…" wraps to two
+              text-xs lines at 360px), so the async adopting announcement
+              never shifts layout. Single live region (polite); adopt
+              failures use ErrorBlock's alert role. */}
+          <p aria-live="polite" className={`mt-2 min-h-[32px] text-xs ${mutedTextClass}`}>
+            {status}
+          </p>
+          {adoptError !== null && <ErrorBlock error={adoptError} />}
+        </m.div>
+      )}
+
+      {branch === 'download' && (
+        <m.div
+          key="continue-download"
+          role="group"
+          aria-label="Download"
+          initial={stepInitial}
+          animate={reduceMotion ? { opacity: 1 } : { opacity: 1, x: 0 }}
+          transition={stepTransition}
+          transformTemplate={reduceMotion ? () => '' : undefined}
+          style={reduceMotion ? { opacity: 1, transform: 'none' } : undefined}
+        >
+          {isMulti ? (
+            <MultiDownloadCard parts={parts} shareable={shareable} />
+          ) : (
+            <DownloadCard blob={blobs[0]} suggestedName={singleName} shareable={shareable} />
+          )}
+        </m.div>
+      )}
 
       <div
         className={`mt-4 flex flex-col gap-2 border-t pt-4 sm:flex-row sm:flex-wrap ${dividerClass}`}

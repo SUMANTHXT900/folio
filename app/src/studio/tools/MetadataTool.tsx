@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, useRef } from 'react';
-import { m } from 'framer-motion';
+import { m, useReducedMotion } from 'framer-motion';
 import {
   ToolHeading,
   DropZone,
   FileChip,
   Button,
   Progress,
+  StageLine,
   ErrorBlock,
   FIELD_INPUT,
   IntakeAlert,
@@ -134,8 +135,9 @@ function FieldCell({
             onChange={(e) => onClear(e.target.checked)}
           />
           <span
-            className={`flex min-h-[44px] items-center gap-1.5 rounded-full border px-2.5 text-[10px] font-semibold uppercase tracking-[0.08em] transition-colors sm:min-h-[32px] sm:py-1 ${clearPillClass}`}
+            className={`flex min-h-[44px] items-center gap-1.5 rounded-full border px-2.5 text-[10px] font-semibold uppercase tracking-[0.08em] transition-[color,background-color,border-color,scale] duration-150 motion-safe:active:scale-[0.97] motion-reduce:transition-none sm:min-h-[32px] sm:py-1 ${clearPillClass}`}
           >
+            {cleared && <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />}
             Clear
           </span>
         </label>
@@ -160,6 +162,7 @@ function FieldCell({
  */
 export default function MetadataTool() {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
 
@@ -490,9 +493,11 @@ export default function MetadataTool() {
 
             <m.section
               aria-labelledby="studio-meta-current-heading"
-              initial={{ opacity: 0, y: 12 }}
+              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 320, damping: 34 }}
+              transition={
+                reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 360, damping: 36 }
+              }
               className={`${panelClass} mt-4 p-4 sm:p-5`}
             >
               <div className="mb-3 flex items-center justify-between gap-3">
@@ -509,8 +514,12 @@ export default function MetadataTool() {
                 <p className={`flex items-center gap-2 text-sm ${statusMutedClass}`} role="status">
                   <m.span
                     aria-hidden
-                    animate={{ opacity: [0.35, 1, 0.35] }}
-                    transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
+                    animate={reduceMotion ? undefined : { opacity: [0.35, 1, 0.35] }}
+                    transition={
+                      reduceMotion
+                        ? undefined
+                        : { duration: 1.2, repeat: Infinity, ease: 'easeInOut' }
+                    }
                     className={`h-1.5 w-1.5 rounded-full ${readingDotClass}`}
                   />
                   Reading…
@@ -536,9 +545,13 @@ export default function MetadataTool() {
 
             <m.section
               aria-labelledby="studio-meta-edit-heading"
-              initial={{ opacity: 0, y: 12 }}
+              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.06 }}
+              transition={
+                reduceMotion
+                  ? { duration: 0.01 }
+                  : { type: 'spring', stiffness: 360, damping: 36, delay: 0.05 }
+              }
               className={`${panelClass} mt-4 p-4 sm:p-5`}
             >
               <h2 id="studio-meta-edit-heading" className={`${sectionLabelClass} mb-1`}>
@@ -605,6 +618,7 @@ export default function MetadataTool() {
               <Progress value={fraction * 100} label={stage ?? 'Working…'} />
             </div>
           )}
+          {working && fraction === null && stage !== null && <StageLine stage={stage} />}
 
           {error !== null && <ErrorBlock error={error} />}
           {done && (

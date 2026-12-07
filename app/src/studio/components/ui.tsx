@@ -37,7 +37,15 @@ export function IntakeAlert({
  * Portaled preview dialog shared by PageGrid, SplitTool, and RearrangeTool.
  * Portals to `document.body` so ancestor transforms/filters never capture
  * `position: fixed`, focuses the Close button on open, traps Tab/Shift+Tab
- * inside the dialog, closes on Escape or backdrop click, and restores focus.
+ * inside the dialog, closes on Escape or backdrop click, restores focus, and
+ * locks body scroll while open (saved + restored, never forced to "").
+ * Click-through protection is native: the panel stops propagation so only a
+ * true backdrop click closes. Reveal is scrim fade (~180ms) + panel
+ * rise/fade (~200ms, opacity/y/scale only); close itself stays instant —
+ * no animation ever delays the action (callers unmount the portal directly,
+ * so no exit transition runs). Transform motion is disabled automatically
+ * for reduced-motion users by the app `MotionConfig` (`reducedMotion="user"`),
+ * leaving the opacity crossfade intact.
  */
 export function PreviewDialog({
   title,
@@ -58,6 +66,10 @@ export function PreviewDialog({
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
+    // Scroll lock: the scrim covers the viewport, so freeze the page behind
+    // it (plain overflow switch, not motion) and restore exactly on close.
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     closeRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       const dialog = dialogRef.current;
@@ -92,6 +104,7 @@ export function PreviewDialog({
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previousOverflow;
       if (previous && document.contains(previous)) previous.focus();
     };
   }, []);
@@ -123,9 +136,9 @@ export function PreviewDialog({
     >
       <m.div
         ref={dialogRef}
-        initial={{ opacity: 0, scale: 0.98 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.18, ease: 'easeOut' }}
+        initial={{ opacity: 0, scale: 0.98, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
         className={`flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border p-3 outline-none sm:p-4 ${panelClass}`}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
@@ -139,7 +152,7 @@ export function PreviewDialog({
             ref={closeRef}
             type="button"
             onClick={onClose}
-            className={`inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full border px-4 py-1 text-sm transition-colors ${closeClass} ${FOCUS_RING}`}
+            className={`inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full border px-4 py-1 text-sm transition-[scale,background-color] duration-100 motion-safe:active:scale-[0.97] motion-reduce:transition-none ${closeClass} ${FOCUS_RING}`}
           >
             Close
           </button>
@@ -203,8 +216,10 @@ export function Button({
       onClick={onClick}
       disabled={disabled}
       whileHover={disabled ? undefined : { y: -1 }}
-      whileTap={disabled ? undefined : { scale: 0.98, y: 0 }}
-      transition={{ type: 'spring', stiffness: 400, damping: 20 }}
+      whileTap={disabled ? undefined : { scale: 0.97, y: 0 }}
+      // Fast tween press (~100ms): the tap lands on pointer-down with no
+      // spring overshoot, so the action itself is never delayed by motion.
+      transition={{ type: 'tween', duration: 0.1, ease: 'easeOut' }}
       className={`${base} ${stylesByTheme[variant]} ${className}`}
     >
       {children}
@@ -287,7 +302,7 @@ export function DropZone({
     <m.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1], delay: 0.05 }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       onDragOver={(e) => {
         e.preventDefault();
         setOver(true);
@@ -301,10 +316,12 @@ export function DropZone({
       }}
       className={`group relative w-full overflow-hidden rounded-2xl border-2 border-dashed p-8 sm:p-14 flex flex-col items-center justify-center gap-4 text-center transition-colors ${containerClass}`}
     >
-      {/* sheen sweep on hover — transform/opacity only */}
+      {/* sheen sweep on hover — transform/opacity only, shortened so the
+          decoration never outlasts the gesture; hidden entirely under
+          reduced motion (MotionConfig covers framer motion, not this CSS). */}
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-0 -translate-x-[140%] -skew-x-12 bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 transition-all duration-700 ease-out group-hover:translate-x-[140%] group-hover:opacity-100"
+        className="pointer-events-none absolute inset-0 -translate-x-[140%] -skew-x-12 bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 transition-all duration-500 ease-out group-hover:translate-x-[140%] group-hover:opacity-100 motion-reduce:hidden"
       />
       {/* subtle grid */}
       <span
@@ -320,7 +337,7 @@ export function DropZone({
 
       <m.div
         animate={over ? { y: -3, scale: 1.06 } : { y: 0, scale: 1 }}
-        transition={{ type: 'spring', stiffness: 400, damping: 17 }}
+        transition={{ duration: 0.15, ease: 'easeOut' }}
         className={`relative w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm ring-1 transition-colors ${iconBoxClass}`}
       >
         <svg
@@ -450,7 +467,7 @@ export function FileChip({
       initial={{ opacity: 0, y: 6, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -6, scale: 0.98 }}
-      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       className={`flex items-center gap-3 rounded-xl border px-4 py-3 shadow-sm ${cardClass}`}
     >
       <span className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${iconClass}`}>
@@ -476,6 +493,7 @@ export function FileChip({
         onClick={onRemove}
         whileHover={{ scale: 1.08 }}
         whileTap={{ scale: 0.92 }}
+        transition={{ type: 'tween', duration: 0.1, ease: 'easeOut' }}
         className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center transition-colors ${FOCUS_RING} ${removeClass}`}
         aria-label={`Remove ${name}`}
       >
@@ -566,7 +584,7 @@ export function ToolHeading({
     <m.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       className="mb-8"
     >
       {/* single back-link (header no longer duplicates it) */}
@@ -596,7 +614,7 @@ export function ToolHeading({
         <m.div
           initial={{ scale: 0.9, rotate: -4 }}
           animate={{ scale: 1, rotate: 0 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 18, delay: 0.08 }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ring-1 ${iconBoxClass}`}
         >
           {icon}
@@ -640,7 +658,7 @@ export function Card({
     <m.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       className={`rounded-2xl border p-4 sm:p-6 ${surfaceClass} ${className}`}
     >
       {children}
@@ -676,7 +694,7 @@ export function Progress({ value, label }: { value: number; label?: string }) {
           className={`h-full w-full rounded-full origin-left ${fillClass}`}
           initial={{ scaleX: 0 }}
           animate={{ scaleX: pct / 100 }}
-          transition={{ duration: 0.25, ease: 'easeOut' }}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
           style={{ transformOrigin: 'left' }}
         />
       </div>
@@ -904,7 +922,10 @@ export function DoneBanner({
       role="status"
       initial={{ opacity: 0, y: 6, scale: 0.99 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ type: 'spring', stiffness: 380, damping: 24 }}
+      // Quick tween (not a spring): the completion lands crisply right after
+      // the click that caused it — the download action itself is never gated
+      // on motion, and no verified-save is claimed (see copy below).
+      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       className={`mt-5 rounded-xl border px-4 py-3.5 ${boxClass}`}
     >
       <div className="flex items-start gap-3">

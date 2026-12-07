@@ -17,6 +17,13 @@ export interface DevNote {
 
 export const DEV_NOTES: DevNote[] = [
   {
+    build: 'v1.13.2 app-wide motion (D68)',
+    date: '2026-12-07',
+    notes: [
+      'Theme changes have a new reveal, with smoother navigation and clearer feedback in PDF tools and the scanner.',
+    ],
+  },
+  {
     build: 'v1.13.1 theme motion (D67)',
     date: '2026-12-07',
     notes: [

@@ -401,25 +401,65 @@ body::before {
   outline-offset: 2px;
 }
 
-/* Theme backdrop dissolve — decorative destination wash only, never input.
-   The store commits the new base/text/chrome synchronously for contrast; the
-   `HomeBackdrop` destination layer fades in ~180ms opacity-only beneath live
-   UI (`pointer-events-none`, `z-0`, no transform/clip/blur/positioning). No
-   document snapshot, no overlay, no input interception. */
-.folio-backdrop-enter {
-  animation: folio-backdrop-fade-in 180ms ease;
+/* Signature theme motion — one traveling accent beneath live UI + a
+   coordinated selection highlight in the pickers. The settled wash commits
+   instantly with the store (readability never waits); only the decorative
+   `data-theme-sweep` accent travels (~300ms transform/opacity, no snapshot,
+   no overlay, no input interception, no filter in motion). Scoped to these
+   classes — no global transitions. */
+.folio-theme-sweep {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
 }
-@keyframes folio-backdrop-fade-in {
+.folio-theme-sweep-enter {
+  animation: folio-theme-sweep-in 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes folio-theme-sweep-in {
   from {
     opacity: 0;
+    transform: translate3d(-14%, 0, 0);
+  }
+  30% {
+    opacity: 1;
   }
   to {
-    opacity: 1;
+    opacity: 0;
+    transform: translate3d(14%, 0, 0);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .folio-backdrop-enter {
+  .folio-theme-sweep-enter {
     animation: none;
+  }
+}
+
+/* Coordinated pick highlight — the traveling selection cue shared by the
+   header popover and the About Appearance card. Framer `layoutId` moves it
+   (transform-only, ~300ms, same ease as the sweep); this CSS only scopes the
+   layer and kills motion under reduced motion. Full-card glow on Home/About;
+   a light constrained edge bar on tool routes (no large wash over PDFs). */
+.folio-pick-highlight,
+.folio-pick-highlight-edge {
+  pointer-events: none;
+}
+.folio-pick-highlight {
+  position: absolute;
+  inset: 0;
+}
+.folio-pick-highlight-edge {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 8px;
+  width: 4px;
+  border-radius: 9999px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .folio-pick-highlight,
+  .folio-pick-highlight-edge {
+    transition: none !important;
   }
 }
 

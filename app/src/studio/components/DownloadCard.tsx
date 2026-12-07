@@ -27,8 +27,13 @@ import { DoneBanner, FIELD_INPUT, FOCUS_RING } from './ui';
 
 const CUSTOM_PLACEHOLDER = 'my-document';
 
-/** Press feedback for anchors (transform-only, never a layout change). */
-const PRESS = 'transition-[transform,background-color] duration-150 active:scale-[0.97]';
+/** Press feedback for anchors (transform-only, never a layout change).
+ * 100ms tween on release: the `:active` scale lands on pointer-down, so the
+ * download action itself is never gated on motion. Gated on `motion-safe`
+ * with a `scale`-covering transition (Tailwind 4 individual property), so
+ * OS reduced motion stays static. */
+const PRESS =
+  'transition-[scale,background-color] duration-100 motion-safe:active:scale-[0.97] motion-reduce:transition-none';
 
 function DownloadIcon() {
   return (
@@ -123,7 +128,7 @@ function ModeToggle({
         aria-pressed={active}
         onClick={() => onChange(value)}
         whileTap={{ scale: 0.95 }}
-        transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+        transition={{ type: 'tween', duration: 0.1, ease: 'easeOut' }}
         className={`rounded-lg px-3 min-h-[44px] text-xs font-semibold transition-colors ${FOCUS_RING} ${
           active ? activeClass : idleClass
         }`}
@@ -255,7 +260,7 @@ export function DownloadCard({
           <m.button
             type="button"
             whileTap={{ scale: 0.97 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+            transition={{ type: 'tween', duration: 0.1, ease: 'easeOut' }}
             onClick={async () => {
               const r = await studioShare(blob, finalName);
               if (r === 'shared') setCard((prev) => ({ ...prev, shared: true }));
@@ -338,7 +343,7 @@ function PartRow({
             download={finalName}
             aria-label={`Download part ${index + 1}`}
             data-download-part={index}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-[transform,background-color] duration-150 active:scale-[0.97] min-h-[44px] ${FOCUS_RING} ${saveClass}`}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-[scale,background-color] duration-100 motion-safe:active:scale-[0.97] motion-reduce:transition-none min-h-[44px] ${FOCUS_RING} ${saveClass}`}
           >
             <DownloadIcon />
             Save
@@ -414,6 +419,8 @@ export function MultiDownloadCard({
         anchor.click();
         clicked += 1;
       }
+      // Functional multi-download throttle (browsers gate rapid successive
+      // downloads): not motion, and each anchor still fires immediately.
       await new Promise((r) => setTimeout(r, 400));
     }
     setStartedCount(clicked);
@@ -445,7 +452,7 @@ export function MultiDownloadCard({
           onClick={() => void downloadAll()}
           aria-label="Download all parts"
           whileTap={{ scale: 0.97 }}
-          transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+          transition={{ type: 'tween', duration: 0.1, ease: 'easeOut' }}
           className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors min-h-[44px] ${allBtnClass} ${FOCUS_RING}`}
         >
           <DownloadIcon />

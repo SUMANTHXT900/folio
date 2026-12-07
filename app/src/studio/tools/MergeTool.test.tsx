@@ -10,9 +10,46 @@
  * the continued-from note, completion wiring with existing naming,
  * back-to-edit, and P5-1 remove/clear/unmount lifecycle.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const reorderCapture = vi.hoisted(() => ({
+  onReorder: null as null | ((values: string[]) => void),
+  items: new Map<
+    string,
+    {
+      onDragStart?: () => void;
+      onDragEnd?: () => void;
+      opacity?: number;
+    }
+  >(),
+}));
+
+vi.mock('framer-motion', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('framer-motion')>();
+  const Group = ({ onReorder, ...rest }: React.ComponentProps<typeof actual.Reorder.Group>) => {
+    reorderCapture.onReorder = onReorder as (values: string[]) => void;
+    return <actual.Reorder.Group onReorder={onReorder} {...rest} />;
+  };
+  const Item = (props: React.ComponentProps<typeof actual.Reorder.Item>) => {
+    const animate = props.animate as { opacity?: number } | undefined;
+    reorderCapture.items.set(String(props.value), {
+      onDragStart: props.onDragStart as (() => void) | undefined,
+      onDragEnd: props.onDragEnd as (() => void) | undefined,
+      opacity: animate?.opacity,
+    });
+    return <actual.Reorder.Item {...props} />;
+  };
+  return {
+    ...actual,
+    Reorder: {
+      ...actual.Reorder,
+      Group,
+      Item,
+    },
+  };
+});
 
 vi.mock('../components/ContinueCard', () => {
   const MockCard = (props: {
@@ -87,6 +124,8 @@ function transfer(
 }
 
 beforeEach(() => {
+  reorderCapture.onReorder = null;
+  reorderCapture.items.clear();
   consumeMock.mockReturnValue(null);
   bytesMock.mockReturnValue(undefined);
   openMock.mockResolvedValue([]);
@@ -318,5 +357,100 @@ describe('MergeTool completion handoff', () => {
     unmount();
     await new Promise((r) => setTimeout(r, 20));
     expect(closeMock).toHaveBeenCalledWith(claimed.id);
+  });
+});
+
+describe('MergeTool sheen removal & stage feedback', () => {
+  it('omits 700ms decorative sheen sweeps on the drop surface', async () => {
+    const { container } = render(createElement(MergeTool));
+    expect(await screen.findByText('Drop your PDFs here')).toBeTruthy();
+    expect(container.querySelector('.duration-700')).toBeNull();
+  });
+});
+
+describe('MergeTool drag state across reorder and cancel/removal', () => {
+  it('keeps sibling dim state active through Reorder.Group onReorder until onDragEnd', async () => {
+    const claimed = doc();
+    const second: StudioDoc = {
+      id: 'studio-10',
+      name: 'b.pdf',
+      sizeBytes: 50,
+      pageCount: 5,
+    };
+    consumeMock.mockReturnValue(transfer([claimed]));
+    bytesMock.mockImplementation((id) =>
+      id === claimed.id ? new Uint8Array([1, 2, 3]) : undefined,
+    );
+    openMock.mockResolvedValue([second]);
+
+    const { container, unmount } = render(createElement(MergeTool));
+    await screen.findByText(/Continued from Rearrange/);
+    const input = container.querySelector('input[type="file"]');
+    fireEvent.change(input as HTMLElement, {
+      target: { files: [new File(['%PDF-x'], 'b.pdf', { type: 'application/pdf' })] },
+    });
+    expect(await screen.findByText('2 files selected — ready to merge')).toBeTruthy();
+
+    expect(reorderCapture.items.get('studio-9')?.opacity).toBe(1);
+    expect(reorderCapture.items.get('studio-10')?.opacity).toBe(1);
+
+    // Start dragging studio-9: sibling studio-10 dims.
+    act(() => {
+      reorderCapture.items.get('studio-9')?.onDragStart?.();
+    });
+    expect(reorderCapture.items.get('studio-9')?.opacity).toBe(1);
+    expect(reorderCapture.items.get('studio-10')?.opacity).toBe(0.58);
+
+    // Crossing sibling triggers onReorder mid-drag: order updates, dim state must hold.
+    act(() => {
+      reorderCapture.onReorder?.(['studio-10', 'studio-9']);
+    });
+    expect(reorderCapture.items.get('studio-9')?.opacity).toBe(1);
+    expect(reorderCapture.items.get('studio-10')?.opacity).toBe(0.58);
+
+    // Gesture end restores full opacity on both rows.
+    act(() => {
+      reorderCapture.items.get('studio-9')?.onDragEnd?.();
+    });
+    expect(reorderCapture.items.get('studio-9')?.opacity).toBe(1);
+    expect(reorderCapture.items.get('studio-10')?.opacity).toBe(1);
+
+    unmount();
+    await waitFor(() => expect(closeMock).toHaveBeenCalledWith(claimed.id));
+  });
+
+  it('clears sibling dim state when the dragged row is removed mid-drag', async () => {
+    const claimed = doc();
+    const second: StudioDoc = {
+      id: 'studio-10',
+      name: 'b.pdf',
+      sizeBytes: 50,
+      pageCount: 5,
+    };
+    consumeMock.mockReturnValue(transfer([claimed]));
+    bytesMock.mockImplementation((id) =>
+      id === claimed.id ? new Uint8Array([1, 2, 3]) : undefined,
+    );
+    openMock.mockResolvedValue([second]);
+
+    const { container, unmount } = render(createElement(MergeTool));
+    await screen.findByText(/Continued from Rearrange/);
+    const input = container.querySelector('input[type="file"]');
+    fireEvent.change(input as HTMLElement, {
+      target: { files: [new File(['%PDF-x'], 'b.pdf', { type: 'application/pdf' })] },
+    });
+    expect(await screen.findByText('2 files selected — ready to merge')).toBeTruthy();
+
+    act(() => {
+      reorderCapture.items.get('studio-9')?.onDragStart?.();
+    });
+    expect(reorderCapture.items.get('studio-10')?.opacity).toBe(0.58);
+
+    // Remove dragged row without onDragEnd: sibling restores immediately.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove report-rearranged.pdf' }));
+    expect(reorderCapture.items.get('studio-10')?.opacity).toBe(1);
+
+    unmount();
+    await waitFor(() => expect(closeMock).toHaveBeenCalledWith('studio-10'));
   });
 });

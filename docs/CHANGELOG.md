@@ -2,6 +2,11 @@
 
 Versions and dates below are verified against git history (`git log --format='%h %ad %s'`) and the About-page version tree. Where the About page and git disagree, both are noted honestly. The v1.2.x-v1.6.0 commits share one squash date (2026-08-23); that is how the history is recorded, not an error.
 
+## v1.13.2 — App-wide motion (dev, 2026-12-07)
+
+- Add a theme-color sweep on Home and About and a moving selection cue in both Appearance pickers.
+- Shorten navigation and shared controls, clarify page reorder and rotation feedback, and add motion to scanner controls and new capture thumbnails.
+
 ## v1.13.1 — Theme backdrop fade (`dev`, 2026-12-07)
 
 - Added a 180 ms backdrop fade for explicit theme changes on Home and About, with reduced-motion support (D67).

@@ -193,3 +193,26 @@ describe('theme selection', () => {
     expect(screen.queryByRole('dialog')).not.toBeNull();
   });
 });
+
+describe('selection highlight', () => {
+  it('anchors the active card with a constrained edge accent on tool routes', async () => {
+    const gear = renderGear();
+    await openFrom(gear);
+
+    const active = themeOption(DEFAULT_THEME);
+    const highlight = active.querySelector('[data-pick-highlight="header"]');
+    expect(highlight?.getAttribute('data-pick-variant')).toBe('edge');
+    expect(highlight?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('uses the full traveling glow on Home/About routes', async () => {
+    render(<ThemeSettingsButton allowMotion />);
+    const gear = screen.getByRole('button', { name: 'Appearance settings' });
+    fireEvent.click(gear);
+    await screen.findByRole('dialog');
+
+    const active = themeOption(DEFAULT_THEME);
+    const highlight = active.querySelector('[data-pick-highlight="header"]');
+    expect(highlight?.getAttribute('data-pick-variant')).toBe('full');
+  });
+});

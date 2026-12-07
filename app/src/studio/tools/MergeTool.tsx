@@ -1,5 +1,5 @@
-import { memo, useCallback, useRef, useState } from 'react';
-import { Reorder, m, useDragControls, type DragControls } from 'framer-motion';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { Reorder, m, useDragControls, useReducedMotion, type DragControls } from 'framer-motion';
 import {
   Button,
   ErrorBlock,
@@ -7,6 +7,7 @@ import {
   Progress,
   StageLine,
   ToolHeading,
+  continueStaggerDelay,
   formatBytes,
 } from '../components/ui';
 import ContinueCard from '../components/ContinueCard';
@@ -19,6 +20,9 @@ import { useTheme } from '../theme';
 
 /** Total input budget for one merge (engine + memory guard). */
 const MAX_TOTAL_BYTES = 100 * 1024 * 1024;
+const ENTER_LIMIT = 24;
+const ENTER_SPRING = { type: 'spring', stiffness: 360, damping: 36 } as const;
+const LAYOUT_SPRING = { type: 'spring', stiffness: 460, damping: 40 } as const;
 
 const MERGE_ICON = (
   <svg
@@ -99,44 +103,85 @@ function DocIcon() {
 const MergeDragRow = memo(function MergeDragRow({
   file,
   index,
+  dimmed,
   onRemove,
   onMoveKey,
+  onDragStart,
+  onDragEnd,
 }: {
   file: { id: string; name: string; sizeBytes: number; pageCount: number };
   index: number;
+  dimmed: boolean;
   onRemove: (id: string) => void;
   onMoveKey: (index: number, dir: -1 | 1) => void;
+  onDragStart: (id: string) => void;
+  onDragEnd: (id: string) => void;
 }) {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const controls = useDragControls();
+  const draggingRef = useRef(false);
+  const animateEnter = !reduceMotion && index < ENTER_LIMIT;
   const dragShadow =
     theme === 'og-paper'
-      ? '0 18px 36px -14px rgba(23,19,14,0.22)'
-      : '0 22px 44px -20px rgba(0,0,0,0.85)';
+      ? '0 16px 32px -12px rgba(23,19,14,0.2)'
+      : '0 20px 40px -16px rgba(0,0,0,0.85)';
+
+  useEffect(() => {
+    return () => {
+      if (draggingRef.current) {
+        draggingRef.current = false;
+        onDragEnd(file.id);
+      }
+    };
+  }, [file.id, onDragEnd]);
+
   return (
     <Reorder.Item
       value={file.id}
       dragListener={false}
       dragControls={controls}
-      className="list-none relative"
+      dragElastic={reduceMotion ? 0 : 0.05}
+      dragTransition={{ bounceStiffness: 520, bounceDamping: 42 }}
+      className="list-none relative rounded-2xl"
       style={{ touchAction: 'pan-y' }}
-      whileDrag={{
-        scale: 1.02,
-        boxShadow: dragShadow,
+      animate={{ opacity: dimmed ? 0.58 : 1 }}
+      transition={{
+        layout: reduceMotion ? { duration: 0.01 } : LAYOUT_SPRING,
+        opacity: { duration: reduceMotion ? 0.01 : 0.15 },
+      }}
+      whileDrag={
+        reduceMotion
+          ? undefined
+          : {
+              scale: 1.015,
+              boxShadow: dragShadow,
+            }
+      }
+      onDragStart={() => {
+        draggingRef.current = true;
+        onDragStart(file.id);
+      }}
+      onDragEnd={() => {
+        draggingRef.current = false;
+        onDragEnd(file.id);
+      }}
+      onPointerCancel={() => {
+        if (draggingRef.current) {
+          draggingRef.current = false;
+          onDragEnd(file.id);
+        }
       }}
     >
       {/* Entrance runs on an inner wrapper so it never fights the reorder
           layout transform framer-motion owns on the item itself. Critically
           damped: a list that fades in should not carry momentum. */}
       <m.div
-        initial={{ opacity: 0, y: 8 }}
+        initial={animateEnter ? { opacity: 0, y: 6 } : false}
         animate={{ opacity: 1, y: 0 }}
-        transition={{
-          type: 'spring',
-          stiffness: 320,
-          damping: 34,
-          delay: Math.min(index * 0.05, 0.25),
-        }}
+        transition={
+          animateEnter ? { ...ENTER_SPRING, delay: continueStaggerDelay(index) } : { duration: 0 }
+        }
       >
         <MergeRow
           file={file}
@@ -195,7 +240,7 @@ const MergeRow = memo(function MergeRow({
 
   return (
     <div
-      className={`group flex items-center gap-2 rounded-2xl border px-2 py-1.5 transition-colors sm:gap-3 sm:py-2.5 sm:pl-3 ${rowClass}`}
+      className={`flex items-center gap-2 rounded-2xl border px-2 py-1.5 transition-colors sm:gap-3 sm:py-2.5 sm:pl-3 ${rowClass}`}
     >
       {/* Drag handle — the ONLY touch point that starts a drag. The rest of
           the row keeps the page's vertical scroll (pan-y). Keyboard: a real
@@ -218,7 +263,7 @@ const MergeRow = memo(function MergeRow({
             onMoveKey(index, 1);
           }
         }}
-        className={`flex w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 cursor-grab touch-none items-center justify-center rounded-lg transition-colors active:cursor-grabbing ${handleClass}`}
+        className={`flex w-11 h-11 min-w-[44px] min-h-[44px] shrink-0 cursor-grab touch-none items-center justify-center rounded-lg transition-[color,background-color,border-color,scale] duration-150 motion-safe:active:scale-[0.95] active:cursor-grabbing motion-reduce:transition-none ${handleClass}`}
         aria-label={`Reorder ${file.name}: arrow keys move, Enter moves later`}
       >
         <svg
@@ -230,7 +275,6 @@ const MergeRow = memo(function MergeRow({
           strokeWidth="2"
           strokeLinecap="round"
           aria-hidden
-          className="transition-transform duration-300 group-hover:scale-110"
         >
           <circle cx="12" cy="6" r="1.6" />
           <circle cx="12" cy="12" r="1.6" />
@@ -241,7 +285,7 @@ const MergeRow = memo(function MergeRow({
         {index + 1}
       </span>
       <span
-        className={`hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-transform duration-300 group-hover:-rotate-3 group-hover:scale-105 sm:flex ${iconClass}`}
+        className={`hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border sm:flex ${iconClass}`}
       >
         <DocIcon />
       </span>
@@ -254,7 +298,7 @@ const MergeRow = memo(function MergeRow({
       <button
         type="button"
         onClick={() => onRemove(file.id)}
-        className={`flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg transition-colors ${removeClass}`}
+        className={`flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg transition-[color,background-color,border-color,scale] duration-150 motion-safe:active:scale-[0.95] motion-reduce:transition-none ${removeClass}`}
         aria-label={`Remove ${file.name}`}
       >
         <svg
@@ -267,7 +311,6 @@ const MergeRow = memo(function MergeRow({
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden
-          className="transition-transform duration-200 group-hover:rotate-90"
         >
           <path d="M18 6 6 18M6 6l12 12" />
         </svg>
@@ -281,6 +324,7 @@ const MergeRow = memo(function MergeRow({
    input `aria-label` the tests and E2E depend on. */
 function MergeDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const [over, setOver] = useState(false);
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
@@ -317,9 +361,9 @@ function MergeDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
 
   return (
     <m.div
-      initial={{ opacity: 0, y: 12 }}
+      initial={reduceMotion ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ type: 'spring', stiffness: 320, damping: 34 }}
+      transition={reduceMotion ? { duration: 0.01 } : ENTER_SPRING}
       onDragOver={(e) => {
         e.preventDefault();
         setOver(true);
@@ -331,7 +375,7 @@ function MergeDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
         const dropped = Array.from(e.dataTransfer.files);
         if (dropped.length) onFiles(dropped);
       }}
-      className={`group relative flex min-h-[300px] w-full flex-col items-center justify-center gap-4 overflow-hidden rounded-3xl border-2 border-dashed p-8 text-center transition-colors sm:min-h-[380px] sm:p-12 ${surfaceClass}`}
+      className={`relative flex min-h-[300px] w-full flex-col items-center justify-center gap-4 overflow-hidden rounded-3xl border-2 border-dashed p-8 text-center transition-colors sm:min-h-[380px] sm:p-12 ${surfaceClass}`}
     >
       <span
         aria-hidden
@@ -343,14 +387,11 @@ function MergeDropSurface({ onFiles }: { onFiles: (files: File[]) => void }) {
           backgroundSize: '20px 20px',
         }}
       />
-      {/* sheen sweep — transform/opacity only */}
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-0 -translate-x-[140%] -skew-x-12 bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 transition-all duration-700 ease-out group-hover:translate-x-[140%] group-hover:opacity-100"
-      />
       <m.span
-        animate={over ? { y: -4, scale: 1.06 } : { y: 0, scale: 1 }}
-        transition={{ type: 'spring', stiffness: 400, damping: 24 }}
+        animate={over && !reduceMotion ? { y: -3, scale: 1.05 } : { y: 0, scale: 1 }}
+        transition={
+          reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 400, damping: 28 }
+        }
         className={`relative flex h-14 w-14 items-center justify-center rounded-2xl border ${iconBoxClass}`}
       >
         <UploadIcon />
@@ -436,6 +477,7 @@ const FACTS: { title: string; body: string }[] = [
 
 function MergeFacts() {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
   const asideClass = isPaper
@@ -455,9 +497,9 @@ function MergeFacts() {
 
   return (
     <m.aside
-      initial={{ opacity: 0, y: 12 }}
+      initial={reduceMotion ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.08 }}
+      transition={reduceMotion ? { duration: 0.01 } : { ...ENTER_SPRING, delay: 0.06 }}
       className={`flex flex-col rounded-3xl border p-5 ${asideClass}`}
     >
       <h2 className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${headingClass}`}>
@@ -494,6 +536,7 @@ function MergeFacts() {
 
 export default function MergeTool() {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
 
@@ -518,6 +561,13 @@ export default function MergeTool() {
   const [error, setError] = useState<unknown>(null);
   const [stage, setStage] = useState<string | null>(null);
   const [fraction, setFraction] = useState<number | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const handleDragStart = useCallback((id: string) => {
+    setDraggingId(id);
+  }, []);
+  const handleDragEnd = useCallback((id: string) => {
+    setDraggingId((curr) => (curr === id ? null : curr));
+  }, []);
   const jobRef = useRef<StudioJob | null>(null);
   // Shared pending-transfer intake (claim + gen-guarded back-out release).
   const { claimedRef, ranRef, continuedFrom, setContinuedFrom } = usePendingTransfer(
@@ -525,9 +575,28 @@ export default function MergeTool() {
     'multi',
   );
 
+  useEffect(() => {
+    if (working) {
+      setDraggingId(null);
+      return;
+    }
+    setDraggingId((curr) => (curr !== null && files.some((f) => f.id === curr) ? curr : null));
+  }, [working, files]);
+
+  useEffect(() => {
+    if (draggingId === null) return;
+    const cancel = () => setDraggingId(null);
+    window.addEventListener('blur', cancel);
+    return () => window.removeEventListener('blur', cancel);
+  }, [draggingId]);
+
+  const activeDraggingId =
+    !working && draggingId !== null && files.some((f) => f.id === draggingId) ? draggingId : null;
+
   const handleRemove = useCallback(
     (id: string) => {
       claimedRef.current = claimedRef.current.filter((d) => d.id !== id);
+      setDraggingId((curr) => (curr === id ? null : curr));
       remove(id);
       // Stale-result discipline (Split/Rearrange/Metadata parity): the
       // completion card and any error describe the previous file set.
@@ -540,6 +609,7 @@ export default function MergeTool() {
   const handleClear = useCallback(() => {
     claimedRef.current = [];
     setContinuedFrom(null);
+    setDraggingId(null);
     clear();
     setDone(null);
     setError(null);
@@ -774,8 +844,11 @@ export default function MergeTool() {
                       key={f.id}
                       file={f}
                       index={i}
+                      dimmed={activeDraggingId !== null && activeDraggingId !== f.id}
                       onRemove={handleRemove}
                       onMoveKey={moveFileKey}
+                      onDragStart={handleDragStart}
+                      onDragEnd={handleDragEnd}
                     />
                   ))}
                 </Reorder.Group>
@@ -787,10 +860,14 @@ export default function MergeTool() {
                   type="button"
                   disabled={opening || working}
                   onClick={() => moreInputRef.current?.click()}
-                  whileHover={{ y: -2 }}
-                  whileTap={{ scale: 0.985 }}
-                  transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-                  className={`group inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-2.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-40 ${addMoreClass}`}
+                  whileHover={reduceMotion || opening || working ? undefined : { y: -1 }}
+                  whileTap={reduceMotion || opening || working ? undefined : { scale: 0.985 }}
+                  transition={
+                    reduceMotion
+                      ? { duration: 0.01 }
+                      : { type: 'spring', stiffness: 400, damping: 28 }
+                  }
+                  className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-2.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-40 ${addMoreClass}`}
                 >
                   <svg
                     width="14"
@@ -802,7 +879,6 @@ export default function MergeTool() {
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     aria-hidden
-                    className="transition-transform duration-300 group-hover:rotate-90"
                   >
                     <path d="M12 5v14M5 12h14" />
                   </svg>
@@ -840,9 +916,9 @@ export default function MergeTool() {
 
             {/* Batch rail: summary + the one action that commits the merge. */}
             <m.aside
-              initial={{ opacity: 0, y: 12 }}
+              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.05 }}
+              transition={reduceMotion ? { duration: 0.01 } : { ...ENTER_SPRING, delay: 0.04 }}
               className="space-y-3 lg:sticky lg:top-24"
             >
               <div className={`rounded-2xl border p-4 ${railCardClass}`}>

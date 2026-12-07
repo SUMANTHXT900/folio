@@ -3,7 +3,9 @@ import { AnimatePresence, m } from 'framer-motion';
 import {
   DEFAULT_THEME,
   THEME_META,
+  THEME_MOTION_DURATION_MS,
   THEMES,
+  prefersReducedMotion,
   requestThemeChange,
   useTheme,
   type ThemeId,
@@ -24,6 +26,52 @@ export default function ThemeSettingsButton({ allowMotion = false }: { allowMoti
   const { theme } = useTheme();
   const [open, setOpen] = useState(false);
   const dialogId = useId();
+  // Explicit-only pick motion: the traveling cue animates solely for a theme
+  // picked by pointer/keyboard inside THIS picker instance (including the tool
+  // edge variant). Cross-tab, programmatic, boot, and same-as-current states
+  // keep the settled highlight statically (duration 0) at the live theme.
+  // `layoutId` stays to preserve the shared pair so a first local pick after
+  // static sync still travels; motion itself is gated by transition duration
+  // + live reduced motion. Latest local pick wins; no measurement, no stack.
+  // One-shot intent: a stale local id must never re-arm travel. Any live
+  // theme divergence (local Ink then external Paper) invalidates it, as do
+  // popover close and live reduced motion (prevents replay on reopen or
+  // when the preference flips back).
+  const [lastLocalPick, setLastLocalPick] = useState<ThemeId | null>(null);
+  const [reduceMotion, setReduceMotion] = useState<boolean>(() => {
+    try {
+      return prefersReducedMotion();
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    let mql: MediaQueryList | null = null;
+    const onChange = (event: MediaQueryListEvent) => setReduceMotion(event.matches);
+    try {
+      mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      setReduceMotion(mql.matches);
+      mql.addEventListener?.('change', onChange);
+    } catch {
+      // Non-browser test env — stays at initial value.
+    }
+    return () => {
+      try {
+        mql?.removeEventListener?.('change', onChange);
+      } catch {
+        // Ignore teardown failures.
+      }
+    };
+  }, []);
+  useEffect(() => {
+    if (lastLocalPick !== null && theme !== lastLocalPick) setLastLocalPick(null);
+  }, [theme, lastLocalPick]);
+  useEffect(() => {
+    if (reduceMotion && lastLocalPick !== null) setLastLocalPick(null);
+  }, [reduceMotion, lastLocalPick]);
+  useEffect(() => {
+    if (!open && lastLocalPick !== null) setLastLocalPick(null);
+  }, [open, lastLocalPick]);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -197,6 +245,38 @@ export default function ThemeSettingsButton({ allowMotion = false }: { allowMoti
                     ? 'bg-brass-400 text-ink-950'
                     : 'bg-cyan-300 text-ink-950';
 
+                // Coordinated traveling selection cue (signature motion): the
+                // soft surface slides between options via a shared layoutId
+                // (transform-only, 300ms, same ease as the backdrop sweep).
+                // Full-card glow on Home/About; a light constrained edge bar
+                // on tool routes (no large wash over PDFs). Static
+                // border/ring on the button carries instant readability; the
+                // highlight is decorative (`aria-hidden`, pointer-events-none
+                // via CSS) so focus and the open popover never move. Wrappers
+                // stay unclipped (no overflow-hidden) so the cue remains
+                // visible while its transform starts outside the destination;
+                // rings/layering are preserved via rounded borders + relative
+                // content above the absolute cue. Motion is explicit-only:
+                // `lastLocalPick` gates the 300ms travel to picks initiated in
+                // this picker (including edge); all other paths render the
+                // settled highlight with duration 0.
+                const highlightId = allowMotion
+                  ? 'folio-header-pick-full'
+                  : 'folio-header-pick-edge';
+                const highlightClass = allowMotion
+                  ? isPaper
+                    ? 'folio-pick-highlight rounded-xl border border-brass-500/50 bg-brass-400/[0.12]'
+                    : isInk
+                      ? 'folio-pick-highlight rounded-xl border border-brass-400/50 bg-brass-400/[0.12]'
+                      : 'folio-pick-highlight rounded-xl border border-cyan-300/60 bg-cyan-400/[0.12]'
+                  : isPaper
+                    ? 'folio-pick-highlight-edge bg-brass-500/70'
+                    : isInk
+                      ? 'folio-pick-highlight-edge bg-brass-400/80'
+                      : 'folio-pick-highlight-edge bg-cyan-300/80';
+                const shouldAnimatePick =
+                  lastLocalPick !== null && lastLocalPick === theme && !reduceMotion;
+
                 return (
                   <button
                     key={id}
@@ -205,13 +285,31 @@ export default function ThemeSettingsButton({ allowMotion = false }: { allowMoti
                     }}
                     type="button"
                     aria-pressed={isActive}
-                    onClick={() => requestThemeChange(id, { allowMotion })}
-                    className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${cardClass} ${FOCUS_RING}`}
+                    onClick={() => {
+                      if (id !== theme) setLastLocalPick(id);
+                      else setLastLocalPick(null);
+                      requestThemeChange(id, { allowMotion });
+                    }}
+                    className={`relative flex min-h-[44px] w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${cardClass} ${FOCUS_RING}`}
                   >
+                    {isActive && (
+                      <m.span
+                        aria-hidden
+                        data-pick-highlight="header"
+                        data-pick-variant={allowMotion ? 'full' : 'edge'}
+                        data-pick-animated={shouldAnimatePick ? 'true' : 'false'}
+                        layoutId={highlightId}
+                        transition={{
+                          duration: shouldAnimatePick ? THEME_MOTION_DURATION_MS / 1000 : 0,
+                          ease: [0.22, 1, 0.36, 1],
+                        }}
+                        className={highlightClass}
+                      />
+                    )}
                     {/* Live mini swatch from THEME_META.swatches */}
                     <span
                       aria-hidden
-                      className="flex h-9 w-11 shrink-0 flex-col justify-between rounded-lg border border-black/15 p-1.5 shadow-sm ring-1 ring-white/15"
+                      className="relative flex h-9 w-11 shrink-0 flex-col justify-between rounded-lg border border-black/15 p-1.5 shadow-sm ring-1 ring-white/15"
                       style={{ backgroundColor: bgSwatch }}
                     >
                       <span
@@ -230,7 +328,7 @@ export default function ThemeSettingsButton({ allowMotion = false }: { allowMoti
                       </span>
                     </span>
 
-                    <span className="min-w-0 flex-1">
+                    <span className="relative min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-1.5">
                         <span className="text-sm font-semibold leading-tight">{meta.label}</span>
                         {id === DEFAULT_THEME && (
@@ -246,7 +344,10 @@ export default function ThemeSettingsButton({ allowMotion = false }: { allowMoti
                       </span>
                     </span>
 
-                    <span className="flex w-5 shrink-0 items-center justify-center" aria-hidden>
+                    <span
+                      className="relative flex w-5 shrink-0 items-center justify-center"
+                      aria-hidden
+                    >
                       {isActive && (
                         <span
                           className={`flex h-5 w-5 items-center justify-center rounded-full ${checkClass}`}

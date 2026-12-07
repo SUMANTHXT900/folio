@@ -1,6 +1,13 @@
 import { lazy, Suspense, useRef, useState, useEffect } from 'react';
-import { AnimatePresence, m } from 'framer-motion';
-import { ToolHeading, Button, Progress, ErrorBlock, formatBytes } from '../components/ui';
+import { AnimatePresence, m, useReducedMotion } from 'framer-motion';
+import {
+  ToolHeading,
+  Button,
+  Progress,
+  StageLine,
+  ErrorBlock,
+  formatBytes,
+} from '../components/ui';
 import { ContinueCard } from '../components/ContinueCard';
 import { smartOutputName } from '../components/downloadNaming';
 import {
@@ -183,6 +190,7 @@ export function toPdfOutput(first: StudioOutput, sourceName: string): StudioOutp
  */
 export default function ImagesTool() {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const isPaper = theme === 'og-paper';
   const isInk = theme === 'og-ink';
   const panelClass = imagesPanelClass(theme);
@@ -496,9 +504,11 @@ export default function ImagesTool() {
           <fieldset disabled={working}>
             <m.section
               aria-labelledby="images-pages-heading"
-              initial={{ opacity: 0, y: 12 }}
+              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 320, damping: 34 }}
+              transition={
+                reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 360, damping: 36 }
+              }
               className={`${panelClass} p-3 sm:p-4`}
             >
               <div className="mb-3 flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
@@ -552,7 +562,7 @@ export default function ImagesTool() {
                   type="button"
                   data-scan-open
                   onClick={() => setScannerOpen(true)}
-                  className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-5 py-2.5 text-sm font-medium transition-colors ${scanBtnClass}`}
+                  className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-5 py-2.5 text-sm font-medium transition-[color,background-color,border-color,scale] duration-150 motion-safe:active:scale-[0.98] motion-reduce:transition-none ${scanBtnClass}`}
                 >
                   <CameraIcon />
                   Scan
@@ -567,9 +577,13 @@ export default function ImagesTool() {
 
             <m.section
               aria-labelledby="images-page-size-heading"
-              initial={{ opacity: 0, y: 12 }}
+              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.06 }}
+              transition={
+                reduceMotion
+                  ? { duration: 0.01 }
+                  : { type: 'spring', stiffness: 360, damping: 36, delay: 0.05 }
+              }
               className={`${panelClass} mt-4 p-3 sm:p-4`}
             >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -595,12 +609,18 @@ export default function ImagesTool() {
                       className="peer sr-only"
                     />
                     <span
-                      className={`flex min-h-[44px] w-full flex-col justify-center rounded-xl border px-3 py-1.5 text-sm transition-colors sm:min-w-[168px] ${radioCardClass}`}
+                      className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-sm transition-[color,background-color,border-color,scale] duration-150 motion-safe:active:scale-[0.985] motion-reduce:transition-none sm:min-w-[168px] ${radioCardClass}`}
                     >
-                      <span className="font-medium">Fit image</span>
-                      <span className={`text-[10px] leading-tight ${radioSubClass}`}>
-                        page matches the image
+                      <span>
+                        <span className="block font-medium">Fit image</span>
+                        <span className={`block text-[10px] leading-tight ${radioSubClass}`}>
+                          page matches the image
+                        </span>
                       </span>
+                      <span
+                        aria-hidden
+                        className={`h-2 w-2 shrink-0 rounded-full transition-opacity ${pageSize === 'fit' ? 'bg-current opacity-100' : 'opacity-0'}`}
+                      />
                     </span>
                   </label>
                   <label className="flex cursor-pointer">
@@ -612,12 +632,18 @@ export default function ImagesTool() {
                       className="peer sr-only"
                     />
                     <span
-                      className={`flex min-h-[44px] w-full flex-col justify-center rounded-xl border px-3 py-1.5 text-sm transition-colors sm:min-w-[168px] ${radioCardClass}`}
+                      className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-sm transition-[color,background-color,border-color,scale] duration-150 motion-safe:active:scale-[0.985] motion-reduce:transition-none sm:min-w-[168px] ${radioCardClass}`}
                     >
-                      <span className="font-medium">A4</span>
-                      <span className={`text-[10px] leading-tight ${radioSubClass}`}>
-                        fit inside, centered
+                      <span>
+                        <span className="block font-medium">A4</span>
+                        <span className={`block text-[10px] leading-tight ${radioSubClass}`}>
+                          fit inside, centered
+                        </span>
                       </span>
+                      <span
+                        aria-hidden
+                        className={`h-2 w-2 shrink-0 rounded-full transition-opacity ${pageSize === 'standard' ? 'bg-current opacity-100' : 'opacity-0'}`}
+                      />
                     </span>
                   </label>
                 </div>
@@ -655,6 +681,9 @@ export default function ImagesTool() {
                 label={cancelling ? 'Cancelling…' : progress.label}
               />
             </div>
+          )}
+          {working && (progress === null || (progress.fraction === null && !cancelling)) && (
+            <StageLine stage={cancelling ? 'Cancelling…' : (progress?.label ?? 'Preparing…')} />
           )}
 
           {error !== null && <ErrorBlock error={error} />}
@@ -721,6 +750,7 @@ function CameraIcon() {
  */
 function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onScan: () => void }) {
   const { theme } = useTheme();
+  const reduceMotion = useReducedMotion() ?? false;
   const inputRef = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
 
@@ -780,25 +810,26 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
       <m.button
         type="button"
         onClick={() => inputRef.current?.click()}
-        initial={{ opacity: 0, y: 14 }}
+        initial={reduceMotion ? false : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.06 }}
-        whileHover={{ y: -4 }}
-        whileTap={{ scale: 0.985 }}
+        transition={
+          reduceMotion
+            ? { duration: 0.01 }
+            : { type: 'spring', stiffness: 360, damping: 36, delay: 0.04 }
+        }
+        whileHover={reduceMotion ? undefined : { y: -2 }}
+        whileTap={reduceMotion ? undefined : { scale: 0.985 }}
         onDragOver={(e) => {
           e.preventDefault();
           setOver(true);
         }}
         className={`group relative flex flex-1 items-center gap-3.5 overflow-hidden rounded-2xl border border-dashed px-4 py-4 text-left transition-colors sm:flex-col sm:items-center sm:gap-3 sm:py-7 sm:text-center ${uploadTileClass}`}
       >
-        {/* sheen sweep on hover — same language as every drop surface */}
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-0 -translate-x-[140%] -skew-x-12 bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 transition-all duration-700 ease-out group-hover:translate-x-[140%] group-hover:opacity-100"
-        />
         <m.span
-          animate={over ? { scale: 1.08, rotate: -4 } : { scale: 1, rotate: 0 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 24 }}
+          animate={over && !reduceMotion ? { scale: 1.06, rotate: -3 } : { scale: 1, rotate: 0 }}
+          transition={
+            reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 400, damping: 28 }
+          }
           className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border transition-colors sm:h-12 sm:w-12 ${uploadIconClass}`}
           aria-hidden
         >
@@ -828,9 +859,10 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
         <AnimatePresence>
           {over && (
             <m.span
-              initial={{ opacity: 0, y: 4 }}
+              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
+              transition={{ duration: reduceMotion ? 0.01 : 0.15 }}
               className={`hidden text-[10px] font-semibold uppercase tracking-[0.14em] sm:inline-block ${releaseClass}`}
             >
               release to add
@@ -842,18 +874,17 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
         type="button"
         data-scan-open
         onClick={onScan}
-        initial={{ opacity: 0, y: 14 }}
+        initial={reduceMotion ? false : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ type: 'spring', stiffness: 320, damping: 34, delay: 0.12 }}
-        whileHover={{ y: -4 }}
-        whileTap={{ scale: 0.985 }}
+        transition={
+          reduceMotion
+            ? { duration: 0.01 }
+            : { type: 'spring', stiffness: 360, damping: 36, delay: 0.08 }
+        }
+        whileHover={reduceMotion ? undefined : { y: -2 }}
+        whileTap={reduceMotion ? undefined : { scale: 0.985 }}
         className={`group relative flex flex-1 items-center gap-3.5 overflow-hidden rounded-2xl border border-dashed px-4 py-4 text-left transition-colors sm:flex-col sm:items-center sm:gap-3 sm:py-7 sm:text-center ${scanTileClass}`}
       >
-        {/* sheen sweep on hover — same language as every drop surface */}
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-0 -translate-x-[140%] -skew-x-12 bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 transition-all duration-700 ease-out group-hover:translate-x-[140%] group-hover:opacity-100"
-        />
         <span
           className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border transition-colors sm:h-12 sm:w-12 ${scanIconClass}`}
           aria-hidden
@@ -874,9 +905,11 @@ function EntryCard({ onFiles, onScan }: { onFiles: (files: File[]) => void; onSc
 
   return (
     <m.div
-      initial={{ opacity: 0, y: 10 }}
+      initial={reduceMotion ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ type: 'spring', stiffness: 320, damping: 34 }}
+      transition={
+        reduceMotion ? { duration: 0.01 } : { type: 'spring', stiffness: 360, damping: 36 }
+      }
       onDragOver={(e) => {
         e.preventDefault();
         setOver(true);
